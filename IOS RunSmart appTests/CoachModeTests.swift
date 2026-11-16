@@ -32,8 +32,13 @@ final class CoachModeTests: XCTestCase {
                        "non-coaches must see exactly the existing five tabs, in the existing order")
     }
 
+    func testCoachTabIsHiddenWhenCoachModeIsOff() {
+        XCTAssertFalse(RunSmartFeatures.coachModeEnabled)
+        XCTAssertFalse(RunSmartTab.visibleTabs(isCoach: true, coachModeEnabled: false).contains(.coach))
+    }
+
     func testCoachTabIsShownToCoachesBesideTheNormalTabs() {
-        let tabs = RunSmartTab.visibleTabs(isCoach: true)
+        let tabs = RunSmartTab.visibleTabs(isCoach: true, coachModeEnabled: true)
         XCTAssertTrue(tabs.contains(.coach))
         XCTAssertEqual(tabs.filter { $0 != .coach }, RunSmartTab.visibleTabs(isCoach: false),
                        "a coach is also an ordinary athlete: every normal tab stays")
@@ -70,7 +75,7 @@ final class CoachModeTests: XCTestCase {
         await store.refresh(userID: userA)
 
         XCTAssertTrue(store.isCoach)
-        XCTAssertTrue(RunSmartTab.visibleTabs(isCoach: store.isCoach).contains(.coach))
+        XCTAssertTrue(RunSmartTab.visibleTabs(isCoach: store.isCoach, coachModeEnabled: true).contains(.coach))
     }
 
     func testSigningOutRemovesTheTab() async {

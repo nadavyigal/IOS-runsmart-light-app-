@@ -2,6 +2,17 @@ import Foundation
 import Combine
 import Supabase
 
+/// Coach Mode is off in Release. Debug builds show it only with `-enable-coach-mode`.
+enum RunSmartFeatures {
+    static let coachModeEnabled: Bool = {
+        #if DEBUG
+        ProcessInfo.processInfo.arguments.contains("-enable-coach-mode")
+        #else
+        false
+        #endif
+    }()
+}
+
 // "Coach" in this file means a HUMAN coach (Coach Mode). It is unrelated to the AI
 // coach: `coach_message`, `profiles.coaching_style`, `CoachFlowView`.
 

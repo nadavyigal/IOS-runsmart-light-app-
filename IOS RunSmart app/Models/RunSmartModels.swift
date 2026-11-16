@@ -13,9 +13,10 @@ enum RunSmartTab: String, CaseIterable, Identifiable {
 
     var id: String { rawValue }
 
-    /// Tabs shown in the tab bar. The Coach tab exists only for coaches.
-    static func visibleTabs(isCoach: Bool) -> [RunSmartTab] {
-        allCases.filter { $0 != .coach || isCoach }
+    /// Tabs shown in the tab bar. The Coach tab exists only for coaches, and only
+    /// while coach mode is enabled (`-enable-coach-mode` in Debug; never in Release).
+    static func visibleTabs(isCoach: Bool, coachModeEnabled: Bool = RunSmartFeatures.coachModeEnabled) -> [RunSmartTab] {
+        allCases.filter { $0 != .coach || (isCoach && coachModeEnabled) }
     }
 
     var symbol: String {
