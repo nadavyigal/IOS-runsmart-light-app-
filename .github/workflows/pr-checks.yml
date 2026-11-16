@@ -133,6 +133,10 @@ jobs:
             migration: 20261115091000_coach_athlete_links
             fixture: ''
             prerequisite: 20261114210000_coach_role_and_invites
+          - suite: coach_plan_mode
+            migration: 20261116093000_coach_plan_mode_group_settings
+            fixture: ''
+            prerequisite: 20261114210000_coach_role_and_invites
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
