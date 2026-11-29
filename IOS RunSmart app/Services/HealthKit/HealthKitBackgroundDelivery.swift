@@ -71,6 +71,7 @@ nonisolated final class HealthKitBackgroundDelivery: @unchecked Sendable {
     private var observer: HKObserverQuery?
     private var sync: (@Sendable () async -> Void)?
     private var isSyncing = false
+    private var hasSeenInitialCallback = false
 
     /// Starts observing and enables background delivery. Safe to call repeatedly.
     func start(sync: @escaping @Sendable () async -> Void) {
@@ -108,13 +109,15 @@ nonisolated final class HealthKitBackgroundDelivery: @unchecked Sendable {
         let query = observer
         observer = nil
         sync = nil
+        hasSeenInitialCallback = false
         lock.unlock()
         if let query { store.stop(query) }
         store.disableBackgroundDelivery(for: HKObjectType.workoutType()) { _, _ in }
     }
 
     private func handleWake(error: Error?, completion: @escaping @Sendable () -> Void) async {
-        await MainActor.run { Analytics.trackHealthKitBackgroundWake() }
+        let initial = markCallbackSeen()
+        await MainActor.run { Analytics.trackHealthKitBackgroundWake(initial: initial) }
         guard let sync = claimSync() else {
             completion()
             return
@@ -138,6 +141,15 @@ nonisolated final class HealthKitBackgroundDelivery: @unchecked Sendable {
         guard !isSyncing, let sync else { return nil }
         isSyncing = true
         return sync
+    }
+
+    /// True for the first callback after `start`, which HealthKit sends immediately.
+    private func markCallbackSeen() -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        let initial = !hasSeenInitialCallback
+        hasSeenInitialCallback = true
+        return initial
     }
 
     private func finishSync() {

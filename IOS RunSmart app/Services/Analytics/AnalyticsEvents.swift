@@ -643,8 +643,10 @@ extension Analytics {
         ])
     }
 
-    static func trackHealthKitBackgroundWake() {
-        shared.track("healthkit_bg_wake", properties: [:])
+    /// `initial` is the call HealthKit makes right after the observer starts (every launch),
+    /// not a real background wake; keep it apart so wake counts stay honest.
+    static func trackHealthKitBackgroundWake(initial: Bool) {
+        shared.track("healthkit_bg_wake", properties: ["initial": initial])
     }
 
     static func trackHealthKitBackgroundFetchResult(imported: Int, refreshed: Int, deleted: Int, error: String?) {
