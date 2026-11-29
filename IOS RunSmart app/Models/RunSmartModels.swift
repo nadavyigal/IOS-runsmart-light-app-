@@ -955,6 +955,11 @@ struct RecordedRun: Identifiable, Codable, Hashable {
     var notes: String? = nil
     /// Strava activity id once the run is on Strava. Local only; set by the Strava upload so it is never sent twice. Optional so stored runs decode.
     var stravaActivityID: Int? = nil
+    /// Apple Health source app (bundle id and its class) for a HealthKit run. Local and analytics
+    /// only: never uploaded (DBRunInsert does not read it) and never shown; HealthKit rows are
+    /// always attributed to "Apple Health". Optional so stored runs decode.
+    var healthSourceBundleID: String? = nil
+    var healthSourceApp: HealthKitSourceApp? = nil
 }
 
 extension RecordedRun {

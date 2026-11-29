@@ -1,3 +1,12 @@
+# 2026-11-29: Stage 2, HealthKit background import (Phase 1b)
+
+Current Phase: Analytics program Stage 2; draft PR open; needs App ID background-delivery capability and device test.
+Active Story: Observer + background delivery at launch, anchored import with per-account anchor, deleted workouts hidden, source_app classifier (local + analytics).
+Next Recommended Story: Stage 3: training analytics spec (docs PR in web repo).
+Blockers: Nadav enables HealthKit Background Delivery on App ID com.runsmart.lite; device checklist in docs/qa. No schema change.
+Last Validation: iOS unit suite 1574 passed, 0 failed, 8 skipped; 26 new Stage 2 tests.
+Last Updated: 2026-11-29
+
 # 2026-11-27: C8.5 AI and athlete side respect coach locks (lane A)
 
 Current Phase: Coach Experience v2 R3 (coach builds workouts); C8.5 PR open, no migration, Batch C still not applied.

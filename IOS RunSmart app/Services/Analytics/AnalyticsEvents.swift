@@ -635,6 +635,28 @@ extension Analytics {
         ])
     }
 
+    /// One per newly imported Health run. `source_app` is a coarse class, never the raw bundle id.
+    static func trackHealthKitWorkoutImported(sourceApp: HealthKitSourceApp, trigger: HealthKitImportTrigger) {
+        shared.track("healthkit_workout_imported", properties: [
+            "source_app": sourceApp.rawValue,
+            "trigger": trigger.rawValue
+        ])
+    }
+
+    static func trackHealthKitBackgroundWake() {
+        shared.track("healthkit_bg_wake", properties: [:])
+    }
+
+    static func trackHealthKitBackgroundFetchResult(imported: Int, refreshed: Int, deleted: Int, error: String?) {
+        var properties: [String: Any] = [
+            "imported_count": imported,
+            "refreshed_count": refreshed,
+            "deleted_count": deleted
+        ]
+        if let error { properties["error"] = error }
+        shared.track("healthkit_bg_fetch_result", properties: properties)
+    }
+
     static func trackHealthKitDisclosureViewed(state: String) {
         shared.track("healthkit_disclosure_viewed", properties: [
             "connection_state": state
