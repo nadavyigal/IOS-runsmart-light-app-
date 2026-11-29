@@ -1,3 +1,12 @@
+# 2026-11-29: Stage 1.5 iOS, no invented readiness or zone numbers
+
+Current Phase: Analytics program Stage 1.5 (honest numbers); iOS PR open with web #198.
+Active Story: Zone analysis empty state; readiness only from body battery or Health sleep/HRV/resting HR, else 0 ("--"); no Health "body battery".
+Next Recommended Story: Stage 2: HealthKit background import (Phase 1b).
+Blockers: None. No migration. Personal zones and baselines wait for Stage 3/4.
+Last Validation: iOS unit suite 1556 passed, 0 failed, 8 skipped; ReadinessScoreTests 5 passed.
+Last Updated: 2026-11-29
+
 # 2026-11-27: C8.5 AI and athlete side respect coach locks (lane A)
 
 Current Phase: Coach Experience v2 R3 (coach builds workouts); C8.5 PR open, no migration, Batch C still not applied.

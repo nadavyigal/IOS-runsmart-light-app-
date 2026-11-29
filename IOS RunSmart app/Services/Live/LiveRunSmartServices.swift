@@ -6,8 +6,9 @@ struct LiveTodayService: TodayProviding {
 
     func todayRecommendation() async -> TodayRecommendation {
         let dto = RunSmartDTO.TodayPayload(
-            readinessScore: 80,
-            readinessLabel: "High",
+            // Placeholder contract: no live data, so no readiness number.
+            readinessScore: 0,
+            readinessLabel: ReadinessScore.noDataLabel,
             workoutTitle: "Tempo Builder",
             plannedDistanceLabel: "8.0 km",
             targetPaceLabel: "5'20\" /km",
