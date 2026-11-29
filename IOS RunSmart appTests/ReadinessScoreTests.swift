@@ -48,4 +48,12 @@ final class ReadinessScoreTests: XCTestCase {
         XCTAssertEqual(withEmptyHealth.score, 0)
         XCTAssertEqual(withEmptyHealth.label, ReadinessScore.noDataLabel)
     }
+
+    func testRecoveryDashboardShowsNoDataInsteadOfZero() {
+        XCTAssertEqual(RecoveryDashboardView.readinessDisplay(0).value, "--")
+        XCTAssertEqual(RecoveryDashboardView.readinessDisplay(0).label, "NOT ENOUGH DATA")
+        XCTAssertEqual(RecoveryDashboardView.readinessDisplay(82).value, "82")
+        XCTAssertEqual(RecoveryDashboardView.readinessDisplay(82).label, "READY TO TRAIN")
+        XCTAssertEqual(RecoveryDashboardView.readinessDisplay(40).label, "RECOVERY FIRST")
+    }
 }
