@@ -8,8 +8,9 @@ import UIKit
 final class GarminBridge: NSObject {
     static let shared = GarminBridge()
 
-    private static let callbackURLScheme = "runsmart"
-    private static let redirectURI = "runsmart://garmin/callback"
+    /// Sent to the web gateway, which maps it to Garmin's registered HTTPS
+    /// redirect and relays the result back here (see GarminOAuthCallback).
+    private static let redirectURI = GarminOAuthCallback.appReturnURI
 
     private let supabase = SupabaseManager.client
     private var webAuthSession: ASWebAuthenticationSession?
@@ -46,11 +47,15 @@ final class GarminBridge: NSObject {
             accessToken: authSession.accessToken
         )
 
-        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
-            let webSession = ASWebAuthenticationSession(
-                url: startURL,
-                callbackURLScheme: Self.callbackURLScheme
-            ) { callbackURL, error in
+        let callback = GarminOAuthCallback.resolve(
+            authorizationURL: startURL,
+            supportsHTTPSCallback: Self.supportsHTTPSCallback
+        )
+
+        try await withCheckedThrowingContinuation { (rawContinuation: CheckedContinuation<Void, Error>) in
+            // Two sessions can be created (HTTPS, then scheme fallback); resume once.
+            let continuation = GarminResumeOnce(rawContinuation)
+            let completion: ASWebAuthenticationSession.CompletionHandler = { callbackURL, error in
                 if let error {
                     if (error as NSError).code == ASWebAuthenticationSessionError.canceledLogin.rawValue {
                         continuation.resume(throwing: GarminError.canceled)
@@ -59,7 +64,7 @@ final class GarminBridge: NSObject {
                     }
                     return
                 }
-                guard let url = callbackURL, Self.isGarminCallback(url) else {
+                guard let url = callbackURL, callback.matches(url) else {
                     continuation.resume(throwing: GarminError.gatewayFailed("Garmin authorization returned an unexpected callback."))
                     return
                 }
@@ -72,21 +77,55 @@ final class GarminBridge: NSObject {
                     }
                 }
             }
+            var webSession = Self.makeWebAuthSession(url: startURL, callback: callback, completion: completion)
             webSession.presentationContextProvider = self
             webSession.prefersEphemeralWebBrowserSession = true
             self.webAuthSession = webSession
-            webSession.start()
+            var started = webSession.start()
+            if !started, case .https = callback {
+                // HTTPS callback refused (for example, the associated domain is not
+                // verified yet): fall back to the custom-scheme relay.
+                webSession = Self.makeWebAuthSession(
+                    url: startURL,
+                    callback: .customScheme(GarminOAuthCallback.appScheme),
+                    completion: completion
+                )
+                webSession.presentationContextProvider = self
+                webSession.prefersEphemeralWebBrowserSession = true
+                self.webAuthSession = webSession
+                started = webSession.start()
+            }
+            if !started {
+                continuation.resume(throwing: GarminError.gatewayFailed("Garmin sign-in could not be opened."))
+            }
         }
 
         try await waitForConnectedAccount(authUserID: authUserID)
     }
 
-    private static func isGarminCallback(_ url: URL) -> Bool {
-        if url.scheme?.caseInsensitiveCompare(callbackURLScheme) == .orderedSame {
-            return url.host == "garmin" || url.path.hasSuffix("/garmin/callback")
+    private static var supportsHTTPSCallback: Bool {
+        if #available(iOS 17.4, *) { return true }
+        return false
+    }
+
+    private static func makeWebAuthSession(
+        url: URL,
+        callback: GarminOAuthCallback,
+        completion: @escaping ASWebAuthenticationSession.CompletionHandler
+    ) -> ASWebAuthenticationSession {
+        if #available(iOS 17.4, *) {
+            switch callback {
+            case .https(let host, let path):
+                return ASWebAuthenticationSession(url: url, callback: .https(host: host, path: path), completionHandler: completion)
+            case .customScheme(let scheme):
+                return ASWebAuthenticationSession(url: url, callback: .customScheme(scheme), completionHandler: completion)
+            }
         }
-        return url.host?.contains("runsmart-ai.com") == true
-            && (url.path.hasSuffix("/garmin/callback") || url.query?.contains("screen=profile") == true)
+        return ASWebAuthenticationSession(
+            url: url,
+            callbackURLScheme: GarminOAuthCallback.appScheme,
+            completionHandler: completion
+        )
     }
 
     private func waitForConnectedAccount(authUserID: UUID, attempts: Int = 12) async throws {
@@ -394,6 +433,25 @@ private struct DBGarminActivityPoint: Codable {
         case timestamp
         case horizontalAccuracy = "horizontal_accuracy"
         case altitude
+    }
+}
+
+/// Resumes a continuation at most once.
+private final class GarminResumeOnce {
+    private var continuation: CheckedContinuation<Void, Error>?
+
+    init(_ continuation: CheckedContinuation<Void, Error>) {
+        self.continuation = continuation
+    }
+
+    func resume() {
+        continuation?.resume()
+        continuation = nil
+    }
+
+    func resume(throwing error: Error) {
+        continuation?.resume(throwing: error)
+        continuation = nil
     }
 }
 
