@@ -9,6 +9,8 @@ struct RunDebriefInput: Hashable {
     let averageHeartRateBPM: Int?
     let workoutType: String
     let recentRunsLast7Days: Int
+    /// Only metrics that exist for this run; nil when there are none.
+    var metrics: RunDebriefMetrics? = nil
 }
 
 /// One way to write a post-run debrief.
@@ -138,7 +140,8 @@ struct CloudRunDebriefGenerator: RunDebriefGenerating {
             workoutType: input.workoutType,
             planPhase: nil,
             recentLoadDays: input.recentRunsLast7Days,
-            limitations: []
+            limitations: [],
+            metrics: DebriefMetricsSharing.isCloudEnabled ? input.metrics : nil
         )
         // A failed encode throws, so the pipeline logs it as a failure, not a skip.
         let body = try CoachRequestJSON.encode(request, coach: CoachContextSource.shared.context(for: authUserID))

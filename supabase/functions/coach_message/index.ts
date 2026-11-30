@@ -11,6 +11,7 @@ import {
   type CoachPromptContext,
 } from "./coach_prompts.ts";
 import { buildCoachChatRequestBody, buildRunDebriefRequestBody, buildWeeklySummaryRequestBody } from "./requests.ts";
+import { sanitizeDebriefMetrics } from "./debrief_metrics.ts";
 import { responseFailureReason } from "./response_format.ts";
 import {
   type CoachLanguage,
@@ -294,6 +295,9 @@ Deno.serve(async (req) => {
       effortRating: typeof body.effortRating === "number" ? body.effortRating : null,
       limitations: Array.isArray(body.limitations) ? (body.limitations as unknown[]).slice(0, 5).map(l => limitString(l, 160)) : [],
     };
+    // Stage 4: only metrics present for this run; absent key = the coach must not mention metrics.
+    const metrics = sanitizeDebriefMetrics(body.metrics);
+    if (metrics) safeContext.metrics = metrics;
     const debrief = await generateRunDebrief(safeContext, coach, resolveLanguage(body));
     return jsonResponse(req,debrief);
   }
