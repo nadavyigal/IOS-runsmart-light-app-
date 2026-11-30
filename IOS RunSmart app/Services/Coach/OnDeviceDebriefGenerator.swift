@@ -122,6 +122,7 @@ enum OnDeviceDebriefPrompt {
     - Do not promise health, fitness or race results.
     - Do not shame any result.
     - Under uncertainty, give conservative guidance.
+    - Mention a training metric (run load, effort, base, recent load, best effort) only if it is in the facts. Never estimate or invent one.
     """
 
     static func runSummary(for input: RunDebriefInput) -> String {
@@ -138,6 +139,27 @@ enum OnDeviceDebriefPrompt {
         }
         lines.append("Workout type: \(input.workoutType)")
         lines.append("Runs in the last 7 days: \(input.recentRunsLast7Days)")
+        if let m = input.metrics {
+            if let load = m.runLoad {
+                lines.append("Run load: \(Int(load.rounded())) points (100 = one hour at threshold effort)")
+            }
+            if let ratio = m.effortRatio {
+                lines.append("Effort: \(Int((ratio * 100).rounded()))% of threshold effort")
+            }
+            if let pace = m.hillAdjustedPaceMinPerKm, pace.isFinite, pace > 0 {
+                let totalSeconds = Int((pace * 60).rounded())
+                lines.append("Hill-adjusted pace: \(totalSeconds / 60):\(String(format: "%02d", totalSeconds % 60)) per km")
+            }
+            if let recent = m.recentLoad, let base = m.base {
+                lines.append("Recent load (7 days): \(Int(recent)), base (6 weeks): \(Int(base))")
+            }
+            if let trend = m.loadTrend {
+                lines.append("This week's load is \(trend)")
+            }
+            if let best = m.bestEffort {
+                lines.append("Best effort: \(best)")
+            }
+        }
         return lines.joined(separator: "\n")
     }
 
