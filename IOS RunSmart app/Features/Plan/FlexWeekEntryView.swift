@@ -94,7 +94,7 @@ struct FlexWeekEntryView: View {
         readinessContext = ReadinessContext.make(
             recovery: recovery,
             recommendation: today,
-            load: TrainingLoadCalculator.snapshot(runs: runs)
+            load: TrainingLoadCalculator.snapshot(runs: runs, thresholds: TrainingThresholdStore.shared.resolved(runs: runs))
         )
         loadFailed = week.isEmpty
         isLoading = false

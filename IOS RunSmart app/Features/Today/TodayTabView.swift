@@ -19,6 +19,8 @@ struct TodayTabView: View {
     @State private var activePlan: TrainingPlanSnapshot?
     @State private var planConfirmedMissing = false
     @State private var recentRuns: [RecordedRun] = []
+    /// Computed once per runs load: run load parses GPS routes, too heavy for every redraw.
+    @State private var loadMetrics = TrainingLoadMetrics(acuteLoad: 0, chronicLoad: 0, acwr: nil, status: .insufficientData)
     @State private var recovery: RecoverySnapshot = .loading
     @State private var activeChallenge: ChallengeSummary = .loading
     @State private var challengeLoaded = false
@@ -313,6 +315,10 @@ struct TodayTabView: View {
         activePlan = plan
         planConfirmedMissing = missing
         recentRuns = runs
+        loadMetrics = TrainingLoadCalculator.snapshot(
+            runs: runs,
+            thresholds: TrainingThresholdStore.shared.resolved(runs: runs)
+        )
         recovery = recov
         wellnessTrends = trends
         isStriver = StriverPersonaGate.isStriver(
@@ -495,7 +501,7 @@ struct TodayTabView: View {
         AdaptiveCoachPolicy.prompt(
             weekWorkouts: weekWorkouts,
             readiness: recommendation.readiness > 0 ? recommendation.readiness : recovery.readiness,
-            loadMetrics: TrainingLoadCalculator.snapshot(runs: recentRuns),
+            loadMetrics: loadMetrics,
             lastDismissedAt: adaptiveCoachDismissedAt > 0
                 ? Date(timeIntervalSince1970: adaptiveCoachDismissedAt)
                 : nil

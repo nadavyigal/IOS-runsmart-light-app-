@@ -451,7 +451,7 @@ final class FlexWeekTests: XCTestCase {
         )
         let today = TodayRecommendation.placeholder
 
-        let sufficient = TrainingLoadMetrics(acuteLoad: 900, chronicLoad: 600, acwr: 1.5, status: .highRisk)
+        let sufficient = TrainingLoadMetrics(acuteLoad: 900, chronicLoad: 600, acwr: 1.5, status: .muchHigherThanUsual)
         let withLoad = ReadinessContext.make(recovery: recovery, recommendation: today, load: sufficient)
         XCTAssertEqual(withLoad.acwr, 1.5)
         XCTAssertEqual(withLoad.loadStatus, "highRisk")

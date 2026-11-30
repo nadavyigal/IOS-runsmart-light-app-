@@ -1,10 +1,12 @@
 import Charts
 import SwiftUI
 
-/// The Acute Load timeline: how hard the last four weeks have been, against the
-/// range that is optimal for the training history behind them.
+/// The training-load timeline: recent load (7-day) against the runner's base
+/// (42-day), both exponentially weighted run load (100 = one hour at threshold).
+/// Descriptive only: the shaded band is the runner's usual range, not a safe zone.
 ///
-/// This is computed by RunSmart from session-RPE, not imported from a watch.
+/// Run load is computed on this phone from pace, heart rate or the runner's own
+/// effort rating (TrainingLoadCalculator), not imported from a watch.
 /// Garmin does not expose acute load or training status through its partner
 /// APIs at any scope, and computing it here means it works for runners with no
 /// wearable at all. Do not attach Garmin attribution to this screen.
@@ -20,6 +22,9 @@ struct TrainingLoadView: View {
     @State private var runsInWindow = 0
     @State private var isLoading = true
     @State private var mode: TrainingLoadMode = .acuteLoad
+    @State private var thresholds: TrainingThresholds = .none
+    @State private var runs: [RecordedRun] = []
+    @State private var isEditingThresholds = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -33,8 +38,8 @@ struct TrainingLoadView: View {
             }
 
             Picker("Series", selection: $mode) {
-                Text("Acute Load").tag(TrainingLoadMode.acuteLoad)
-                Text("Load Ratio").tag(TrainingLoadMode.loadRatio)
+                Text("Recent load").tag(TrainingLoadMode.acuteLoad)
+                Text("Load ratio").tag(TrainingLoadMode.loadRatio)
             }
             .pickerStyle(.segmented)
 
@@ -71,19 +76,33 @@ struct TrainingLoadView: View {
                 }
             }
 
+            if !isLoading {
+                ThresholdsCard(thresholds: thresholds) { isEditingThresholds = true }
+            }
+
             if !isLoading, !sessions.isEmpty {
                 exerciseLoadSection
             }
         }
         .task {
-            let runs = await services.recentRuns()
-            presentation = TrainingLoadPresentation.make(
-                from: TrainingLoadCalculator.series(runs: runs, days: Self.windowDays)
-            )
-            sessions = ExerciseLoadEntry.acuteWindow(runs: runs, days: Self.acuteWindowDays)
-            runsInWindow = TrainingLoadCalculator.runsInWindow(runs: runs, days: Self.windowDays)
+            runs = await services.recentRuns()
+            recompute()
             isLoading = false
         }
+        .sheet(isPresented: $isEditingThresholds) {
+            ThresholdEditor(estimated: TrainingThresholds.resolve(enteredPaceSecondsPerKm: nil, enteredHR: nil, runs: runs)) {
+                recompute()
+            }
+        }
+    }
+
+    private func recompute() {
+        thresholds = TrainingThresholdStore.shared.resolved(runs: runs)
+        presentation = TrainingLoadPresentation.make(
+            from: TrainingLoadCalculator.series(runs: runs, thresholds: thresholds, days: Self.windowDays)
+        )
+        sessions = ExerciseLoadEntry.acuteWindow(runs: runs, thresholds: thresholds, days: Self.acuteWindowDays)
+        runsInWindow = TrainingLoadCalculator.runsInWindow(runs: runs, thresholds: thresholds, days: Self.windowDays)
     }
 
     // MARK: - Pieces
@@ -111,15 +130,15 @@ struct TrainingLoadView: View {
             ForEach(presentation.points) { point in
                 AreaMark(
                     x: .value("Day", point.date),
-                    yStart: .value("Optimal low", point.optimalLow),
-                    yEnd: .value("Optimal high", point.optimalHigh)
+                    yStart: .value("Usual low", point.usualLow),
+                    yEnd: .value("Usual high", point.usualHigh)
                 )
-                .foregroundStyle(Color.accentSuccess.opacity(0.25))
+                .foregroundStyle(Color.textTertiary.opacity(0.18))
             }
             ForEach(presentation.points) { point in
                 LineMark(
                     x: .value("Day", point.date),
-                    y: .value("Acute load", point.acuteLoad)
+                    y: .value("Recent load", point.acuteLoad)
                 )
                 .foregroundStyle(Color.textPrimary)
                 .interpolationMethod(.monotone)
@@ -127,21 +146,20 @@ struct TrainingLoadView: View {
         }
         .chartYAxis { AxisMarks(position: .leading) }
         .frame(height: 200)
-        .accessibilityLabel(Text("Acute load over the last \(presentation.windowDays) days"))
+        .accessibilityLabel(Text("Recent load over the last \(presentation.windowDays) days"))
     }
 
-    /// The ratio view of the same data. The band is the ratio range itself
-    /// (0.8...1.3) rather than a load figure, so it is a flat rail here while
-    /// the acute-load chart's band moves with chronic load.
+    /// The ratio view of the same data. The band is the usual ratio range itself
+    /// (0.8...1.3), so it is a flat rail here while the load chart's band moves with base.
     private var ratioChart: some View {
         Chart {
             RectangleMark(
                 xStart: .value("Start", presentation.points.first?.date ?? Date()),
                 xEnd: .value("End", presentation.points.last?.date ?? Date()),
-                yStart: .value("Optimal low", TrainingLoadPresentation.optimalRatioRange.lowerBound),
-                yEnd: .value("Optimal high", TrainingLoadPresentation.optimalRatioRange.upperBound)
+                yStart: .value("Usual low", TrainingLoadPresentation.usualRatioRange.lowerBound),
+                yEnd: .value("Usual high", TrainingLoadPresentation.usualRatioRange.upperBound)
             )
-            .foregroundStyle(Color.accentSuccess.opacity(0.25))
+            .foregroundStyle(Color.textTertiary.opacity(0.18))
 
             ForEach(presentation.points) { point in
                 LineMark(
@@ -157,7 +175,7 @@ struct TrainingLoadView: View {
         .accessibilityLabel(Text("Load ratio over the last \(presentation.windowDays) days"))
     }
 
-    /// Mirrors the Acute / Chronic pair Garmin prints under its ratio chart.
+    /// Recent load and base, the two numbers behind the ratio.
     @ViewBuilder
     private var ratioFooter: some View {
         if let acute = presentation.currentAcuteLoad, let chronic = presentation.currentChronicLoad {
@@ -166,7 +184,7 @@ struct TrainingLoadView: View {
                     Text(Self.wholeNumber(acute))
                         .font(.headingLG)
                         .monospacedDigit()
-                    Text("Acute Load")
+                    Text("Recent load")
                         .font(.caption)
                         .foregroundStyle(Color.textSecondary)
                 }
@@ -174,7 +192,7 @@ struct TrainingLoadView: View {
                     Text(Self.wholeNumber(chronic))
                         .font(.headingLG)
                         .monospacedDigit()
-                    Text("Chronic Load")
+                    Text("Base")
                         .font(.caption)
                         .foregroundStyle(Color.textSecondary)
                 }
@@ -183,14 +201,12 @@ struct TrainingLoadView: View {
         }
     }
 
-    /// The runs behind the acute number, newest first — Garmin's Exercise Load
-    /// tab, kept on this screen rather than split off, so the input sits next
-    /// to the total it produces.
+    /// The last week's runs and the load each one added, with the method used.
     private var exerciseLoadSection: some View {
         ContentCard {
             VStack(alignment: .leading, spacing: 12) {
-                SectionLabel(title: "Exercise load")
-                Text("The runs behind your \(Self.acuteWindowDays)-day acute load.")
+                SectionLabel(title: "Run load")
+                Text("Your runs from the last \(Self.acuteWindowDays) days. 100 points is about one hour at threshold effort.")
                     .font(.caption)
                     .foregroundStyle(Color.textSecondary)
 
@@ -200,7 +216,7 @@ struct TrainingLoadView: View {
                             Text(entry.date, format: .dateTime.weekday(.abbreviated).day().month(.abbreviated))
                                 .font(.bodyMD)
                             Spacer()
-                            Text(Self.wholeNumber(entry.load))
+                            Text(entry.load.map { Self.wholeNumber($0) } ?? "--")
                                 .font(.headingMD)
                                 .monospacedDigit()
                         }
@@ -211,7 +227,7 @@ struct TrainingLoadView: View {
                             Text("·")
                                 .font(.caption)
                                 .foregroundStyle(Color.textTertiary)
-                            effortSourceLabel(entry.effortSource)
+                            methodLabel(entry.method)
                                 .font(.caption)
                                 .foregroundStyle(Color.textTertiary)
                         }
@@ -224,30 +240,30 @@ struct TrainingLoadView: View {
         }
     }
 
-    /// Names where the effort estimate came from. An assumed-moderate run still
-    /// contributes real load from a guess, so saying so is the honest default.
+    /// Names how each run's load was computed. A run with no input gets no load, not a guess.
     @ViewBuilder
-    private func effortSourceLabel(_ source: TrainingLoadCalculator.EffortSource) -> some View {
-        switch source {
-        case .reportedRPE: Text("your effort rating")
+    private func methodLabel(_ method: TrainingAnalytics.LoadMethod) -> some View {
+        switch method {
+        case .pace: Text("from pace")
         case .heartRate: Text("from heart rate")
-        case .assumedModerate: Text("assumed moderate")
+        case .rpe: Text("your effort rating")
+        case .none: Text("no load: rate the run or set a threshold")
         }
     }
 
     private var legend: some View {
         HStack(spacing: 16) {
             Label {
-                Text("Optimal range")
+                Text("Your usual range")
                     .font(.caption)
                     .foregroundStyle(Color.textSecondary)
             } icon: {
-                Circle().fill(Color.accentSuccess.opacity(0.45)).frame(width: 10, height: 10)
+                Circle().fill(Color.textTertiary.opacity(0.35)).frame(width: 10, height: 10)
             }
             Label {
                 Group {
                     switch mode {
-                    case .acuteLoad: Text("Acute load")
+                    case .acuteLoad: Text("Recent load")
                     case .loadRatio: Text("Load ratio")
                     }
                 }
@@ -268,9 +284,9 @@ struct TrainingLoadView: View {
             // The Exercise Load list below is showing them, so "log four runs"
             // on its own reads as the screen contradicting itself.
             if runsInWindow > 0 {
-                Text("\(runsInWindow) of \(TrainingLoadCalculator.minimumRunsForScoring) runs logged this month. The timeline starts once you reach \(TrainingLoadCalculator.minimumRunsForScoring).")
+                Text("\(runsInWindow) of \(TrainingLoadCalculator.minimumRunsForScoring) runs with a load this month. The timeline starts once you reach \(TrainingLoadCalculator.minimumRunsForScoring).")
             } else {
-                Text("Log \(TrainingLoadCalculator.minimumRunsForScoring) runs in a month and your load timeline starts here.")
+                Text("Log \(TrainingLoadCalculator.minimumRunsForScoring) runs with heart rate, pace or an effort rating in a month and your load timeline starts here.")
             }
         } else if presentation.daysCollected < presentation.windowDays {
             Text("Day \(presentation.daysCollected) of \(presentation.windowDays) — this fills in as you run.")
@@ -282,10 +298,10 @@ struct TrainingLoadView: View {
     @ViewBuilder
     private var statusTitle: some View {
         switch presentation.status {
-        case .detraining: Text("Low")
-        case .optimal: Text("Optimal")
-        case .elevated: Text("Elevated")
-        case .highRisk: Text("High")
+        case .lowerThanUsual: Text("Lower than usual")
+        case .aboutUsual: Text("About usual")
+        case .higherThanUsual: Text("Higher than usual")
+        case .muchHigherThanUsual: Text("Much higher than usual")
         case .insufficientData: Text("Building")
         }
     }
@@ -293,21 +309,20 @@ struct TrainingLoadView: View {
     @ViewBuilder
     private var recommendation: some View {
         switch presentation.status {
-        case .detraining:
-            Text("Your acute load is below your optimal range. There is room to add a little volume.")
-        case .optimal:
-            Text("Your acute load is inside your optimal range. Keep it steady.")
-        case .elevated:
-            Text("Your acute load is above your optimal range. Consider adding more time to recover.")
-        case .highRisk:
-            Text("Your acute load is well above your optimal range. Back off and recover before the next hard session.")
+        case .lowerThanUsual:
+            Text("Your last week carried less load than your usual training.")
+        case .aboutUsual:
+            Text("Your last week carried about the same load as your usual training.")
+        case .higherThanUsual:
+            Text("Your last week carried more load than usual. An easy day fits well.")
+        case .muchHigherThanUsual:
+            Text("Your last week carried much more load than usual. Plan some easier days before the next hard session.")
         case .insufficientData:
             Text("Keep logging runs to see where your load sits.")
         }
     }
 
-    /// Acute load reads as a whole number, the ratio to one decimal — matching
-    /// how each is conventionally quoted ("500" vs "1.5").
+    /// Load reads as a whole number, the ratio to one decimal.
     private var headlineValue: String? {
         switch mode {
         case .acuteLoad:
@@ -325,3 +340,138 @@ struct TrainingLoadView: View {
         value.formatted(.number.precision(.fractionLength(1)))
     }
 }
+
+// MARK: - Thresholds
+
+/// Threshold pace and heart rate behind run load, with where each value came from.
+private struct ThresholdsCard: View {
+    let thresholds: TrainingThresholds
+    let onEdit: () -> Void
+
+    var body: some View {
+        ContentCard {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    SectionLabel(title: "Your thresholds")
+                    Spacer()
+                    Button("Edit", action: onEdit)
+                        .font(.bodyMD.weight(.semibold))
+                }
+                row(title: Text("Threshold pace"), value: thresholds.paceSecondsPerKm.map { "\(ThresholdFormat.pace($0)) /km" }, source: thresholds.speedSource)
+                row(title: Text("Threshold heart rate"), value: thresholds.thresholdHR.map { "\(Int($0.rounded())) bpm" }, source: thresholds.hrSource)
+                if thresholds.thresholdSpeed == nil || thresholds.thresholdHR == nil {
+                    Text("Estimates need one steady 45-75 minute run (with heart rate for the heart-rate value). You can also enter your own.")
+                        .font(.caption)
+                        .foregroundStyle(Color.textTertiary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+    }
+
+    private func row(title: Text, value: String?, source: ThresholdSource?) -> some View {
+        HStack(alignment: .firstTextBaseline) {
+            title.font(.bodyMD)
+            Spacer()
+            VStack(alignment: .trailing, spacing: 2) {
+                Text(value ?? "--")
+                    .font(.headingMD)
+                    .monospacedDigit()
+                switch source {
+                case .entered: Text("entered").font(.caption).foregroundStyle(Color.textTertiary)
+                case .estimated: Text("estimated").font(.caption).foregroundStyle(Color.textTertiary)
+                case nil: EmptyView()
+                }
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// Edits the runner's own threshold values. Stored on this phone only.
+private struct ThresholdEditor: View {
+    let estimated: TrainingThresholds
+    let onSave: () -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var paceText = ""
+    @State private var heartRateText = ""
+    @State private var showsInvalid = false
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField("m:ss per km", text: $paceText)
+                        .keyboardType(.numbersAndPunctuation)
+                    if let pace = estimated.paceSecondsPerKm {
+                        Button("Use estimate (\(ThresholdFormat.pace(pace)) /km)") { paceText = ThresholdFormat.pace(pace) }
+                    }
+                } header: {
+                    Text("Threshold pace")
+                } footer: {
+                    Text("The fastest pace you could hold for about an hour.")
+                }
+                Section {
+                    TextField("bpm", text: $heartRateText)
+                        .keyboardType(.numberPad)
+                    if let hr = estimated.thresholdHR {
+                        Button("Use estimate (\(Int(hr.rounded())) bpm)") { heartRateText = String(Int(hr.rounded())) }
+                    }
+                } header: {
+                    Text("Threshold heart rate")
+                } footer: {
+                    Text("Your average heart rate during that kind of hour-long hard effort. Leave a field empty to use the estimate.")
+                }
+                if showsInvalid {
+                    Text("Check the values: pace as m:ss between 2:30 and 12:00, heart rate between 100 and 220.")
+                        .font(.caption)
+                        .foregroundStyle(Color.accentHeart)
+                }
+            }
+            .navigationTitle("Your thresholds")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { Button("Save", action: save) }
+            }
+            .onAppear {
+                let store = TrainingThresholdStore.shared
+                paceText = store.enteredPaceSecondsPerKm.map { ThresholdFormat.pace($0) } ?? ""
+                heartRateText = store.enteredHeartRate.map(String.init) ?? ""
+            }
+        }
+    }
+
+    private func save() {
+        let pace = ThresholdFormat.parsePace(paceText)
+        let hr = Int(heartRateText.trimmingCharacters(in: .whitespaces))
+        let paceOK = paceText.trimmingCharacters(in: .whitespaces).isEmpty || pace != nil
+        let hrOK = heartRateText.trimmingCharacters(in: .whitespaces).isEmpty || (hr.map { (100...220).contains($0) } ?? false)
+        guard paceOK, hrOK else {
+            showsInvalid = true
+            return
+        }
+        let store = TrainingThresholdStore.shared
+        store.enteredPaceSecondsPerKm = pace
+        store.enteredHeartRate = hr
+        onSave()
+        dismiss()
+    }
+}
+
+/// Pace text helpers for the thresholds UI. Pure so they can be tested.
+nonisolated enum ThresholdFormat {
+    static func pace(_ secondsPerKm: Double) -> String {
+        let total = Int(secondsPerKm.rounded())
+        return String(format: "%d:%02d", total / 60, total % 60)
+    }
+
+    /// "4:52" -> 292. Nil for anything outside 2:30-12:00 per km.
+    static func parsePace(_ text: String) -> Double? {
+        let parts = text.trimmingCharacters(in: .whitespaces).split(separator: ":")
+        guard parts.count == 2, let minutes = Int(parts[0]), let seconds = Int(parts[1]), (0..<60).contains(seconds) else { return nil }
+        let total = Double(minutes * 60 + seconds)
+        return (150...720).contains(total) ? total : nil
+    }
+}
+

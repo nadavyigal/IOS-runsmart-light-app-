@@ -456,6 +456,7 @@ final class RunSmartLocalStore {
             "runsmart.healthkit.dailySnapshot",
         ]
         for key in keys { defaults.removeObject(forKey: key) }
+        TrainingThresholdStore.shared.clear()
     }
 
     private func hideRun(_ run: RecordedRun) {
