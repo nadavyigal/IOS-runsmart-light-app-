@@ -53,50 +53,40 @@ final class GarminBridge: NSObject {
         )
 
         try await withCheckedThrowingContinuation { (rawContinuation: CheckedContinuation<Void, Error>) in
-            // Two sessions can be created (HTTPS, then scheme fallback); resume once.
             let continuation = GarminResumeOnce(rawContinuation)
-            let completion: ASWebAuthenticationSession.CompletionHandler = { callbackURL, error in
-                if let error {
-                    if (error as NSError).code == ASWebAuthenticationSessionError.canceledLogin.rawValue {
+            let accessToken = authSession.accessToken
+            // Each session (HTTPS, then the scheme fallback) validates against its
+            // own callback; completions from a session that did not start are ignored.
+            let runner = GarminCallbackSessionRunner(
+                isCancellation: { ($0 as NSError).code == ASWebAuthenticationSessionError.canceledLogin.rawValue },
+                finish: { outcome in
+                    switch outcome {
+                    case .callback(let url):
+                        Task {
+                            do {
+                                try await self.completeAuthorizationCallback(url, accessToken: accessToken)
+                                continuation.resume()
+                            } catch {
+                                continuation.resume(throwing: error)
+                            }
+                        }
+                    case .canceled:
                         continuation.resume(throwing: GarminError.canceled)
-                    } else {
+                    case .failed(let error):
                         continuation.resume(throwing: error)
-                    }
-                    return
-                }
-                guard let url = callbackURL, callback.matches(url) else {
-                    continuation.resume(throwing: GarminError.gatewayFailed("Garmin authorization returned an unexpected callback."))
-                    return
-                }
-                Task {
-                    do {
-                        try await self.completeAuthorizationCallback(url, accessToken: authSession.accessToken)
-                        continuation.resume()
-                    } catch {
-                        continuation.resume(throwing: error)
+                    case .unexpectedCallback:
+                        continuation.resume(throwing: GarminError.gatewayFailed("Garmin authorization returned an unexpected callback."))
+                    case .couldNotStart:
+                        continuation.resume(throwing: GarminError.gatewayFailed("Garmin sign-in could not be opened."))
                     }
                 }
-            }
-            var webSession = Self.makeWebAuthSession(url: startURL, callback: callback, completion: completion)
-            webSession.presentationContextProvider = self
-            webSession.prefersEphemeralWebBrowserSession = true
-            self.webAuthSession = webSession
-            var started = webSession.start()
-            if !started, case .https = callback {
-                // HTTPS callback refused (for example, the associated domain is not
-                // verified yet): fall back to the custom-scheme relay.
-                webSession = Self.makeWebAuthSession(
-                    url: startURL,
-                    callback: .customScheme(GarminOAuthCallback.appScheme),
-                    completion: completion
-                )
+            )
+            runner.run(primary: callback) { sessionCallback, completion in
+                let webSession = Self.makeWebAuthSession(url: startURL, callback: sessionCallback, completion: completion)
                 webSession.presentationContextProvider = self
                 webSession.prefersEphemeralWebBrowserSession = true
                 self.webAuthSession = webSession
-                started = webSession.start()
-            }
-            if !started {
-                continuation.resume(throwing: GarminError.gatewayFailed("Garmin sign-in could not be opened."))
+                return webSession.start()
             }
         }
 
