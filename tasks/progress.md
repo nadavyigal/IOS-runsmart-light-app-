@@ -1,3 +1,21 @@
+# 2026-12-01: #266 review fix, Garmin session-bound callback validation
+
+Current Phase: Analytics program Stage 1 (Garmin Starter fixes); iOS #266 draft, review P1 fixed.
+Active Story: 3a-iOS fix: each sign-in session validates its own callback; stale HTTPS completions ignored on scheme fallback.
+Next Recommended Story: #268 HealthKit background import account check (after founder go).
+Blockers: Ship only after web #197 is deployed; real Garmin round trip untested on device.
+Last Validation: GarminOAuthCallbackTests 12 passed, 0 failed on iPhone 17 Pro simulator; app target built.
+Last Updated: 2026-12-01
+
+# 2026-11-29: Stage 1 PR 4, Garmin 3a-iOS (HTTPS callback + 17.0 fallback)
+
+Current Phase: Analytics program Stage 1 (Garmin Starter fixes); all four draft PRs open (web #195, #196, #197; this iOS PR).
+Active Story: 3a-iOS: HTTPS callback from the gateway's redirect_uri on 17.4+, runsmart relay on 17.0-17.3, webcredentials domains.
+Next Recommended Story: Stage 1.5 honest-numbers quick fix (zone view empty state, remove readiness 72+km fallback, relabel web PMC).
+Blockers: Ship only after web #197 (3a-web) is deployed. Garmin connect stays off in production.
+Last Validation: iOS unit suite 1558 passed, 0 failed, 8 skipped; GarminOAuthCallbackTests 7 passed.
+Last Updated: 2026-11-29
+
 # 2026-11-27: C8.5 AI and athlete side respect coach locks (lane A)
 
 Current Phase: Coach Experience v2 R3 (coach builds workouts); C8.5 PR open, no migration, Batch C still not applied.
