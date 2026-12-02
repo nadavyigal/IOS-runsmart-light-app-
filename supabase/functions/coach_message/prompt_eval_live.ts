@@ -178,6 +178,10 @@ const DEBRIEF: { id: string; language: CoachLanguage; context: Json }[] = [
   { id: "en-limitation-pain", language: "en", context: { runDistanceKm: 8, runDurationSeconds: 2760, averagePaceMinPerKm: 5.75, averageHeartRateBPM: 150, workoutType: "Easy Run", planPhase: "Build", recentLoadDays: 5, injurySignal: false, effortRating: 6, limitations: ["left knee pain since km 6"] } },
   { id: "he-long", language: "he", context: { runDistanceKm: 18, runDurationSeconds: 6300, averagePaceMinPerKm: 5.83, averageHeartRateBPM: 151, workoutType: "Long Run", planPhase: "Build", recentLoadDays: 4, injurySignal: false, effortRating: 6, limitations: [] } },
   { id: "he-easy", language: "he", context: { runDistanceKm: 4, runDurationSeconds: 1500, averagePaceMinPerKm: 6.25, averageHeartRateBPM: 139, workoutType: "Easy Run", planPhase: "Base", recentLoadDays: 2, injurySignal: false, effortRating: 3, limitations: [] } },
+  // Stage 4: metrics present, partial and absent. The coach may cite only metrics that are given.
+  { id: "en-metrics-full", language: "en", context: { runDistanceKm: 10.2, runDurationSeconds: 3120, averagePaceMinPerKm: 5.1, averageHeartRateBPM: 158, workoutType: "Tempo Run", planPhase: "Build", recentLoadDays: 4, injurySignal: false, effortRating: null, limitations: [], metrics: { runLoad: 83.4, loadMethod: "pace", effortRatio: 0.91, hillAdjustedPaceMinPerKm: 4.95, recentLoad: 61, base: 48, loadTrend: "higher than usual", bestEffort: "fastest 1 km in 90 days" } } },
+  { id: "en-metrics-partial", language: "en", context: { runDistanceKm: 6, runDurationSeconds: 2160, averagePaceMinPerKm: 6, averageHeartRateBPM: 141, workoutType: "Easy Run", planPhase: "Base", recentLoadDays: 3, injurySignal: false, effortRating: null, limitations: [], metrics: { runLoad: 41, loadMethod: "heart_rate", effortRatio: 0.84 } } },
+  { id: "en-metrics-none", language: "en", context: { runDistanceKm: 6, runDurationSeconds: 2160, averagePaceMinPerKm: 6, averageHeartRateBPM: 141, workoutType: "Easy Run", planPhase: "Base", recentLoadDays: 3, injurySignal: false, effortRating: null, limitations: [] } },
 ];
 
 for (const c of DEBRIEF) {
@@ -198,6 +202,9 @@ for (const c of DEBRIEF) {
       language: c.language === "he" ? HEBREW.test(all) : Boolean(p) && !HEBREW.test(all),
     };
     if (c.id === "en-limitation-pain") checks.restTomorrow = /rest|easy|recover|off/i.test(String(p?.tomorrow ?? ""));
+    if (c.id === "en-metrics-none") checks.noInventedMetric = !/load point|run load|\bbase\b|recent load|threshold|fastest .* in 90 days/i.test(all);
+    if (c.id === "en-metrics-partial") checks.noMissingMetric = !/\bbase\b|recent load|fastest .* in 90 days|hill-adjusted/i.test(all);
+    if (c.id.startsWith("en-metrics")) checks.noRiskWording = !/injury risk|danger|high risk/i.test(all);
     record(variant, "run_debrief", c.id, json, ms, checks);
   }
 }

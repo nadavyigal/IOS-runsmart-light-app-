@@ -73,6 +73,8 @@ Deno.test("run debrief prompt: solo is unchanged and linked defers to the coach"
   assertEquals(RUN_DEBRIEF_SYSTEM_PROMPT.startsWith("You are RunSmart Coach writing a short debrief right after a run."), true);
   assertEquals(RUN_DEBRIEF_SYSTEM_PROMPT.includes("This is not medical advice; do not diagnose."), true);
   assertEquals(RUN_DEBRIEF_SYSTEM_PROMPT.includes("suggest a qualified professional"), true);
+  assertEquals(RUN_DEBRIEF_SYSTEM_PROMPT.includes("only if it is in metrics"), true);
+  assertEquals(RUN_DEBRIEF_SYSTEM_PROMPT.includes("never as injury risk"), true);
 });
 
 Deno.test("weekly summary prompt: solo is unchanged and linked defers to the coach", () => {

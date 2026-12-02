@@ -1,3 +1,12 @@
+# 2026-11-30: Stage 4 iOS debrief, only metrics that exist
+
+Current Phase: Analytics program Stage 4; debrief PR stacked on core #269; edge function change written, not deployed.
+Active Story: RunDebriefMetrics to on-device debrief; cloud gets metrics only after consent (flag off); prompt rule + sanitizer + eval cases.
+Next Recommended Story: Stage 5 strength and mobility in the plan.
+Blockers: Nadav: consent decision before metrics go to cloud; deploying coach_message is Nadav's; run prompt_eval_live.ts first.
+Last Validation: 2026-12-02 server consent gate (metrics dropped unless verified): iOS 1555 passed, 0 failed, 8 skipped; deno 205 passed.
+Last Updated: 2026-12-02
+
 # 2026-11-30: Stage 4 iOS core, honest training load (slice 1)
 
 Current Phase: Analytics program Stage 4; iOS core PR open; debrief PR stacked next; web #200.

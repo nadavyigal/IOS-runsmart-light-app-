@@ -1436,7 +1436,15 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
             averagePaceMinPerKm: paceMinPerKm,
             averageHeartRateBPM: run.averageHeartRateBPM,
             workoutType: Self.debriefWorkoutType(planned: plannedKind, for: run),
-            recentRunsLast7Days: recentCount
+            recentRunsLast7Days: recentCount,
+            metrics: {
+                let history = store.visibleRuns(store.loadRuns())
+                return RunDebriefMetrics.make(
+                    run: run,
+                    history: history,
+                    thresholds: TrainingThresholdStore.shared.resolved(runs: history)
+                )
+            }()
         )
     }
 
