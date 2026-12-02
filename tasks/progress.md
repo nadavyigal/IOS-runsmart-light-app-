@@ -1,3 +1,12 @@
+# 2026-11-30: Stage 4 iOS core, honest training load (slice 1)
+
+Current Phase: Analytics program Stage 4; iOS core PR open; debrief PR stacked next; web #200.
+Active Story: Run load (pace > HR > effort > none), thresholds entered or estimated, EWMA base/recent, shared vectors with web, neutral status words.
+Next Recommended Story: Stage 4 iOS debrief metrics + prompt rule (stacked), then Stage 5 strength and mobility.
+Blockers: None for code. Per-run load upload needs a consent yes and the migration freeze to lift.
+Last Validation: 2026-12-02 review fixes (120-day analytics history, per-account thresholds): iOS unit suite 1550 passed, 0 failed, 8 skipped.
+Last Updated: 2026-12-02
+
 # 2026-11-29: Stage 1.5 iOS, no invented readiness or zone numbers
 
 Current Phase: Analytics program Stage 1.5 (honest numbers); iOS PR open with web #198.

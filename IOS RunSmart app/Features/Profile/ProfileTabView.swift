@@ -10,6 +10,7 @@ struct ProfileTabView: View {
     @State private var achievements: [Achievement] = []
     @State private var deviceStatuses: [ConnectedDeviceStatus] = []
     @State private var recentRuns: [RecordedRun] = []
+    @State private var optimization: ProfileOptimizationSummary = .loading
     @State private var challenge: ChallengeSummary = .loading
     @State private var navPath: [SecondaryDestination] = []
     @State private var showStravaSheet = false
@@ -65,13 +66,18 @@ struct ProfileTabView: View {
         async let statusesTask = services.deviceStatuses()
         async let runsTask = services.recentRuns()
         async let challengeTask = services.activeChallenge()
-        (runner, achievements, deviceStatuses, recentRuns, challenge) = await (
+        async let historyTask = TrainingAnalyticsHistory.load(from: services)
+        let history: TrainingAnalyticsHistory
+        (runner, achievements, deviceStatuses, recentRuns, challenge, history) = await (
             runnerTask,
             achievementsTask,
             statusesTask,
             runsTask,
-            challengeTask
+            challengeTask,
+            historyTask
         )
+        // 120-day history: best 5 km (90 days), 8 weeks of consistency, base load.
+        optimization = history.optimizationSummary(goal: runner.goal)
     }
 
     private func refreshProfileData() {
@@ -270,9 +276,10 @@ struct ProfileTabView: View {
             VStack(alignment: .leading, spacing: 12) {
                 SectionLabel(title: "Coach Optimizing For")
                 HStack(spacing: 10) {
-                    ProfileOptimizationTile(title: runner.goal, value: "49:12 -> 46:30", detail: "Target PR", symbol: "chart.line.uptrend.xyaxis", tint: .accentPrimary)
-                    ProfileOptimizationTile(title: "Consistency", value: "92%", detail: "On track", symbol: "chart.bar.fill", tint: .accentSuccess)
-                    ProfileOptimizationTile(title: "Recovery", value: "85%", detail: "Optimal", symbol: "heart", tint: .accentPrimary)
+                    // Real values only (Stage 4): best 5 km, active weeks, base load.
+                    ProfileOptimizationTile(tile: optimization.goal, symbol: "chart.line.uptrend.xyaxis", tint: .accentPrimary)
+                    ProfileOptimizationTile(tile: optimization.consistency, symbol: "chart.bar.fill", tint: .accentSuccess)
+                    ProfileOptimizationTile(tile: optimization.base, symbol: "waveform.path.ecg", tint: .accentPrimary)
                 }
             }
         }
@@ -505,11 +512,13 @@ private struct ProfileActionTile: View {
 }
 
 private struct ProfileOptimizationTile: View {
-    var title: String
-    var value: String
-    var detail: String
+    var tile: ProfileOptimizationSummary.Tile
     var symbol: String
     var tint: Color
+
+    private var title: String { tile.title }
+    private var value: String { tile.value }
+    private var detail: String { tile.detail }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -521,8 +530,12 @@ private struct ProfileOptimizationTile: View {
             Image(systemName: symbol)
                 .foregroundStyle(tint)
                 .frame(height: 28)
-            RunSmartSparkline(values: [2, 4, 3, 5, 7, 6, 8], tint: tint)
-                .frame(height: 28)
+            if let values = tile.sparkline {
+                RunSmartSparkline(values: values, tint: tint)
+                    .frame(height: 28)
+            } else {
+                Color.clear.frame(height: 28)
+            }
             Text(value)
                 .font(.bodyMD.weight(.semibold))
                 .lineLimit(1)

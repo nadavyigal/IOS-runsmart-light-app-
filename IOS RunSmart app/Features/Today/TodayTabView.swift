@@ -19,6 +19,8 @@ struct TodayTabView: View {
     @State private var activePlan: TrainingPlanSnapshot?
     @State private var planConfirmedMissing = false
     @State private var recentRuns: [RecordedRun] = []
+    /// Computed once per runs load: run load parses GPS routes, too heavy for every redraw.
+    @State private var loadMetrics = TrainingLoadMetrics(acuteLoad: 0, chronicLoad: 0, acwr: nil, status: .insufficientData)
     @State private var recovery: RecoverySnapshot = .loading
     @State private var activeChallenge: ChallengeSummary = .loading
     @State private var challengeLoaded = false
@@ -285,7 +287,8 @@ struct TodayTabView: View {
         async let devicesTask = services.deviceStatuses()
         async let runnerTask = services.runnerProfile()
         async let challengeTask = services.activeChallenge()
-        let (rec, week, nw, reports, plan, runs, recov, trends, devices, runner, challenge) = await (
+        async let historyTask = TrainingAnalyticsHistory.load(from: services)
+        let (rec, week, nw, reports, plan, runs, recov, trends, devices, runner, challenge, history) = await (
             recommendationTask,
             weekTask,
             nextWorkoutsTask,
@@ -296,7 +299,8 @@ struct TodayTabView: View {
             trendsTask,
             devicesTask,
             runnerTask,
-            challengeTask
+            challengeTask,
+            historyTask
         )
         let resolvedState = TodayResolvedState.make(recommendation: rec, weekWorkouts: week, nextWorkouts: nw, recentRuns: runs)
         let workout = resolvedState.primaryWorkout
@@ -313,6 +317,8 @@ struct TodayTabView: View {
         activePlan = plan
         planConfirmedMissing = missing
         recentRuns = runs
+        // 120-day history, not the 14-day list: missing weeks must not read as rest.
+        loadMetrics = history.loadMetrics()
         recovery = recov
         wellnessTrends = trends
         isStriver = StriverPersonaGate.isStriver(
@@ -495,7 +501,7 @@ struct TodayTabView: View {
         AdaptiveCoachPolicy.prompt(
             weekWorkouts: weekWorkouts,
             readiness: recommendation.readiness > 0 ? recommendation.readiness : recovery.readiness,
-            loadMetrics: TrainingLoadCalculator.snapshot(runs: recentRuns),
+            loadMetrics: loadMetrics,
             lastDismissedAt: adaptiveCoachDismissedAt > 0
                 ? Date(timeIntervalSince1970: adaptiveCoachDismissedAt)
                 : nil

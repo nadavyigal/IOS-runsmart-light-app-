@@ -62,6 +62,8 @@ protocol ProfileProviding {
 protocol RunLogging {
     func currentRunMetrics() async -> [MetricTile]
     func recentRuns() async -> [RecordedRun]
+    /// Run history for load, trends, thresholds and consistency (120 days).
+    func analyticsRuns() async -> [RecordedRun]
     func recordedRun(forReportRunID runID: String) async -> RecordedRun?
     func saveManualRun(kind: WorkoutKind, date: Date, distanceKm: Double, durationMinutes: Int, averageHeartRateBPM: Int?, notes: String) async -> RecordedRun
     func updateRunRPE(_ run: RecordedRun, rpe: Int?) async -> RecordedRun
@@ -71,6 +73,11 @@ protocol RunLogging {
 }
 
 extension RunLogging {
+    /// Fallback for demo and placeholder services that only hold a short list.
+    func analyticsRuns() async -> [RecordedRun] {
+        await recentRuns()
+    }
+
     func recordedRun(forReportRunID runID: String) async -> RecordedRun? {
         RunReportRunResolver.resolve(runID: runID, runs: await recentRuns())
     }

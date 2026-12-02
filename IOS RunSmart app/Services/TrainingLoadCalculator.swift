@@ -1,166 +1,166 @@
 import Foundation
 
+/// How recent load compares with the runner's base. Descriptive only: this is
+/// not an injury-risk scale (spec: web `specs/runsmart-training-analytics.md`).
+///
+/// Raw values are kept from the old names because the Flex Week request sends
+/// them to the coach_message prompt (`load_status`); the UI never shows them.
 enum TrainingLoadStatus: String, Hashable {
     case insufficientData
-    case detraining
-    case optimal
-    case elevated
-    case highRisk
+    case lowerThanUsual = "detraining"
+    case aboutUsual = "optimal"
+    case higherThanUsual = "elevated"
+    case muchHigherThanUsual = "highRisk"
 }
 
 struct TrainingLoadMetrics: Hashable {
-    /// Summed session load over the last 7 days.
+    /// Recent load: 7-day exponentially weighted run load.
     let acuteLoad: Double
-    /// Average weekly load over the last 28 days.
+    /// Base: 42-day exponentially weighted run load.
     let chronicLoad: Double
-    /// Acute:chronic workload ratio; nil when chronic is zero or data is insufficient.
+    /// Load ratio = recent load / base; nil when base is zero or data is insufficient.
     let acwr: Double?
     let status: TrainingLoadStatus
+    /// Yesterday's base minus yesterday's recent load. Positive = fresher than usual.
+    var freshness: Double = 0
+    /// Change in base over the last 7 days, in load points.
+    var weeklyRamp: Double? = nil
 }
 
-/// One day of the training-load timeline: the same metrics `snapshot` reports,
-/// evaluated as of the end of that day. `date` is the start of the day in the
-/// caller's calendar, which is what a chart plots against.
+/// One day of the training-load timeline, evaluated at the end of that day.
 struct DailyTrainingLoadPoint: Hashable, Identifiable {
     let date: Date
     let acuteLoad: Double
     let chronicLoad: Double
     let acwr: Double?
     let status: TrainingLoadStatus
+    var dailyLoad: Double = 0
 
     var id: Date { date }
 }
 
-/// Session-RPE training load (Foster et al.): load = minutes x RPE.
-/// Pure and deterministic; all callers inject now/calendar (house style,
-/// see TrainingMetrics / FlexWeekPresentation).
+/// Run load and its trends (spec D6-D8, approved 2026-11-30):
+/// - one scale: 100 load points = one hour at threshold effort;
+/// - per run, the first method with real inputs: pace (hill-adjusted, needs a
+///   threshold pace and a GPS route), heart rate (average HR vs threshold HR),
+///   the runner's own effort rating, else no load. Never an assumed effort;
+/// - base (42-day) and recent load (7-day) are exponentially weighted daily load.
+/// The math lives in `TrainingAnalytics` and matches the web app through shared vectors.
+/// Pure and deterministic: callers inject runs, thresholds, now and calendar.
 enum TrainingLoadCalculator {
 
-    /// Runs needed inside the 28-day window before a day can be scored. Shared
-    /// with the UI so the "n of 4 runs" copy cannot drift from the rule that
-    /// actually gates the chart.
+    /// Runs with a load needed in the last 28 days before a day is scored. Shared with
+    /// the UI so the "n of 4 runs" copy cannot drift from the rule.
     static let minimumRunsForScoring = 4
+    /// History used for base; about three base time constants.
+    static let historyDays = 120
 
-    static func sessionLoad(for run: RecordedRun) -> Double {
-        (run.movingTimeSeconds / 60.0) * Double(effortRPE(for: run))
+    static func loadResult(for run: RecordedRun, thresholds: TrainingThresholds) -> TrainingAnalytics.LoadResult {
+        let hillAdjusted: Double? = (thresholds.thresholdSpeed != nil && !run.routePoints.isEmpty)
+            ? TrainingAnalytics.hillAdjustedSpeed(TrainingAnalytics.Point.from(run.routePoints))
+            : nil
+        return TrainingAnalytics.runLoad(TrainingAnalytics.LoadInput(
+            movingSeconds: run.movingTimeSeconds,
+            hillAdjustedSpeed: hillAdjusted,
+            thresholdSpeed: thresholds.thresholdSpeed,
+            averageHR: run.averageHeartRateBPM.map(Double.init),
+            thresholdHR: thresholds.thresholdHR,
+            rpe: run.rpe
+        ))
     }
 
-    /// Runs inside the chronic window, i.e. the ones counting toward
-    /// `minimumRunsForScoring`.
+    /// Nil when the run has no input for any method.
+    static func sessionLoad(for run: RecordedRun, thresholds: TrainingThresholds) -> Double? {
+        loadResult(for: run, thresholds: thresholds).load
+    }
+
+    /// Runs with a load inside the trailing window, i.e. the ones counting toward `minimumRunsForScoring`.
     static func runsInWindow(
         runs: [RecordedRun],
+        thresholds: TrainingThresholds,
         days: Int = 28,
         now: Date = Date(),
         calendar: Calendar = .current
     ) -> Int {
         guard days > 0 else { return 0 }
         let start = calendar.date(byAdding: .day, value: -days, to: now) ?? now
-        return runs.filter { $0.startedAt >= start && $0.startedAt <= now }.count
+        return runs.filter {
+            $0.startedAt >= start && $0.startedAt <= now && sessionLoad(for: $0, thresholds: thresholds) != nil
+        }.count
     }
 
-    /// Daily series for the load timeline, oldest first, one point per day over
-    /// the trailing `days` window (28 matches the chronic window and the 4-week
-    /// chart).
-    ///
-    /// Each point is produced by `snapshot` evaluated at the end of that day, so
-    /// the chart and the current headline number can never disagree: the last
-    /// element always equals `snapshot(runs:now:calendar:)` for the same inputs.
-    /// The final day is clamped to `now` so runs later today are not counted
-    /// against a day that has not finished.
+    /// Daily series for the timeline, oldest first, one point per day over the trailing `days`.
+    /// The final day is clamped to `now`, so runs later today are not counted.
     static func series(
         runs: [RecordedRun],
+        thresholds: TrainingThresholds,
         days: Int = 28,
         now: Date = Date(),
         calendar: Calendar = .current
     ) -> [DailyTrainingLoadPoint] {
         guard days > 0 else { return [] }
-
         let today = calendar.startOfDay(for: now)
-        return (0..<days).reversed().compactMap { offset -> DailyTrainingLoadPoint? in
-            guard let dayStart = calendar.date(byAdding: .day, value: -offset, to: today),
-                  let nextDayStart = calendar.date(byAdding: .day, value: 1, to: dayStart) else { return nil }
+        let totalDays = max(days, historyDays)
+        guard let firstDay = calendar.date(byAdding: .day, value: -(totalDays - 1), to: today) else { return [] }
 
-            let endOfDay = nextDayStart.addingTimeInterval(-1)
-            let asOf = min(endOfDay, now)
-            let metrics = snapshot(runs: runs, now: asOf, calendar: calendar)
+        // Each run's load once, bucketed by start day.
+        var loadByDay: [Int: Double] = [:]
+        var loadedRunDays: [Int] = []
+        for run in runs where run.startedAt <= now && run.startedAt >= firstDay {
+            guard let load = sessionLoad(for: run, thresholds: thresholds) else { continue }
+            let index = calendar.dateComponents([.day], from: firstDay, to: calendar.startOfDay(for: run.startedAt)).day ?? -1
+            guard index >= 0 && index < totalDays else { continue }
+            loadByDay[index, default: 0] += load
+            loadedRunDays.append(index)
+        }
+        let dailyLoads = (0..<totalDays).map { loadByDay[$0] ?? 0 }
+        let trends = TrainingAnalytics.loadTrends(dailyLoads)
 
+        return ((totalDays - days)..<totalDays).compactMap { index -> DailyTrainingLoadPoint? in
+            guard let date = calendar.date(byAdding: .day, value: index, to: firstDay) else { return nil }
+            let point = trends[index]
+            let runsInChronicWindow = loadedRunDays.filter { $0 > index - 28 && $0 <= index }.count
+            let scored = runsInChronicWindow >= minimumRunsForScoring && point.base > 0
             return DailyTrainingLoadPoint(
-                date: dayStart,
-                acuteLoad: metrics.acuteLoad,
-                chronicLoad: metrics.chronicLoad,
-                acwr: metrics.acwr,
-                status: metrics.status
+                date: date,
+                acuteLoad: point.recent,
+                chronicLoad: point.base,
+                acwr: scored ? point.ratio : nil,
+                status: scored ? status(for: point.ratio ?? 0) : .insufficientData,
+                dailyLoad: dailyLoads[index]
             )
         }
     }
 
     static func snapshot(
         runs: [RecordedRun],
+        thresholds: TrainingThresholds,
         now: Date = Date(),
         calendar: Calendar = .current
     ) -> TrainingLoadMetrics {
-        let windowStart = calendar.date(byAdding: .day, value: -28, to: now) ?? now
-        let acuteStart = calendar.date(byAdding: .day, value: -7, to: now) ?? now
-        let recent = runs.filter { $0.startedAt >= windowStart && $0.startedAt <= now }
-
-        guard recent.count >= minimumRunsForScoring else {
+        let points = series(runs: runs, thresholds: thresholds, days: historyDays, now: now, calendar: calendar)
+        guard let latest = points.last else {
             return TrainingLoadMetrics(acuteLoad: 0, chronicLoad: 0, acwr: nil, status: .insufficientData)
         }
+        let weekAgo = points.count > 7 ? points[points.count - 8] : nil
+        let yesterday = points.count > 1 ? points[points.count - 2] : nil
+        return TrainingLoadMetrics(
+            acuteLoad: latest.acuteLoad,
+            chronicLoad: latest.chronicLoad,
+            acwr: latest.acwr,
+            status: latest.status,
+            freshness: yesterday.map { $0.chronicLoad - $0.acuteLoad } ?? 0,
+            weeklyRamp: weekAgo.map { latest.chronicLoad - $0.chronicLoad }
+        )
+    }
 
-        let acute = recent.filter { $0.startedAt >= acuteStart }.map(sessionLoad(for:)).reduce(0, +)
-        let chronic = recent.map(sessionLoad(for:)).reduce(0, +) / 4.0
-
-        guard chronic > 0 else {
-            return TrainingLoadMetrics(acuteLoad: acute, chronicLoad: 0, acwr: nil, status: .insufficientData)
+    /// Ratio bands; the upper bounds are half-open (exactly 1.3 is "higher than usual").
+    static func status(for ratio: Double) -> TrainingLoadStatus {
+        switch ratio {
+        case ..<0.8: return .lowerThanUsual
+        case ..<1.3: return .aboutUsual
+        case ..<1.5: return .higherThanUsual
+        default: return .muchHigherThanUsual
         }
-
-        let acwr = acute / chronic
-        return TrainingLoadMetrics(acuteLoad: acute, chronicLoad: chronic, acwr: acwr, status: status(for: acwr))
-    }
-
-    /// Internal rather than private so the chart's optimal band can be pinned
-    /// against these exact thresholds in tests. The upper bound is half-open:
-    /// exactly 1.3 is `.elevated`, not `.optimal`.
-    static func status(for acwr: Double) -> TrainingLoadStatus {
-        switch acwr {
-        case ..<0.8: return .detraining
-        case ..<1.3: return .optimal
-        case ..<1.5: return .elevated
-        default: return .highRisk
-        }
-    }
-
-    /// Where a run's effort estimate came from. Surfaced in the Exercise Load
-    /// list so a runner can see which sessions are their own reported effort
-    /// and which are inferred — an assumed-moderate run contributes real load
-    /// from a guess, and hiding that would overstate the confidence.
-    enum EffortSource: Hashable {
-        case reportedRPE
-        case heartRate
-        case assumedModerate
-    }
-
-    /// Mirrors the branch order in `effortRPE(for:)`. The two are kept in step
-    /// by a test rather than by sharing a return, because `effortRPE` needs the
-    /// value and this needs the provenance.
-    static func effortSource(for run: RecordedRun) -> EffortSource {
-        if let rpe = run.rpe, (1...10).contains(rpe) { return .reportedRPE }
-        if run.averageHeartRateBPM != nil { return .heartRate }
-        return .assumedModerate
-    }
-
-    /// Effort on the 1-10 session-RPE scale: prefer the runner's own RPE,
-    /// fall back to an average-HR band, then to moderate (5).
-    private static func effortRPE(for run: RecordedRun) -> Int {
-        if let rpe = run.rpe, (1...10).contains(rpe) { return rpe }
-        if let hr = run.averageHeartRateBPM {
-            switch hr {
-            case ..<120: return 3
-            case ..<140: return 5
-            case ..<160: return 7
-            default: return 9
-            }
-        }
-        return 5
     }
 }

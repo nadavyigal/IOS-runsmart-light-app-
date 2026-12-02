@@ -15,6 +15,8 @@ struct PlanTabView: View {
     @State private var displayedMonth: Date = Date()
     @State private var isLoadingMonthWorkouts: Bool = true
     @State private var recentRuns: [RecordedRun] = []
+    /// Real consistency and base values for the Progress cards (Stage 4); computed once per load.
+    @State private var progressSummary: ProfileOptimizationSummary = .loading
     @State private var activePlan: TrainingPlanSnapshot?
     @State private var planConfirmedMissing = false
     @State private var todayRecommendation: TodayRecommendation = .placeholder
@@ -147,7 +149,8 @@ struct PlanTabView: View {
                             goal: goal,
                             challenge: challenge,
                             trainingLoad: trainingLoad,
-                            runs: recentRuns
+                            runs: recentRuns,
+                            summary: progressSummary
                         )
                     }
 
@@ -218,7 +221,8 @@ struct PlanTabView: View {
         async let challengeTask = services.activeChallenge()
         async let recoveryTask = services.recoverySnapshot()
         async let loadTask = services.trainingLoadSnapshot()
-        let (ww, nw, runs, plan, today, g, ch, rec, load) = await (
+        async let historyTask = TrainingAnalyticsHistory.load(from: services)
+        let (ww, nw, runs, plan, today, g, ch, rec, load, history) = await (
             weekTask,
             nextTask,
             runsTask,
@@ -227,12 +231,15 @@ struct PlanTabView: View {
             goalTask,
             challengeTask,
             recoveryTask,
-            loadTask
+            loadTask,
+            historyTask
         )
         let missing = plan == nil ? await services.isActivePlanConfirmedMissing() : false
         weekWorkouts = ww
         nextWorkouts = nw
         recentRuns = runs
+        // 120-day history: the 4- and 8-week tiles need more than the 14-day list.
+        progressSummary = history.optimizationSummary(goal: "")
         activePlan = plan
         planConfirmedMissing = missing
         todayRecommendation = today
@@ -771,6 +778,7 @@ private struct PlanProgressSection: View {
     var challenge: ChallengeSummary
     var trainingLoad: TrainingLoadSnapshot
     var runs: [RecordedRun]
+    var summary: ProfileOptimizationSummary
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -792,10 +800,11 @@ private struct PlanProgressSection: View {
             }
 
             LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
-                ParityMetricCard(title: "Challenge", value: challenge.dayLabel, detail: challenge.title, symbol: "trophy.fill", tint: .accentAmber, values: [2, 4, 5, 7, 9, 11])
-                ParityMetricCard(title: "Compliance", value: "\(trainingLoad.consistency)%", detail: "planned workouts", symbol: "checkmark.seal.fill", tint: .accentSuccess, values: [60, 72, 80, 92])
-                ParityMetricCard(title: "Load", value: trainingLoad.loadLabel, detail: "ACWR \(trainingLoad.acwr)", symbol: "waveform.path.ecg", tint: .accentRecovery, values: [50, 62, 58, 72])
-                ParityMetricCard(title: "Runs", value: "\(runs.count)", detail: trainingLoad.weeklyRecap, symbol: "figure.run", tint: .accentPrimary, values: [4, 6, 5, 8])
+                // Real values only (Stage 4): no example sparklines; an empty list draws none.
+                ParityMetricCard(title: "Challenge", value: challenge.dayLabel, detail: challenge.title, symbol: "trophy.fill", tint: .accentAmber, values: [])
+                ParityMetricCard(title: "Consistency", value: summary.consistency.value, detail: summary.consistency.detail, symbol: "checkmark.seal.fill", tint: .accentSuccess, values: summary.consistency.sparkline ?? [])
+                ParityMetricCard(title: "Base", value: summary.base.value, detail: summary.base.detail, symbol: "waveform.path.ecg", tint: .accentRecovery, values: summary.base.sparkline ?? [])
+                ParityMetricCard(title: "Runs", value: "\(runs.count)", detail: "Recent synced and recorded runs", symbol: "figure.run", tint: .accentPrimary, values: summary.consistency.sparkline ?? [])
             }
         }
     }

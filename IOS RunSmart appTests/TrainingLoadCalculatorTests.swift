@@ -3,11 +3,16 @@ import XCTest
 
 final class TrainingLoadCalculatorTests: XCTestCase {
 
-    private let calendar = Calendar(identifier: .gregorian)
-    private let now = ISO8601DateFormatter().date(from: "2026-07-18T08:00:00Z")!
+    private var calendar: Calendar = {
+        var c = Calendar(identifier: .gregorian)
+        c.timeZone = TimeZone(identifier: "UTC")!
+        return c
+    }()
+    private let now = ISO8601DateFormatter().date(from: "2026-07-18T20:00:00Z")!
+    private let hrThreshold = TrainingThresholds(thresholdSpeed: nil, thresholdHR: 160, speedSource: nil, hrSource: .entered)
 
-    private func run(daysAgo: Int, minutes: Double, rpe: Int? = nil, hr: Int? = nil) -> RecordedRun {
-        let start = calendar.date(byAdding: .day, value: -daysAgo, to: now)!
+    private func run(daysAgo: Int, minutes: Double, rpe: Int? = nil, hr: Int? = nil, route: [RunRoutePoint] = []) -> RecordedRun {
+        let start = calendar.date(byAdding: .day, value: -daysAgo, to: calendar.startOfDay(for: now))!.addingTimeInterval(7 * 3600)
         return RecordedRun(
             id: UUID(),
             providerActivityID: nil,
@@ -18,184 +23,183 @@ final class TrainingLoadCalculatorTests: XCTestCase {
             movingTimeSeconds: minutes * 60,
             averagePaceSecondsPerKm: 375,
             averageHeartRateBPM: hr,
-            routePoints: [],
+            routePoints: route,
             rpe: rpe,
             syncedAt: nil
         )
     }
 
-    // MARK: - Session load (Foster session-RPE: minutes x effort)
-
-    func testSessionLoadUsesFosterSessionRPEWhenRPEPresent() {
-        XCTAssertEqual(TrainingLoadCalculator.sessionLoad(for: run(daysAgo: 0, minutes: 40, rpe: 6)), 240, accuracy: 0.01)
-    }
-
-    func testSessionLoadFallsBackToModerateRPEWithoutSignals() {
-        // No RPE, no HR: assume moderate effort (RPE 5)
-        XCTAssertEqual(TrainingLoadCalculator.sessionLoad(for: run(daysAgo: 0, minutes: 30)), 150, accuracy: 0.01)
-    }
-
-    func testSessionLoadDerivesEffortFromHeartRateWhenNoRPE() {
-        // HR 155 falls in the hard band -> derived RPE 7
-        XCTAssertEqual(TrainingLoadCalculator.sessionLoad(for: run(daysAgo: 0, minutes: 30, hr: 155)), 210, accuracy: 0.01)
-    }
-
-    // MARK: - ACWR snapshot
-
-    func testACWRBalancedLoadIsOptimal() {
-        // Every 2nd day for four weeks, 40 min at RPE 5 (200 load/run):
-        // acute window (>= now-7d) holds days 0/2/4/6 -> 4 x 200 = 800;
-        // chronic = 14 x 200 / 4 = 700 -> ACWR 8/7, inside the optimal band.
-        let runs = (0..<28).compactMap { day -> RecordedRun? in
-            day % 2 == 0 ? run(daysAgo: day, minutes: 40, rpe: 5) : nil
+    /// Straight line north at `speed` m/s, one fix every 5 s.
+    private func route(minutes: Double, speed: Double) -> [RunRoutePoint] {
+        let start = Date(timeIntervalSince1970: 1_780_000_000)
+        return stride(from: 0.0, through: minutes * 60, by: 5).map { t in
+            RunRoutePoint(latitude: 32.08 + speed * t / 111_194.93, longitude: 34.78, timestamp: start.addingTimeInterval(t),
+                          horizontalAccuracy: 5, altitude: nil)
         }
-        let snapshot = TrainingLoadCalculator.snapshot(runs: runs, now: now, calendar: calendar)
-        XCTAssertEqual(snapshot.acwr ?? 0, 800.0 / 700.0, accuracy: 0.001)
-        XCTAssertEqual(snapshot.status, .optimal)
     }
 
-    func testACWRSpikeFlagsHighRisk() {
-        // Quiet month then a huge current week -> ACWR > 1.5
-        var runs = (7..<28).compactMap { day -> RecordedRun? in
-            day % 3 == 0 ? run(daysAgo: day, minutes: 30, rpe: 4) : nil
-        }
-        runs += (0..<7).map { run(daysAgo: $0, minutes: 60, rpe: 8) }
-        let snapshot = TrainingLoadCalculator.snapshot(runs: runs, now: now, calendar: calendar)
+    // MARK: - Run load methods (one scale: 100 = one hour at threshold)
+
+    func testHeartRateLoadAtThresholdForAnHourIs100() {
+        let load = TrainingLoadCalculator.loadResult(for: run(daysAgo: 0, minutes: 60, hr: 160), thresholds: hrThreshold)
+        XCTAssertEqual(load.method, .heartRate)
+        XCTAssertEqual(load.load ?? 0, 100, accuracy: 1e-9)
+    }
+
+    func testPaceBeatsHeartRateWhenARouteAndThresholdPaceExist() {
+        let thresholds = TrainingThresholds(thresholdSpeed: 3.5, thresholdHR: 160, speedSource: .entered, hrSource: .entered)
+        let easy = run(daysAgo: 0, minutes: 45, hr: 150, route: route(minutes: 45, speed: 2.8))
+        let load = TrainingLoadCalculator.loadResult(for: easy, thresholds: thresholds)
+        XCTAssertEqual(load.method, .pace)
+        // 0.75 h x (2.8/3.5)^2 x 100 = 48 (shared-vector case "pace_easy_45min").
+        XCTAssertEqual(load.load ?? 0, 48, accuracy: 0.05)
+    }
+
+    func testEffortRatingIsUsedOnlyWithoutPaceOrHeartRateThresholds() {
+        let load = TrainingLoadCalculator.loadResult(for: run(daysAgo: 0, minutes: 60, rpe: 7, hr: 150), thresholds: .none)
+        XCTAssertEqual(load.method, .rpe)
+        XCTAssertEqual(load.load ?? 0, 100, accuracy: 1e-9)
+    }
+
+    func testRunWithoutAnyInputGetsNoLoadInsteadOfAnAssumedEffort() {
+        let load = TrainingLoadCalculator.loadResult(for: run(daysAgo: 0, minutes: 30, hr: 150), thresholds: .none)
+        XCTAssertEqual(load.method, .none)
+        XCTAssertNil(load.load)
+        XCTAssertNil(TrainingLoadCalculator.sessionLoad(for: run(daysAgo: 0, minutes: 30), thresholds: hrThreshold))
+    }
+
+    // MARK: - Trends
+
+    func testSteadyTrainingSettlesAboutUsual() {
+        // 40 min at threshold HR every other day for 120 days.
+        let runs = stride(from: 0, to: 120, by: 2).map { run(daysAgo: $0, minutes: 40, hr: 160) }
+        let snapshot = TrainingLoadCalculator.snapshot(runs: runs, thresholds: hrThreshold, now: now, calendar: calendar)
+        XCTAssertEqual(snapshot.status, .aboutUsual)
+        XCTAssertEqual(snapshot.acwr ?? 0, 1, accuracy: 0.3)
+        XCTAssertGreaterThan(snapshot.chronicLoad, 0)
+    }
+
+    func testABigWeekAfterAQuietMonthIsMuchHigherThanUsual() {
+        var runs = stride(from: 8, to: 60, by: 3).map { run(daysAgo: $0, minutes: 30, hr: 140) }
+        runs += (0..<6).map { run(daysAgo: $0, minutes: 90, hr: 170) }
+        let snapshot = TrainingLoadCalculator.snapshot(runs: runs, thresholds: hrThreshold, now: now, calendar: calendar)
+        XCTAssertEqual(snapshot.status, .muchHigherThanUsual)
         XCTAssertGreaterThan(snapshot.acwr ?? 0, 1.5)
-        XCTAssertEqual(snapshot.status, .highRisk)
+        XCTAssertLessThan(snapshot.freshness, 0, "recent load above base means negative freshness")
     }
 
-    // MARK: - Window run count (drives the "n of 4 runs" empty-state copy)
-
-    func testRunsInWindowCountsOnlyTheChronicWindow() {
-        let runs = [
-            run(daysAgo: 1, minutes: 30, rpe: 5),
-            run(daysAgo: 27, minutes: 30, rpe: 5),
-            run(daysAgo: 40, minutes: 30, rpe: 5), // outside
-        ]
-        XCTAssertEqual(TrainingLoadCalculator.runsInWindow(runs: runs, days: 28, now: now, calendar: calendar), 2)
+    func testTrendsMatchTheSharedMathForTheSameDailyLoads() {
+        let runs = [run(daysAgo: 2, minutes: 60, hr: 160), run(daysAgo: 1, minutes: 30, rpe: 7), run(daysAgo: 0, minutes: 60, hr: 160)]
+        let thresholds = hrThreshold
+        let series = TrainingLoadCalculator.series(runs: runs, thresholds: thresholds, days: 3, now: now, calendar: calendar)
+        var daily = Array(repeating: 0.0, count: TrainingLoadCalculator.historyDays)
+        daily[daily.count - 3] = 100
+        daily[daily.count - 2] = 50
+        daily[daily.count - 1] = 100
+        let expected = TrainingAnalytics.loadTrends(daily).suffix(3)
+        for (point, trend) in zip(series, expected) {
+            XCTAssertEqual(point.acuteLoad, trend.recent, accuracy: 1e-9)
+            XCTAssertEqual(point.chronicLoad, trend.base, accuracy: 1e-9)
+        }
+        XCTAssertEqual(series.map(\.dailyLoad), [100, 50, 100])
     }
 
-    func testRunsInWindowWithNonPositiveDaysIsZero() {
-        XCTAssertEqual(
-            TrainingLoadCalculator.runsInWindow(runs: [run(daysAgo: 1, minutes: 30)], days: 0, now: now, calendar: calendar),
-            0
-        )
-    }
+    // MARK: - Scoring gate
 
-    /// The empty-state copy says "n of 4". Pin that 4 to the rule that actually
-    /// gates the chart, so the promise and the behaviour cannot drift apart.
-    func testMinimumRunsConstantIsTheThresholdSnapshotActuallyUses() {
-        let minimum = TrainingLoadCalculator.minimumRunsForScoring
-        let justUnder = (0..<(minimum - 1)).map { run(daysAgo: $0 * 2, minutes: 40, rpe: 5) }
-        let exactly = (0..<minimum).map { run(daysAgo: $0 * 2, minutes: 40, rpe: 5) }
-
-        XCTAssertEqual(TrainingLoadCalculator.snapshot(runs: justUnder, now: now, calendar: calendar).status, .insufficientData)
-        XCTAssertNotEqual(TrainingLoadCalculator.snapshot(runs: exactly, now: now, calendar: calendar).status, .insufficientData)
-    }
-
-    func testFewerThanFourRunsInMonthIsInsufficientData() {
-        let snapshot = TrainingLoadCalculator.snapshot(
-            runs: [run(daysAgo: 1, minutes: 40, rpe: 5), run(daysAgo: 9, minutes: 40, rpe: 5)],
-            now: now,
-            calendar: calendar
-        )
+    func testFewerThanFourRunsWithALoadIsInsufficientData() {
+        let runs = [run(daysAgo: 1, minutes: 40, hr: 160), run(daysAgo: 3, minutes: 40, hr: 160), run(daysAgo: 5, minutes: 40, hr: 160),
+                    run(daysAgo: 6, minutes: 40, hr: 150)]
+        // Heart rate without any threshold gives no load, so none of these count yet.
+        let snapshot = TrainingLoadCalculator.snapshot(runs: runs, thresholds: .none, now: now, calendar: calendar)
         XCTAssertEqual(snapshot.status, .insufficientData)
         XCTAssertNil(snapshot.acwr)
+        XCTAssertEqual(TrainingLoadCalculator.runsInWindow(runs: runs, thresholds: .none, now: now, calendar: calendar), 0)
+        XCTAssertEqual(TrainingLoadCalculator.runsInWindow(runs: runs, thresholds: hrThreshold, now: now, calendar: calendar), 4)
     }
 
-    func testRunsOlderThan28DaysAreIgnored() {
-        var runs = (0..<28).compactMap { day -> RecordedRun? in
-            day % 2 == 0 ? run(daysAgo: day, minutes: 40, rpe: 5) : nil
-        }
-        let baseline = TrainingLoadCalculator.snapshot(runs: runs, now: now, calendar: calendar)
-        runs.append(run(daysAgo: 40, minutes: 300, rpe: 10)) // must not skew chronic
-        let withStaleRun = TrainingLoadCalculator.snapshot(runs: runs, now: now, calendar: calendar)
-        XCTAssertEqual(withStaleRun, baseline)
+    func testMinimumRunsConstantIsTheThresholdSnapshotActuallyUses() {
+        let three = (0..<3).map { run(daysAgo: $0 * 2, minutes: 40, hr: 160) }
+        let four = (0..<4).map { run(daysAgo: $0 * 2, minutes: 40, hr: 160) }
+        XCTAssertEqual(TrainingLoadCalculator.minimumRunsForScoring, 4)
+        XCTAssertEqual(TrainingLoadCalculator.snapshot(runs: three, thresholds: hrThreshold, now: now, calendar: calendar).status, .insufficientData)
+        XCTAssertNotEqual(TrainingLoadCalculator.snapshot(runs: four, thresholds: hrThreshold, now: now, calendar: calendar).status, .insufficientData)
     }
 
-    // MARK: - Daily series (Training Load timeline, Story 1)
-
-    /// Every 2nd day for four weeks; same fixture as the optimal-band test above.
-    private var everyOtherDayRuns: [RecordedRun] {
-        (0..<28).compactMap { day -> RecordedRun? in
-            day % 2 == 0 ? run(daysAgo: day, minutes: 40, rpe: 5) : nil
-        }
-    }
+    // MARK: - Series shape
 
     func testSeriesReturnsOnePointPerDayOldestFirst() {
-        let series = TrainingLoadCalculator.series(runs: everyOtherDayRuns, days: 28, now: now, calendar: calendar)
+        let series = TrainingLoadCalculator.series(runs: [], thresholds: hrThreshold, days: 28, now: now, calendar: calendar)
         XCTAssertEqual(series.count, 28)
-        XCTAssertEqual(series.map(\.date), series.map(\.date).sorted())
         XCTAssertEqual(series.last?.date, calendar.startOfDay(for: now))
-        XCTAssertEqual(
-            series.first?.date,
-            calendar.date(byAdding: .day, value: -27, to: calendar.startOfDay(for: now))
-        )
+        XCTAssertEqual(series, series.sorted { $0.date < $1.date })
     }
 
-    /// The invariant that keeps the chart honest: its final point is the same
-    /// number the headline shows.
     func testSeriesFinalPointMatchesTheCurrentSnapshot() throws {
-        let runs = everyOtherDayRuns
-        let series = TrainingLoadCalculator.series(runs: runs, days: 28, now: now, calendar: calendar)
-        let snapshot = TrainingLoadCalculator.snapshot(runs: runs, now: now, calendar: calendar)
-        let last = try XCTUnwrap(series.last)
-        XCTAssertEqual(last.acuteLoad, snapshot.acuteLoad, accuracy: 0.001)
-        XCTAssertEqual(last.chronicLoad, snapshot.chronicLoad, accuracy: 0.001)
-        XCTAssertEqual(try XCTUnwrap(last.acwr), try XCTUnwrap(snapshot.acwr), accuracy: 0.001)
+        let runs = stride(from: 0, to: 40, by: 2).map { run(daysAgo: $0, minutes: 40, hr: 155) }
+        let last = try XCTUnwrap(TrainingLoadCalculator.series(runs: runs, thresholds: hrThreshold, days: 28, now: now, calendar: calendar).last)
+        let snapshot = TrainingLoadCalculator.snapshot(runs: runs, thresholds: hrThreshold, now: now, calendar: calendar)
+        XCTAssertEqual(last.acuteLoad, snapshot.acuteLoad, accuracy: 1e-9)
+        XCTAssertEqual(last.chronicLoad, snapshot.chronicLoad, accuracy: 1e-9)
         XCTAssertEqual(last.status, snapshot.status)
     }
 
-    func testSeriesAcuteLoadFallsAcrossARestGap() {
-        // Trained hard three weeks ago, then stopped: acute load peaks while
-        // those runs sit inside the sliding 7-day window, then decays to zero
-        // once the window has moved past all of them.
-        //
-        // Note the peak is mid-series, not at `first`: the oldest point sees
-        // only one run inside its own trailing 28-day window, so it is
-        // correctly .insufficientData with zero load.
-        let runs = (21..<28).map { run(daysAgo: $0, minutes: 60, rpe: 8) }
-        let series = TrainingLoadCalculator.series(runs: runs, days: 28, now: now, calendar: calendar)
-
-        XCTAssertGreaterThan(series.map(\.acuteLoad).max() ?? 0, 0)
-        XCTAssertEqual(series.last?.acuteLoad ?? -1, 0, accuracy: 0.001)
-        // Chronic load still remembers the block, so the ratio reads as detraining.
-        XCTAssertEqual(series.last?.status, .detraining)
-    }
-
-    func testSeriesIsInsufficientDataForEveryDayWhenTooFewRuns() {
-        let series = TrainingLoadCalculator.series(
-            runs: [run(daysAgo: 1, minutes: 40, rpe: 5), run(daysAgo: 9, minutes: 40, rpe: 5)],
-            days: 28,
-            now: now,
-            calendar: calendar
-        )
-        XCTAssertEqual(series.count, 28)
-        XCTAssertTrue(series.allSatisfy { $0.status == .insufficientData })
-        XCTAssertTrue(series.allSatisfy { $0.acwr == nil })
-    }
-
-    func testSeriesIgnoresRunsOutsideEachDaysTrailingWindow() {
-        var runs = everyOtherDayRuns
-        let baseline = TrainingLoadCalculator.series(runs: runs, days: 28, now: now, calendar: calendar)
-        runs.append(run(daysAgo: 90, minutes: 300, rpe: 10))
-        let withStaleRun = TrainingLoadCalculator.series(runs: runs, days: 28, now: now, calendar: calendar)
-        XCTAssertEqual(withStaleRun, baseline)
-    }
-
     func testSeriesDoesNotCountRunsRecordedLaterToday() {
-        // `now` is 08:00Z; a run starting 12 hours later today must not land in
-        // today's point, because the final day is clamped to `now`.
-        var runs = everyOtherDayRuns
-        let baseline = TrainingLoadCalculator.series(runs: runs, days: 28, now: now, calendar: calendar)
-        runs.append(run(daysAgo: -1, minutes: 60, rpe: 10)) // 24h ahead of `now`
-        let withFutureRun = TrainingLoadCalculator.series(runs: runs, days: 28, now: now, calendar: calendar)
-        XCTAssertEqual(withFutureRun, baseline)
+        let early = now.addingTimeInterval(-3600)
+        var later = run(daysAgo: 0, minutes: 60, hr: 160)
+        later.startedAt = now.addingTimeInterval(3600)
+        var earlier = run(daysAgo: 0, minutes: 60, hr: 160)
+        earlier.startedAt = early
+        let series = TrainingLoadCalculator.series(runs: [earlier, later], thresholds: hrThreshold, days: 1, now: now, calendar: calendar)
+        XCTAssertEqual(series.last?.dailyLoad ?? 0, 100, accuracy: 1e-9)
     }
 
     func testSeriesWithNonPositiveDaysIsEmpty() {
-        XCTAssertTrue(TrainingLoadCalculator.series(runs: everyOtherDayRuns, days: 0, now: now, calendar: calendar).isEmpty)
-        XCTAssertTrue(TrainingLoadCalculator.series(runs: everyOtherDayRuns, days: -5, now: now, calendar: calendar).isEmpty)
+        XCTAssertTrue(TrainingLoadCalculator.series(runs: [], thresholds: hrThreshold, days: 0, now: now, calendar: calendar).isEmpty)
+    }
+
+    // MARK: - Status words (descriptive, not risk)
+
+    func testStatusBandsAreHalfOpen() {
+        XCTAssertEqual(TrainingLoadCalculator.status(for: 0.79), .lowerThanUsual)
+        XCTAssertEqual(TrainingLoadCalculator.status(for: 0.8), .aboutUsual)
+        XCTAssertEqual(TrainingLoadCalculator.status(for: 1.3), .higherThanUsual)
+        XCTAssertEqual(TrainingLoadCalculator.status(for: 1.5), .muchHigherThanUsual)
+    }
+
+    func testRawValuesSentToTheCoachPromptAreUnchanged() {
+        // coach_message flex_week reads load_status; keep the strings it already knows.
+        XCTAssertEqual(TrainingLoadStatus.muchHigherThanUsual.rawValue, "highRisk")
+        XCTAssertEqual(TrainingLoadStatus.aboutUsual.rawValue, "optimal")
+    }
+
+    // MARK: - Thresholds
+
+    func testEnteredThresholdsWinOverEstimates() {
+        let tempo = run(daysAgo: 3, minutes: 50, hr: 170)
+        let thresholds = TrainingThresholds.resolve(enteredPaceSecondsPerKm: 300, enteredHR: 165, runs: [tempo], now: now, calendar: calendar)
+        XCTAssertEqual(thresholds.thresholdSpeed ?? 0, 1_000 / 300, accuracy: 1e-9)
+        XCTAssertEqual(thresholds.speedSource, .entered)
+        XCTAssertEqual(thresholds.thresholdHR, 165)
+        XCTAssertEqual(thresholds.hrSource, .entered)
+    }
+
+    func testThresholdsAreEstimatedFromOwnRunsOrLeftUnknown() {
+        let tempo = run(daysAgo: 3, minutes: 50, hr: 170)
+        let estimated = TrainingThresholds.resolve(enteredPaceSecondsPerKm: nil, enteredHR: nil, runs: [tempo], now: now, calendar: calendar)
+        XCTAssertEqual(estimated.thresholdHR, 170)
+        XCTAssertEqual(estimated.hrSource, .estimated)
+        XCTAssertEqual(estimated.thresholdSpeed ?? 0, 160.0 / 60.0, accuracy: 1e-9)
+
+        let short = run(daysAgo: 3, minutes: 25, hr: 175)
+        let unknown = TrainingThresholds.resolve(enteredPaceSecondsPerKm: nil, enteredHR: nil, runs: [short], now: now, calendar: calendar)
+        XCTAssertEqual(unknown, .none)
+    }
+
+    func testThresholdPaceTextRoundTrips() {
+        XCTAssertEqual(ThresholdFormat.pace(292), "4:52")
+        XCTAssertEqual(ThresholdFormat.parsePace("4:52"), 292)
+        XCTAssertNil(ThresholdFormat.parsePace("1:59"))
+        XCTAssertNil(ThresholdFormat.parsePace("4:75"))
+        XCTAssertNil(ThresholdFormat.parsePace("abc"))
     }
 }
