@@ -241,8 +241,8 @@ First move: `coach_v2_push` to false. Senders keep their queue.
 
 | File | Story | Rollback file | Status |
 |---|---|---|---|
-| `20261127100000_coach_workout_locks.sql` (M6a; reserved as `20261201100000`, renamed unapplied because `check_migrations.py` rejects timestamps more than 24h ahead) | C8.1a | `supabase/rollback/20261127100000_coach_workout_locks.sql` | written; applied 2026-12-02 (prod 20261202130811) |
-| `20261127110000_coach_plan_locks.sql` (M6b; reserved as `20261201110000`, renamed unapplied for the same reason) | C8.1b | `supabase/rollback/20261127110000_coach_plan_locks.sql` | written; applied 2026-12-02 (prod 20261202131005) |
+| `20261127100000_coach_workout_locks.sql` (M6a; reserved as `20261201100000`, renamed unapplied because `check_migrations.py` rejects timestamps more than 24h ahead) | C8.1a | `supabase/rollback/20261127100000_coach_workout_locks.sql` | written; applied 2026-12-02 (prod ledger 20261127100000; first recorded as 20261202130811, re-versioned 2026-12-02) |
+| `20261127110000_coach_plan_locks.sql` (M6b; reserved as `20261201110000`, renamed unapplied for the same reason) | C8.1b | `supabase/rollback/20261127110000_coach_plan_locks.sql` | written; applied 2026-12-02 (prod ledger 20261127110000; first recorded as 20261202131005, re-versioned 2026-12-02) |
 
 Warning carried from v1.3 §3.7: once athletes have coach-published workouts, dropping the M6 triggers exposes them to the AI and to 1.2.6 writers. Flip `coach_v2` instead. Existing locks stay enforced by the triggers with the flag off. Unlocking is a separate Nadav-only script, `supabase/rollback/release_all_coach_locks.sql`, added by C8.1a.
 

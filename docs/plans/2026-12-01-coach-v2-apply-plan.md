@@ -1,7 +1,9 @@
 # Coach v2: production apply plan for Batch C and #264 (2026-12-01)
 
 **Status 2026-12-02 15:10 Israel time: Batch C is applied** (founder: "yes, apply batch c").
-M6a is prod `20261202130811 coach_workout_locks`, M6b is prod `20261202131005 coach_plan_locks`.
+M6a is prod `20261127100000 coach_workout_locks`, M6b is prod `20261127110000 coach_plan_locks`
+in the migration ledger (first recorded as `20261202130811` and `20261202131005`; re-versioned to
+match the repo files later on 2026-12-02, ledger rows only, no schema change).
 Results are in section 7. #264 (digest deploy, Vault URL, cron) is still NOT done and needs
 its own yes from section 6.
 
@@ -373,6 +375,7 @@ One yes covers one row. A yes for M6a does not cover M6b.
 | 15:10 | Apply M6b | success, recorded as `20261202131005 coach_plan_locks`; `coach_athlete_events` columns and kind check confirmed first |
 | 15:11 | Verify M6b | 2 new `plans` columns; triggers `plans_protect_coach_plans` and `coach_links_release_locks_on_delete` present; 0 published plans of 15; all 11 function bodies match the file; anon can execute none of the new functions; internal helpers are not executable by authenticated |
 | 15:12 | Security advisors | Nothing new beyond expected: the queue table "RLS enabled, no policy" (INFO, intended) and the 7 client RPCs listed as callable by signed-in users (intended). No new anon or search_path finding |
+| later 2026-12-02 | Ledger re-version (another session, founder: "fix the Batch C migration version mismatch") | ledger rows changed to `20261127100000` and `20261127110000` to match the repo files; applied SQL checked against `origin/main` first (md5 match, 629 and 598 lines, comments and blank lines ignored); no schema change. Do not re-apply or rename the files |
 
 Not verified: the 1.4 step 6 app smoke on the pilot phones (build 51), and no write through
 the new triggers was exercised in production. Header comments of both files were trimmed in
