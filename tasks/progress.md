@@ -1,3 +1,21 @@
+# 2026-12-02: #268 review fix, HealthKit import rechecks the account before local writes
+
+Current Phase: Stage 2 (HealthKit background import); iOS #268 draft, review P1 fixed.
+Active Story: Import rechecks the signed-in account after each await, before snapshot, staging, hiding deletions and anchor save.
+Next Recommended Story: Founder device pass (checklist rows 1-10), then both model reviews on #266 and #268.
+Blockers: Background Delivery must be on in the developer portal; signed-device test not run.
+Last Validation: iOS unit suite 1575 passed, 0 failed, 9 skipped on iPhone 17 Pro simulator.
+Last Updated: 2026-12-02
+
+# 2026-11-29: Stage 2, HealthKit background import (Phase 1b)
+
+Current Phase: Analytics program Stage 2; draft PR open; needs App ID background-delivery capability and device test.
+Active Story: Observer + background delivery at launch, anchored import with per-account anchor, deleted workouts hidden, source_app classifier (local + analytics).
+Next Recommended Story: Stage 3: training analytics spec (docs PR in web repo).
+Blockers: Nadav enables HealthKit Background Delivery on App ID com.runsmart.lite; device checklist in docs/qa. No schema change.
+Last Validation: iOS unit suite 1574 passed, 0 failed, 8 skipped; 26 new Stage 2 tests.
+Last Updated: 2026-11-29
+
 # 2026-11-27: C8.5 AI and athlete side respect coach locks (lane A)
 
 Current Phase: Coach Experience v2 R3 (coach builds workouts); C8.5 PR open, no migration, Batch C still not applied.

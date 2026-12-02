@@ -1024,7 +1024,9 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
             let status = await healthSync.requestAccess()
             store.saveDeviceStatus(status)
             guard status.state == .connected else { return status }
-            return await syncHealthData()
+            let synced = await syncHealthData()
+            Self.startHealthBackgroundDelivery()
+            return synced
         }
         do {
             try await GarminBridge.shared.connect()
@@ -1144,6 +1146,7 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
         )
         if provider == HealthKitSyncService.providerName {
             store.saveDeviceStatus(disconnected)
+            HealthKitBackgroundDelivery.shared.stop()
         }
         return disconnected
     }
@@ -1157,10 +1160,51 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
     }
 
     func syncHealthData() async -> ConnectedDeviceStatus {
+        await syncHealthData(trigger: .manual)
+    }
+
+    /// Called by HealthKit background delivery (HealthKitBackgroundDelivery). Never prompts.
+    func syncHealthDataFromBackground() async {
+        _ = await syncHealthData(trigger: .background)
+    }
+
+    /// Registers the Health workout observer and background delivery when Health is connected.
+    /// HealthKit requires this on every launch, including background launches.
+    static func registerHealthBackgroundDeliveryIfConnected() {
+        guard !RunSmartDemoMode.isEnabled else { return }
+        let health = RunSmartLocalStore.shared.loadDeviceStatuses()
+            .first { $0.provider == HealthKitSyncService.providerName }
+        guard health?.state == .connected else { return }
+        startHealthBackgroundDelivery()
+    }
+
+    static func startHealthBackgroundDelivery() {
+        HealthKitBackgroundDelivery.shared.start {
+            await SupabaseRunSmartServices.shared.syncHealthDataFromBackground()
+        }
+    }
+
+    func syncHealthData(trigger: HealthKitImportTrigger) async -> ConnectedDeviceStatus {
         let syncingUserID = currentUserID
-        let result = await healthSync.importHealthData(localStore: store, completionOwnerID: syncingUserID)
+        let result = await healthSync.importHealthData(
+            localStore: store,
+            completionOwnerID: syncingUserID,
+            trigger: trigger,
+            isCurrentAccount: { [weak self] in self?.currentUserID == syncingUserID }
+        )
         var status = result.status
+        if trigger == .background {
+            Analytics.trackHealthKitBackgroundFetchResult(
+                imported: result.runs.count,
+                refreshed: result.refreshedRuns.count,
+                deleted: result.hiddenDeletedCount,
+                error: result.status.state == .error ? "read_failed" : nil
+            )
+        }
         guard currentUserID == syncingUserID else { return status }
+        if result.hiddenDeletedCount > 0 {
+            await postRunsChanged()
+        }
         let syncedCount = await HealthKitImportProcessor.process(result,
             upload: {
                 guard self.currentUserID == syncingUserID else { return 0 }
@@ -1245,7 +1289,9 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
         await MainActor.run {
             NotificationCenter.default.post(name: .runSmartHealthDidChange, object: nil)
         }
-        store.saveDeviceStatus(status)
+        if HealthKitBackgroundStatusPolicy.shouldSaveDeviceStatus(trigger: trigger, status: status) {
+            store.saveDeviceStatus(status)
+        }
         saveFirstSyncReviewIfNeeded(
             provider: .healthKit,
             status: status,
