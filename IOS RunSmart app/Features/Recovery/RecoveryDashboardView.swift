@@ -14,10 +14,17 @@ struct RecoveryDashboardView: View {
     }
 
     private var readinessLabel: String {
-        switch recovery.readiness {
-        case 75...: return "READY TO TRAIN"
-        case 50..<75: return "MODERATE DAY"
-        default: return "RECOVERY FIRST"
+        Self.readinessDisplay(recovery.readiness).label
+    }
+
+    /// Readiness 0 means "no data" (see ReadinessScore): show "--", never
+    /// "0 RECOVERY FIRST", which would be advice built on nothing.
+    static func readinessDisplay(_ readiness: Int) -> (value: String, label: String) {
+        switch readiness {
+        case ...0: return ("--", "NOT ENOUGH DATA")
+        case 75...: return ("\(readiness)", "READY TO TRAIN")
+        case 50..<75: return ("\(readiness)", "MODERATE DAY")
+        default: return ("\(readiness)", "RECOVERY FIRST")
         }
     }
 
@@ -42,7 +49,7 @@ struct RecoveryDashboardView: View {
                     }
                     HStack(alignment: .center) {
                         VStack(alignment: .leading, spacing: 6) {
-                            Text("\(recovery.readiness)")
+                            Text(Self.readinessDisplay(recovery.readiness).value)
                                 .font(.displayXL)
                                 .monospacedDigit()
                                 .foregroundStyle(Color.textPrimary)

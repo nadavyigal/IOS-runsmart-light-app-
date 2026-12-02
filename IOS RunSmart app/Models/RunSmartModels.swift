@@ -597,7 +597,8 @@ struct PlanExplanation: Hashable {
         let stressText = recovery.stress.lowercased()
         return (recovery.readiness > 0 && recovery.readiness < 45) ||
             (recovery.bodyBattery > 0 && recovery.bodyBattery < 35) ||
-            recommendation.readiness < 45 ||
+            // 0 is the "no data" sentinel (ReadinessScore), not a low score.
+            (recommendation.readiness > 0 && recommendation.readiness < 45) ||
             stressText.contains("high") ||
             stressText.contains("elevated") ||
             recoveryText.contains("low") ||
@@ -612,7 +613,10 @@ struct PlanExplanation: Hashable {
         if recovery.bodyBattery > 0 {
             return "Body battery is \(recovery.bodyBattery) with \(recovery.hrv.lowercased()) HRV."
         }
-        return "Today's readiness is \(recommendation.readiness) (\(recommendation.readinessLabel))."
+        if recommendation.readiness > 0 {
+            return "Today's readiness is \(recommendation.readiness) (\(recommendation.readinessLabel))."
+        }
+        return "Coach sees low recovery signals today."
     }
 
     private static func isRestRecommendation(_ recommendation: TodayRecommendation) -> Bool {

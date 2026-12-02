@@ -40,20 +40,11 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
         let activePlan = await planRepo.activePlan(authUserID: userID)
         let todayWorkout = activePlan?.uncompletedTodayWorkout ?? activePlan?.nextActionableWorkout
 
-        let readiness: Int
-        let readinessLabel: String
-
-        if let bb = metrics?.bodyBattery {
-            readiness = min(100, bb)
-            readinessLabel = bb > 70 ? "Ready to train" : bb > 40 ? "Moderate energy" : "Low energy — easy day"
-        } else if let health = store.loadHealthKitDailySnapshot() {
-            readiness = healthReadiness(from: health)
-            readinessLabel = readiness > 80 ? "Ready from Health" : readiness > 60 ? "Moderate from Health" : "Low recovery signals"
-        } else {
-            let weeklyKm = activePlan?.completedKmThisWeek ?? 0
-            readiness = min(95, max(55, 72 + min(18, Int(weeklyKm))))
-            readinessLabel = readiness > 80 ? "Ready to train" : "Moderate"
-        }
+        // Real recovery inputs only; 0 (shown as "--") when there are none.
+        let (readiness, readinessLabel) = ReadinessScore.today(
+            bodyBattery: metrics?.bodyBattery,
+            health: store.loadHealthKitDailySnapshot()
+        )
 
         let coachMessage = await latestCoachMessage(profileID: userID)
             ?? "Ready for your next run. Let's make today count."
@@ -587,17 +578,7 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
     }
 
     private func healthReadiness(from snapshot: HealthKitDailySnapshot) -> Int {
-        var score = 65
-        if let sleep = snapshot.sleepSeconds {
-            score += sleep >= 25_200 ? 15 : sleep >= 21_600 ? 8 : -8
-        }
-        if let hrv = snapshot.hrvMilliseconds {
-            score += hrv >= 50 ? 10 : hrv >= 35 ? 4 : -6
-        }
-        if let resting = snapshot.restingHeartRateBPM {
-            score += resting <= 55 ? 6 : resting <= 70 ? 2 : -5
-        }
-        return max(20, min(95, score))
+        ReadinessScore.fromHealth(snapshot)
     }
 
     func achievements() async -> [Achievement] {
@@ -1784,7 +1765,8 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
             let readiness = healthReadiness(from: health)
             return RecoverySnapshot(
                 readiness: readiness,
-                bodyBattery: readiness,
+                // Body battery is a Garmin measurement; Apple Health has none.
+                bodyBattery: 0,
                 sleep: sleep,
                 hrv: hrv,
                 hrvSource: resolvedHRV?.source ?? .unknown,
