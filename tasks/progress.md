@@ -1,3 +1,12 @@
+# 2026-12-02: Garmin worker pause migration is now a record (draft PR #243)
+
+Current Phase: pause live in production since 2026-12-01 ~16:15 Israel time (manual cron.unschedule); file kept as record.
+Active Story: migration guards pg_cron with to_regclass; byte-identical with web #174.
+Next Recommended Story: web #191 auth fix, then new Run-Smart secret key in Vercel running-coach.
+Blockers: Do not apply; prod already unscheduled. Key fix waits for #191.
+Last Validation: local supabase/postgres replay: no pg_cron ok, job removed, replay no-op.
+Last Updated: 2026-12-02
+
 # 2026-11-22: Garmin worker 500 report (draft PR #243)
 
 Current Phase: report only; garmin-worker-drain fails with Unregistered API key from running-coach.
