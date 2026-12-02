@@ -1,3 +1,12 @@
+# 2026-12-02: Coach v2 Batch C applied to production (M6a, M6b)
+
+Current Phase: Coach Experience v2 R3; Batch C applied 15:08-15:10 Israel time; digest function not deployed, no digest cron.
+Active Story: Batch C apply verified: columns, triggers, RLS, grants, 23 function bodies match files; 0 locked rows.
+Next Recommended Story: Founder yes for #264 deploy, Vault URL and cron; then C7.9, C8.15, AC9 check, C8.2.
+Blockers: Build 51 app smoke after Batch C not run; #264 needs its own yes.
+Last Validation: prod migrations 20261202130811, 20261202131005; verification SQL and security advisors clean for Batch C.
+Last Updated: 2026-12-02
+
 # 2026-12-01: Coach v2 production apply plan (Batch C and #264), docs only
 
 Current Phase: Coach Experience v2 R3; Batch C not applied, digest function not deployed, no digest cron (checked 16:21 Israel time).

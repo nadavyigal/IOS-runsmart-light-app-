@@ -1,7 +1,9 @@
 # Coach v2: production apply plan for Batch C and #264 (2026-12-01)
 
-PLAN ONLY. Nothing in this file has been applied, deployed or scheduled. Every production
-step below waits for Nadav's own yes, in the words listed in section 6.
+**Status 2026-12-02 15:10 Israel time: Batch C is applied** (founder: "yes, apply batch c").
+M6a is prod `20261202130811 coach_workout_locks`, M6b is prod `20261202131005 coach_plan_locks`.
+Results are in section 7. #264 (digest deploy, Vault URL, cron) is still NOT done and needs
+its own yes from section 6.
 
 "Coach" here is the HUMAN coach (Coach Mode). It is unrelated to the AI coach.
 
@@ -360,3 +362,18 @@ any v2 athlete with a locked row. Either order works if both land before C8.2.
 | Any rollback | "yes, roll back <name>" (name the file or the cron) |
 
 One yes covers one row. A yes for M6a does not cover M6b.
+
+## 7. Apply log, 2026-12-02
+
+| Time (Israel) | Step | Result |
+|---|---|---|
+| 14:57 and 15:06 | Pre-checks 1.2 | Last migration `20261126140919`; no Batch C objects; 5 dependencies present; 0 duplicate plan days; 0 workout writes in the last 15 minutes; file sha256 matches `origin/main` |
+| 15:08 | Apply M6a | success, recorded as `20261202130811 coach_workout_locks` |
+| 15:09 | Verify M6a | 9 new `workouts` columns; `athlete_plan_update_queue` exists, RLS on, 0 policies, no anon or authenticated grant; trigger `workouts_protect_coach_rows` present; 0 locked rows of 356; all 12 function bodies match the file (md5 of `prosrc`) |
+| 15:10 | Apply M6b | success, recorded as `20261202131005 coach_plan_locks`; `coach_athlete_events` columns and kind check confirmed first |
+| 15:11 | Verify M6b | 2 new `plans` columns; triggers `plans_protect_coach_plans` and `coach_links_release_locks_on_delete` present; 0 published plans of 15; all 11 function bodies match the file; anon can execute none of the new functions; internal helpers are not executable by authenticated |
+| 15:12 | Security advisors | Nothing new beyond expected: the queue table "RLS enabled, no policy" (INFO, intended) and the 7 client RPCs listed as callable by signed-in users (intended). No new anon or search_path finding |
+
+Not verified: the 1.4 step 6 app smoke on the pilot phones (build 51), and no write through
+the new triggers was exercised in production. Header comments of both files were trimmed in
+the applied SQL; the code is byte-identical (checked by function body hash).
