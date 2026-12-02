@@ -170,6 +170,16 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
             CoachLockNotices.post(.planLocked)
             return false
         }
+        // C7.9: a linked athlete is warned with the count of coach workouts the change
+        // replaces, before the goal is saved. Cancel or offline: nothing changes.
+        var acknowledgedCount: Int?
+        if request.groupPlanAthleteID == nil {
+            switch await goalChangePreflight(userID) {
+            case .proceed(let count): acknowledgedCount = count
+            case .cancelled, .offline: return false
+            }
+        }
+
         let saved = await planRepo.saveTrainingGoal(authUserID: userID, request: request)
         guard saved else { return false }
 
@@ -178,9 +188,9 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
             NotificationCenter.default.post(name: .runSmartPlanDidChange, object: nil)
         }
 
-        Task(priority: .userInitiated) { [weak self] in
+        Task(priority: .userInitiated) { [weak self, acknowledgedCount] in
             guard let self else { return }
-            let failure = await self.generateTrainingPlan(request)
+            let failure = await self.generateTrainingPlan(request, acknowledgedCount: acknowledgedCount)
             await MainActor.run {
                 NotificationCenter.default.post(
                     name: .runSmartPlanGenerationStatusDidChange,
@@ -197,6 +207,24 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
         await generateTrainingPlan(request) == nil
     }
 
+    private func goalChangePreflight(_ userID: UUID) async -> GoalChangePreflight {
+        let linked = CoachContextSource.shared.context(for: userID).linkActive
+        let repo = planRepo
+        return await GoalChangeFlow.preflight(
+            linked: linked,
+            isOnline: { await GoalChangeConnectivity.isOnline() },
+            lockedCount: { await repo.lockedFutureCount(authUserID: userID) },
+            confirm: { count in await Self.confirmGoalChange(count: count) },
+            notifyOffline: { await MainActor.run { GoalChangeWarningCenter.shared.notifyOffline() } }
+        )
+    }
+
+    /// The P5 Phase 1 warning, with the group wording for a Group Plan athlete.
+    private static func confirmGoalChange(count: Int) async -> Bool {
+        let mode = try? await SupabaseMyCoachService().myCoach()?.planMode
+        return await GoalChangeWarningCenter.shared.confirm(count: count, isGroupPlan: mode == .group)
+    }
+
     /// Read fresh: the 30 s plan cache could predate the coach's publish.
     private func activePlanIsCoachPublished(_ userID: UUID) async -> Bool {
         planRepo.invalidateActivePlanCache(authUserID: userID)
@@ -204,7 +232,10 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
     }
 
     /// Builds and saves a plan. Returns nil on success, otherwise why it failed.
-    private func generateTrainingPlan(_ request: TrainingGoalRequest) async -> PlanGenerationFailureReason? {
+    private func generateTrainingPlan(
+        _ request: TrainingGoalRequest,
+        acknowledgedCount: Int? = nil
+    ) async -> PlanGenerationFailureReason? {
         guard let userID = currentUserID,
               request.groupPlanAthleteID == nil || request.groupPlanAthleteID == userID,
               let token = try? await supabase.auth.session.accessToken else {
@@ -291,11 +322,20 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
             }
 
             guard request.groupPlanAthleteID == nil || currentUserID == userID else { return .noSession }
-            let persistFailure = await planRepo.persistGeneratedPlan(
-                authUserID: userID,
-                request: request,
-                generated: generated,
-                startDate: request.planStartDate ?? Date()
+            let repo = planRepo
+            let startDate = request.planStartDate ?? Date()
+            let persistFailure = await GoalChangeFlow.persist(
+                acknowledgedCount: acknowledgedCount,
+                write: { count in
+                    await repo.persistGeneratedPlanOutcome(
+                        authUserID: userID,
+                        request: request,
+                        generated: generated,
+                        startDate: startDate,
+                        acknowledgedReplacedCount: count
+                    )
+                },
+                confirm: { count in await Self.confirmGoalChange(count: count) }
             )
             if persistFailure == nil {
                 await refreshAppleWorkoutExports()

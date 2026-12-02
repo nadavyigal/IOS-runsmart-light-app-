@@ -118,7 +118,7 @@ struct ChallengeDetailView: View {
                 onEnrolled()
                 RunSmartHaptics.success()
                 dismiss()
-            } else {
+            } else if !GoalChangeWarningCenter.shared.handledRecently() {
                 errorMessage = "Challenge adopted, but the plan update could not start. Check your connection and try again."
             }
             return
@@ -134,7 +134,7 @@ struct ChallengeDetailView: View {
                 onEnrolled()
                 RunSmartHaptics.success()
                 dismiss()
-            } else {
+            } else if !GoalChangeWarningCenter.shared.handledRecently() {
                 errorMessage = "Challenge adopted, but the plan update could not start. Check your connection and try again."
             }
         } catch {

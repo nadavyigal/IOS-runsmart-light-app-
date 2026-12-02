@@ -1,3 +1,12 @@
+# 2026-12-02: Coach v2 C7.9, counted goal-change warning
+
+Current Phase: Coach v2 Batch C live in production; C7.9 iOS draft PR open.
+Active Story: C7.9 counted warning before a goal change; replace via athlete_replace_training_plan; re-warn on count_changed; offline line.
+Next Recommended Story: C8.15, then C8.2 and C8.7 per the apply plan (PR #271).
+Blockers: #264 digest deploy, Vault URL secret and cron need Nadav's own yes.
+Last Validation: 2026-12-02 iOS unit suite 1576 passed, 0 failed, 8 skipped (14 new GoalChangeWarningTests).
+Last Updated: 2026-12-02
+
 # 2026-11-30: Stage 4 iOS debrief, only metrics that exist
 
 Current Phase: Analytics program Stage 4; debrief PR stacked on core #269; edge function change written, not deployed.

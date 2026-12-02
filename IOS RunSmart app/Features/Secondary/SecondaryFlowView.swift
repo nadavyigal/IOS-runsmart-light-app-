@@ -2159,7 +2159,8 @@ private struct TrainingDataEditor: View {
         let savedToPlan = await services.saveTrainingGoal(request)
         isSaving = false
         saved = savedToPlan
-        failed = !savedToPlan
+        // C7.9: Cancel on the goal-change warning, or the offline line, is not a failure.
+        failed = !savedToPlan && !GoalChangeWarningCenter.shared.handledRecently()
 
         if savedToPlan {
             RunSmartHaptics.success()
@@ -2300,7 +2301,8 @@ private struct GoalFocusEditor: View {
         let savedToPlan = await services.saveTrainingGoal(request)
         isSaving = false
         saved = savedToPlan
-        failed = !savedToPlan
+        // C7.9: Cancel on the goal-change warning, or the offline line, is not a failure.
+        failed = !savedToPlan && !GoalChangeWarningCenter.shared.handledRecently()
         
         print("[GoalFocusEditor] \(savedToPlan ? "✅" : "❌") Saved goals: \(selectedGoal), \(selectedExperience), \(selectedStyle), \(daysPerWeek) days/week")
         if savedToPlan {

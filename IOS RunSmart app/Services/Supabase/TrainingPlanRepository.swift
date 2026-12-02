@@ -201,6 +201,23 @@ final class TrainingPlanRepository {
         }
     }
 
+    /// C7.9: coach-set future workouts the goal change would replace. Server count first
+    /// (M6b, athlete's time zone); the local rows if the RPC is not reachable.
+    func lockedFutureCount(authUserID: UUID) async -> Int {
+        invalidateActivePlanCache(authUserID: authUserID)
+        guard let current = await activePlan(authUserID: authUserID) else { return 0 }
+        do {
+            let count: Int = try await supabase
+                .rpc("coach_plan_locked_future_count", params: LockedFutureCountParams(planID: current.plan.id))
+                .execute()
+                .value
+            return count
+        } catch {
+            print("[TrainingPlanRepo] coach_plan_locked_future_count failed, using local rows:", error)
+            return CoachLockRules.lockedFutureCount(current.workouts)
+        }
+    }
+
     func activePlan(authUserID: UUID) async -> ActivePlan? {
         if let cached = activePlanCache[authUserID], Date() < cached.expiry {
             return cached.plan
@@ -496,8 +513,8 @@ final class TrainingPlanRepository {
     /// replaced (`.planLockedByCoach`, P5 block). A linked athlete, or any plan with locked
     /// future rows, goes through `athlete_replace_training_plan` with
     /// `acknowledgedReplacedCount`, the number of coach workouts the athlete agreed to
-    /// replace. C7.9 adds the warning that sets it; until then nil sends 0, so a plan with
-    /// locked future rows is refused (`.coachWorkoutsPresent`) instead of replaced.
+    /// replace. C7.9's counted warning sets it; nil sends 0, so a plan with locked future
+    /// rows is refused (`.coachWorkoutsPresent`) instead of replaced.
     func persistGeneratedPlan(
         authUserID: UUID,
         request: TrainingGoalRequest,
@@ -505,6 +522,28 @@ final class TrainingPlanRepository {
         startDate: Date = Date(),
         acknowledgedReplacedCount: Int? = nil
     ) async -> PlanGenerationFailureReason? {
+        switch await persistGeneratedPlanOutcome(
+            authUserID: authUserID,
+            request: request,
+            generated: generated,
+            startDate: startDate,
+            acknowledgedReplacedCount: acknowledgedReplacedCount
+        ) {
+        case .saved: return nil
+        case .failed(let reason): return reason
+        case .countChanged: return .coachWorkoutsPresent
+        }
+    }
+
+    /// C7.9: as `persistGeneratedPlan`, but a `count_changed` refusal comes back with the
+    /// server's current count, so the warning can show again with the new number (AC 3).
+    func persistGeneratedPlanOutcome(
+        authUserID: UUID,
+        request: TrainingGoalRequest,
+        generated: RunSmartDTO.GeneratedPlan,
+        startDate: Date = Date(),
+        acknowledgedReplacedCount: Int? = nil
+    ) async -> PlanPersistOutcome {
         let resolved = await identity(authUserID: authUserID)
         let profileID = resolved.planWriteProfileReference(fallback: authUserID)
         print("[TrainingPlanRepo] persistGeneratedPlan using profileID=\(profileID.debugValue)")
@@ -551,14 +590,14 @@ final class TrainingPlanRepository {
 
             if let athleteID = request.groupPlanAthleteID {
                 guard athleteID == authUserID, supabase.auth.currentUser?.id == athleteID,
-                      !generated.workouts.isEmpty else { return .persistFailed }
+                      !generated.workouts.isEmpty else { return .failed(.persistFailed) }
                 let params = GroupPlanReplacementParams(
                     athleteID: athleteID,
                     plan: planInsert,
                     workouts: workoutInserts(planID: nil)
                 )
                 try await supabase.rpc("replace_group_training_plan", params: params).execute()
-                return nil
+                return .saved
             }
 
             // C8.5 AC 7: read the current plan fresh, not from the 30 s cache.
@@ -566,7 +605,7 @@ final class TrainingPlanRepository {
             let current = await activePlan(authUserID: authUserID)
             if current?.plan.isCoachPublished == true {
                 CoachLockNotices.post(.planLocked)
-                return .planLockedByCoach
+                return .failed(.planLockedByCoach)
             }
             let lockedFuture = CoachLockRules.lockedFutureCount(current?.workouts ?? [])
             let linked = CoachContextSource.shared.context(for: authUserID).linkActive
@@ -581,7 +620,7 @@ final class TrainingPlanRepository {
                 do {
                     try await supabase.rpc("athlete_replace_training_plan", params: params).execute()
                     print("[TrainingPlanRepo] ✅ replaced plan via athlete_replace_training_plan workouts=\(generated.workouts.count)")
-                    return nil
+                    return .saved
                 } catch where CoachLockError.isMissingFunction(error) && lockedFuture == 0 {
                     // Batch C is not applied yet: the direct path below behaves as before.
                     print("[TrainingPlanRepo] athlete_replace_training_plan unavailable, using direct replace")
@@ -628,7 +667,7 @@ final class TrainingPlanRepository {
 
             guard let plan = planRows.first else {
                 print("[TrainingPlanRepo] ❌ persistGeneratedPlan failed: no plan returned after insert")
-                return .persistFailed
+                return .failed(.persistFailed)
             }
 
             let workouts = workoutInserts(planID: plan.id.uuidString)
@@ -640,14 +679,18 @@ final class TrainingPlanRepository {
             }
 
             print("[TrainingPlanRepo] ✅ persisted generated plan=\(plan.id) workouts=\(workouts.count) profileID=\(profileID.debugValue)")
-            return nil
+            return .saved
         } catch {
-            if error is CancellationError { return .cancelled }
+            if error is CancellationError { return .failed(.cancelled) }
             print("[TrainingPlanRepo] ❌ persistGeneratedPlan error:", error)
             switch CoachLockNotices.postIfLock(error) {
-            case .planLockedByCoach: return .planLockedByCoach
-            case .coachWorkoutsPresent, .countChanged: return .coachWorkoutsPresent
-            default: return .persistFailed
+            case .planLockedByCoach: return .failed(.planLockedByCoach)
+            case .countChanged:
+                // C7.9 AC 3: the coach edited meanwhile; re-warn with the server's count.
+                if let current = GoalChangeFlow.currentCount(from: error) { return .countChanged(current) }
+                return .failed(.coachWorkoutsPresent)
+            case .coachWorkoutsPresent: return .failed(.coachWorkoutsPresent)
+            default: return .failed(.persistFailed)
             }
         }
     }
@@ -1765,5 +1808,14 @@ struct DBRunBackfillRow: Decodable {
         let fractional = ISO8601DateFormatter()
         fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         return fractional.date(from: value)
+    }
+}
+
+/// M6b `coach_plan_locked_future_count(p_plan)`.
+private struct LockedFutureCountParams: Encodable {
+    let planID: UUID
+
+    enum CodingKeys: String, CodingKey {
+        case planID = "p_plan"
     }
 }

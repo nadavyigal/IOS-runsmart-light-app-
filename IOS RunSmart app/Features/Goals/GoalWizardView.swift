@@ -261,8 +261,9 @@ struct GoalWizardView: View {
         if saved {
             RunSmartHaptics.success()
             dismiss()
-        } else if CoachLockNotices.planLockedRecently() {
+        } else if CoachLockNotices.planLockedRecently() || GoalChangeWarningCenter.shared.handledRecently() {
             // C8.5 AC 7: the coach manages this plan; the P5 block explains, so no error line.
+            // C7.9: Cancel on the counted warning, or the offline line, changed nothing.
             errorMessage = nil
         } else {
             errorMessage = "Could not save your goal. Check your connection and try again."
