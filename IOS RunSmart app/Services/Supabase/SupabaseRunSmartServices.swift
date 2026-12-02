@@ -1186,7 +1186,12 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
 
     func syncHealthData(trigger: HealthKitImportTrigger) async -> ConnectedDeviceStatus {
         let syncingUserID = currentUserID
-        let result = await healthSync.importHealthData(localStore: store, completionOwnerID: syncingUserID, trigger: trigger)
+        let result = await healthSync.importHealthData(
+            localStore: store,
+            completionOwnerID: syncingUserID,
+            trigger: trigger,
+            isCurrentAccount: { [weak self] in self?.currentUserID == syncingUserID }
+        )
         var status = result.status
         if trigger == .background {
             Analytics.trackHealthKitBackgroundFetchResult(
@@ -1196,10 +1201,10 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
                 error: result.status.state == .error ? "read_failed" : nil
             )
         }
+        guard currentUserID == syncingUserID else { return status }
         if result.hiddenDeletedCount > 0 {
             await postRunsChanged()
         }
-        guard currentUserID == syncingUserID else { return status }
         let syncedCount = await HealthKitImportProcessor.process(result,
             upload: {
                 guard self.currentUserID == syncingUserID else { return 0 }

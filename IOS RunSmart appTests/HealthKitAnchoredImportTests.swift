@@ -131,4 +131,101 @@ final class HealthKitAnchoredImportTests: XCTestCase {
         XCTAssertTrue(HealthKitBackgroundStatusPolicy.shouldSaveDeviceStatus(trigger: .background, status: synced))
         XCTAssertTrue(HealthKitBackgroundStatusPolicy.shouldSaveDeviceStatus(trigger: .manual, status: failed))
     }
+
+    // MARK: - Account switch while a (background) query is pending
+
+    /// One local run list shared by every account, like RunSmartLocalStore.
+    private final class SharedRunStore {
+        var runs: [String] = []
+        var hidden: Set<String> = []
+        var writes = 0
+    }
+
+    func testAccountSwitchDuringThePendingReadDoesNotTouchTheNewAccountsRuns() async {
+        let anchors = MemoryAnchors()
+        anchors.values["user-a"] = Data("a-old".utf8)
+        let shared = SharedRunStore()
+        var signedIn = "user-a"
+
+        let outcome = await HealthKitAnchoredImport.run(
+            accountKey: "user-a",
+            anchors: anchors,
+            isCurrentAccount: { signedIn == "user-a" },
+            fetch: { _ in
+                // Sign-out, then user B signs in and has their own runs, while A's query is pending.
+                signedIn = "user-b"
+                shared.runs = ["b-run-1", "b-run-2"]
+                return HealthKitAnchoredChanges(workouts: [FakeWorkout(id: "a-new", start: Date())],
+                                                deletedWorkoutIDs: ["b-run-1"], newAnchorData: Data("a-new".utf8))
+            },
+            stage: { workouts, _ in
+                shared.writes += 1
+                shared.runs += workouts.map(\.id)
+                return workouts.count
+            },
+            hideDeleted: { ids in
+                shared.writes += 1
+                shared.hidden.formUnion(ids)
+                return ids.count
+            }
+        )
+
+        XCTAssertTrue(outcome.accountChanged)
+        XCTAssertEqual(shared.writes, 0, "stale work must not write to the shared store")
+        XCTAssertEqual(shared.runs, ["b-run-1", "b-run-2"])
+        XCTAssertTrue(shared.hidden.isEmpty)
+        XCTAssertEqual(anchors.values["user-a"], Data("a-old".utf8), "A keeps its old anchor and re-reads later")
+        XCTAssertNil(anchors.values["user-b"])
+        XCTAssertEqual(anchors.log, [])
+    }
+
+    func testAccountSwitchWhileStagingSkipsHidingAndTheAnchorSave() async {
+        let anchors = MemoryAnchors()
+        anchors.values["user-a"] = Data("a-old".utf8)
+        var signedIn = "user-a"
+        var hideCalled = false
+
+        let outcome = await HealthKitAnchoredImport.run(
+            accountKey: "user-a",
+            anchors: anchors,
+            isCurrentAccount: { signedIn == "user-a" },
+            fetch: { _ in
+                HealthKitAnchoredChanges(workouts: [FakeWorkout(id: "a-new", start: Date())],
+                                         deletedWorkoutIDs: ["b-run-1"], newAnchorData: Data("a-new".utf8))
+            },
+            stage: { _, _ in
+                // The switch lands while staging awaits heart rate and route reads;
+                // the real stage closure rechecks before writing and returns 0.
+                signedIn = "user-b"
+                return 0
+            },
+            hideDeleted: { _ in hideCalled = true; return 1 }
+        )
+
+        XCTAssertTrue(outcome.accountChanged)
+        XCTAssertFalse(hideCalled)
+        XCTAssertFalse(outcome.anchorSaved)
+        XCTAssertEqual(anchors.values["user-a"], Data("a-old".utf8))
+        XCTAssertNil(anchors.values["user-b"])
+    }
+
+    func testUnchangedAccountStillStagesHidesAndSaves() async {
+        let anchors = MemoryAnchors()
+        anchors.values["user-a"] = Data("a-old".utf8)
+
+        let outcome = await HealthKitAnchoredImport.run(
+            accountKey: "user-a",
+            anchors: anchors,
+            isCurrentAccount: { true },
+            fetch: { _ in
+                HealthKitAnchoredChanges(workouts: [FakeWorkout(id: "a-new", start: Date())],
+                                         deletedWorkoutIDs: ["gone"], newAnchorData: Data("a-new".utf8))
+            },
+            stage: { workouts, _ in workouts.count },
+            hideDeleted: { $0.count }
+        )
+
+        XCTAssertEqual(outcome, .init(stagedCount: 1, hiddenCount: 1, anchorSaved: true, readFailed: false, wasFirstImport: false))
+        XCTAssertEqual(anchors.values["user-a"], Data("a-new".utf8))
+    }
 }

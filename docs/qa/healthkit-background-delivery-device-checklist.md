@@ -22,6 +22,7 @@ Stage 2 (spec: web repo `specs/runsmart-workout-sync.md`, Phase 1b). The Simulat
 | 7 | Sign out, sign in as a second test account, connect Health. | The second account gets its own first import; it does not upload the first account's runs. |
 | 8 | Disconnect Health in the app, add another Health workout, wait. | No `healthkit_bg_wake` (background delivery is turned off). |
 | 9 | Leave the phone locked overnight with a workout added after locking (before first unlock after reboot, if possible). | Either nothing (Health data is encrypted while locked) or `error = read_failed`; the run arrives at the next wake after unlock. No crash, no duplicate. |
+| 10 | Account switch during a pending wake. Signed in as account A with Health connected (first import done). Note B's run count in the app. In the Health app, add a running workout for today. Within 10 seconds, open RunSmart, sign out, and sign in as account B. | B's run list and B's Supabase `runs` have no new row, and B's count is unchanged. No `healthkit_workout_imported` for B. Sign back in as A and tap Sync: the workout arrives for A once (A's anchor was not moved). |
 
 ## If background wakes never arrive
 

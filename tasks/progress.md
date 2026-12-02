@@ -1,3 +1,12 @@
+# 2026-12-02: #268 review fix, HealthKit import rechecks the account before local writes
+
+Current Phase: Stage 2 (HealthKit background import); iOS #268 draft, review P1 fixed.
+Active Story: Import rechecks the signed-in account after each await, before snapshot, staging, hiding deletions and anchor save.
+Next Recommended Story: Founder device pass (checklist rows 1-10), then both model reviews on #266 and #268.
+Blockers: Background Delivery must be on in the developer portal; signed-device test not run.
+Last Validation: iOS unit suite 1575 passed, 0 failed, 9 skipped on iPhone 17 Pro simulator.
+Last Updated: 2026-12-02
+
 # 2026-11-29: Stage 2, HealthKit background import (Phase 1b)
 
 Current Phase: Analytics program Stage 2; draft PR open; needs App ID background-delivery capability and device test.

@@ -441,7 +441,8 @@ struct HealthKitSyncService {
         lookbackDays: Int = 180,
         limit: Int = 100,
         completionOwnerID: UUID? = nil,
-        trigger: HealthKitImportTrigger = .manual
+        trigger: HealthKitImportTrigger = .manual,
+        isCurrentAccount: @escaping () -> Bool = { true }
     ) async -> HealthKitImportResult {
 #if canImport(HealthKit)
         guard HKHealthStore.isHealthDataAvailable() else {
@@ -464,6 +465,9 @@ struct HealthKitSyncService {
         // Daily activity is independent of workouts. Refresh it first, so a failed workout
         // read does not leave Today showing yesterday's steps and sleep.
         let wellness = await readDailySnapshot(store: store)
+        // The local store is shared by every account on the device. Each write below
+        // rechecks the account, because sign-out or a switch can happen at any await.
+        guard isCurrentAccount() else { return Self.accountChangedResult() }
         if let wellness {
             localStore.saveHealthKitDailySnapshot(wellness)
         }
@@ -484,6 +488,7 @@ struct HealthKitSyncService {
         let outcome = await HealthKitAnchoredImport.run(
             accountKey: accountKey,
             anchors: localStore,
+            isCurrentAccount: isCurrentAccount,
             fetch: { await anchoredRunningWorkouts(store: store, anchorData: $0) },
             stage: { workouts, isFirstImport in
                 var selected = isFirstImport
@@ -497,7 +502,10 @@ struct HealthKitSyncService {
                     let recent = await readRecentRunningWorkoutSamples(store: store, lookbackDays: 7, limit: 20) ?? []
                     selected += recent.filter { !known.contains($0.uuid) }
                 }
-                readRuns = await recordedRuns(from: selected, store: store, localRunIDs: localRunIDs)
+                let read = await recordedRuns(from: selected, store: store, localRunIDs: localRunIDs)
+                // Reading heart rate and routes awaits; the account may have changed meanwhile.
+                guard isCurrentAccount() else { return 0 }
+                readRuns = read
                 batch = HealthKitImportBatch.apply(readRuns, existing: existing, completionOwnerID: completionOwnerID,
                                                    isHidden: localStore.isRunHidden, save: { localStore.stageHealthImport($0) })
                 return batch.imported.count + batch.refreshed.count
@@ -506,6 +514,8 @@ struct HealthKitSyncService {
                 ids.reduce(0) { count, id in count + (localStore.hideDeletedHealthWorkout(providerActivityID: id) ? 1 : 0) }
             }
         )
+
+        guard !outcome.accountChanged else { return Self.accountChangedResult() }
 
         guard !outcome.readFailed else {
             // Includes the locked-device case (Health data is encrypted while locked): try later.
@@ -748,6 +758,14 @@ private extension HealthKitSyncService {
     func insertIfAvailable(_ objectType: HKObjectType?, into types: inout Set<HKObjectType>) {
         guard let objectType else { return }
         types.insert(objectType)
+    }
+
+    /// The import stopped because the signed-in account changed. Nothing was written
+    /// for the new account; the caller drops this result.
+    static func accountChangedResult() -> HealthKitImportResult {
+        let status = ConnectedDeviceStatus(provider: providerName, state: .connected, lastSuccessfulSync: nil,
+                                           permissions: [], message: "Health sync stopped because the account changed.")
+        return HealthKitImportResult(status: status, runs: [], wellness: nil, skippedDuplicates: 0)
     }
 
     static func unarchiveAnchor(_ data: Data) -> HKQueryAnchor? {

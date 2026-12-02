@@ -21,7 +21,9 @@ struct HealthKitAnchoredChanges<Workout> {
 ///   runs are hidden, so a crash or a killed background task re-delivers the
 ///   same changes instead of losing them;
 /// - a failed read keeps the old anchor;
-/// - the anchor belongs to one account; another account starts from nil.
+/// - the anchor belongs to one account; another account starts from nil;
+/// - if the signed-in account changes while the read is pending, nothing is
+///   staged, hidden or saved: the local store is shared by every account.
 enum HealthKitAnchoredImport {
     static let guestAccountKey = "guest"
 
@@ -35,11 +37,13 @@ enum HealthKitAnchoredImport {
         var anchorSaved: Bool
         var readFailed: Bool
         var wasFirstImport: Bool
+        var accountChanged: Bool = false
     }
 
     static func run<Workout>(
         accountKey: String,
         anchors: HealthKitAnchorStoring,
+        isCurrentAccount: () -> Bool = { true },
         fetch: (Data?) async -> HealthKitAnchoredChanges<Workout>?,
         stage: ([Workout], _ isFirstImport: Bool) async -> Int,
         hideDeleted: ([String]) -> Int
@@ -50,7 +54,17 @@ enum HealthKitAnchoredImport {
             return Outcome(stagedCount: 0, hiddenCount: 0, anchorSaved: false, readFailed: true, wasFirstImport: isFirstImport)
         }
 
+        let stopped = Outcome(stagedCount: 0, hiddenCount: 0, anchorSaved: false, readFailed: false,
+                              wasFirstImport: isFirstImport, accountChanged: true)
+        guard isCurrentAccount() else { return stopped }
+
+        // `stage` awaits Health reads; it rechecks the account itself before writing.
         let staged = await stage(changes.workouts, isFirstImport)
+        // Hiding and the anchor save run with no await between them and this check.
+        guard isCurrentAccount() else {
+            return Outcome(stagedCount: staged, hiddenCount: 0, anchorSaved: false, readFailed: false,
+                           wasFirstImport: isFirstImport, accountChanged: true)
+        }
         // Deletions before the first anchor refer to history we never imported.
         let hidden = isFirstImport ? 0 : hideDeleted(changes.deletedWorkoutIDs)
 
