@@ -1,10 +1,28 @@
 # 2026-12-02: Coach v2 C7.9, counted goal-change warning
 
-Current Phase: Coach v2 Batch C live in production; C7.9 iOS draft PR open.
+Current Phase: Coach v2 Batch C live in production; C7.9 iOS draft PR #272 open.
 Active Story: C7.9 counted warning before a goal change; replace via athlete_replace_training_plan; re-warn on count_changed; offline line.
-Next Recommended Story: C8.15, then C8.2 and C8.7 per the apply plan (PR #271).
+Next Recommended Story: C8.15, then C8.2 and C8.7 per docs/plans/2026-12-01-coach-v2-apply-plan.md.
 Blockers: #264 digest deploy, Vault URL secret and cron need Nadav's own yes.
 Last Validation: 2026-12-02 iOS unit suite 1576 passed, 0 failed, 8 skipped (14 new GoalChangeWarningTests).
+Last Updated: 2026-12-02
+
+# 2026-12-02: Coach v2 Batch C applied to production (M6a, M6b)
+
+Current Phase: Coach Experience v2 R3; Batch C applied 15:08-15:10 Israel time; digest function not deployed, no digest cron.
+Active Story: Batch C apply verified: columns, triggers, RLS, grants, 23 function bodies match files; 0 locked rows.
+Next Recommended Story: Founder yes for #264 deploy, Vault URL and cron; then C7.9, C8.15, AC9 check, C8.2.
+Blockers: Build 51 app smoke after Batch C not run; #264 needs its own yes.
+Last Validation: prod migrations 20261127100000, 20261127110000 (ledger re-versioned from 20261202130811, 20261202131005); verification SQL and security advisors clean for Batch C.
+Last Updated: 2026-12-02
+
+# 2026-12-01: Coach v2 production apply plan (Batch C and #264), docs only
+
+Current Phase: Coach Experience v2 R3; Batch C not applied, digest function not deployed, no digest cron (checked 16:21 Israel time).
+Active Story: Apply plan docs/plans/2026-12-01-coach-v2-apply-plan.md in draft PR #271; nothing applied or deployed.
+Next Recommended Story: Founder yes for M6a, M6b, then #264 deploy and cron; then C7.9, C8.15, AC9 check, C8.2.
+Blockers: 2026-12-02 apply attempt stopped by deploy-guard: the founder's yes must be typed in this session, not relayed.
+Last Validation: Read-only prod SQL; web origin/main Batch C files identical to iOS main; check_migrations.py passed.
 Last Updated: 2026-12-02
 
 # 2026-11-30: Stage 4 iOS debrief, only metrics that exist
