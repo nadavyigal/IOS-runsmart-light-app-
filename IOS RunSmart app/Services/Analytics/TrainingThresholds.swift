@@ -1,4 +1,5 @@
 import Foundation
+import Supabase
 
 /// Where a threshold value came from. Estimated values are shown as "estimated".
 enum ThresholdSource: String, Hashable {
@@ -63,29 +64,50 @@ struct TrainingThresholds: Hashable {
 }
 
 /// The runner's own threshold entries. Stored on this device only; never uploaded.
+/// Entries are kept per account, so a second runner who signs in on the same
+/// device never sees (or gets load computed from) the first runner's values.
 final class TrainingThresholdStore {
     static let shared = TrainingThresholdStore()
 
-    static let paceKey = "runsmart.thresholds.paceSecondsPerKm"
-    static let heartRateKey = "runsmart.thresholds.heartRate"
+    static let keyPrefix = "runsmart.thresholds."
+    static let signedOutScope = "signed-out"
 
     private let defaults: UserDefaults
+    private let accountID: () -> String?
 
-    init(defaults: UserDefaults = .standard) {
+    init(
+        defaults: UserDefaults = .standard,
+        accountID: @escaping () -> String? = TrainingThresholdStore.currentAccountID
+    ) {
         self.defaults = defaults
+        self.accountID = accountID
     }
 
+    static func currentAccountID() -> String? {
+#if DEBUG
+        if RunSmartDemoMode.isEnabled { return RunSmartDemoMode.userID.uuidString }
+#endif
+        return SupabaseManager.client.auth.currentUser?.id.uuidString
+    }
+
+    static func paceKey(scope: String) -> String { "\(keyPrefix)\(scope).paceSecondsPerKm" }
+    static func heartRateKey(scope: String) -> String { "\(keyPrefix)\(scope).heartRate" }
+
+    private var scope: String { accountID()?.lowercased() ?? Self.signedOutScope }
+
     var enteredPaceSecondsPerKm: Double? {
-        get { (defaults.object(forKey: Self.paceKey) as? NSNumber)?.doubleValue }
+        get { (defaults.object(forKey: Self.paceKey(scope: scope)) as? NSNumber)?.doubleValue }
         set {
-            if let newValue, newValue > 0 { defaults.set(newValue, forKey: Self.paceKey) } else { defaults.removeObject(forKey: Self.paceKey) }
+            let key = Self.paceKey(scope: scope)
+            if let newValue, newValue > 0 { defaults.set(newValue, forKey: key) } else { defaults.removeObject(forKey: key) }
         }
     }
 
     var enteredHeartRate: Int? {
-        get { (defaults.object(forKey: Self.heartRateKey) as? NSNumber)?.intValue }
+        get { (defaults.object(forKey: Self.heartRateKey(scope: scope)) as? NSNumber)?.intValue }
         set {
-            if let newValue, newValue > 0 { defaults.set(newValue, forKey: Self.heartRateKey) } else { defaults.removeObject(forKey: Self.heartRateKey) }
+            let key = Self.heartRateKey(scope: scope)
+            if let newValue, newValue > 0 { defaults.set(newValue, forKey: key) } else { defaults.removeObject(forKey: key) }
         }
     }
 
@@ -99,8 +121,17 @@ final class TrainingThresholdStore {
         )
     }
 
+    /// Clears the signed-in account's entries.
     func clear() {
-        defaults.removeObject(forKey: Self.paceKey)
-        defaults.removeObject(forKey: Self.heartRateKey)
+        defaults.removeObject(forKey: Self.paceKey(scope: scope))
+        defaults.removeObject(forKey: Self.heartRateKey(scope: scope))
+    }
+
+    /// Account deletion: removes every threshold entry on this device. The
+    /// session may already be gone when this runs, so it does not rely on scope.
+    func clearAllAccounts() {
+        for key in defaults.dictionaryRepresentation().keys where key.hasPrefix(Self.keyPrefix) {
+            defaults.removeObject(forKey: key)
+        }
     }
 }

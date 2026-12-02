@@ -87,14 +87,15 @@ struct FlexWeekEntryView: View {
         async let weekTask = services.weeklyPlan()
         async let todayTask = services.todayRecommendation()
         async let recoveryTask = services.recoverySnapshot()
-        async let runsTask = services.recentRuns()
-        let (week, today, recovery, runs) = await (weekTask, todayTask, recoveryTask, runsTask)
+        // 120-day history, not the 14-day list: missing weeks must not read as rest.
+        async let historyTask = TrainingAnalyticsHistory.load(from: services)
+        let (week, today, recovery, history) = await (weekTask, todayTask, recoveryTask, historyTask)
 
         currentWeek = week
         readinessContext = ReadinessContext.make(
             recovery: recovery,
             recommendation: today,
-            load: TrainingLoadCalculator.snapshot(runs: runs, thresholds: TrainingThresholdStore.shared.resolved(runs: runs))
+            load: history.loadMetrics()
         )
         loadFailed = week.isEmpty
         isLoading = false

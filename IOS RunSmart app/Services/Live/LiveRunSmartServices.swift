@@ -204,6 +204,10 @@ struct LiveRunSmartServices: RunSmartServiceProviding {
         await runLoggingService.recentRuns()
     }
 
+    func analyticsRuns() async -> [RecordedRun] {
+        await runLoggingService.analyticsRuns()
+    }
+
     func saveManualRun(kind: WorkoutKind, date: Date, distanceKm: Double, durationMinutes: Int, averageHeartRateBPM: Int?, notes: String) async -> RecordedRun {
         await runLoggingService.saveManualRun(
             kind: kind,

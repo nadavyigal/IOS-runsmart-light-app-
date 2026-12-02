@@ -628,6 +628,16 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
         await recentRuns(limit: 100)
     }
 
+    /// 120 days of consolidated runs for load, trends and thresholds. No list cap:
+    /// a cap would drop the oldest days and make them read as rest.
+    func analyticsRuns() async -> [RecordedRun] {
+        let runs = await storedAndGarminRuns(garminLimit: Self.analyticsGarminActivityLimit)
+        return ActivityConsolidationService.analyticsRuns(runs)
+    }
+
+    /// Garmin rows to read for 120 days of history (about three activities a day).
+    static let analyticsGarminActivityLimit = 400
+
     func recordedRun(forReportRunID runID: String) async -> RecordedRun? {
         await store.rematchStoredRuns()
         if let stored = RunReportRunResolver.resolve(runID: runID, runs: store.visibleRuns(store.loadRuns()), savedRoutes: store.loadSavedRoutes(), benchmarkRouteIDs: store.benchmarkRouteIDs()) {
@@ -637,9 +647,14 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
     }
 
     private func recentRuns(limit: Int) async -> [RecordedRun] {
+        let runs = await storedAndGarminRuns(garminLimit: limit * 2)
+        return Array(ActivityConsolidationService.userVisibleRecentRuns(runs).prefix(limit))
+    }
+
+    private func storedAndGarminRuns(garminLimit: Int) async -> [RecordedRun] {
         var runs = store.visibleRuns(store.loadRuns())
         if let userID = currentUserID {
-            let activities = await GarminBridge.shared.recentActivities(authUserID: userID, limit: limit * 2)
+            let activities = await GarminBridge.shared.recentActivities(authUserID: userID, limit: garminLimit)
             let garminRuns = await GarminImportProcessor.normalizedRuns(
                 from: activities,
                 isHidden: store.isRunHidden,
@@ -647,8 +662,7 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
             )
             runs.append(contentsOf: garminRuns)
         }
-
-        return Array(ActivityConsolidationService.userVisibleRecentRuns(runs).prefix(limit))
+        return runs
     }
 
     private func garminDeviceNameFallback() async -> String? {

@@ -66,18 +66,18 @@ struct ProfileTabView: View {
         async let statusesTask = services.deviceStatuses()
         async let runsTask = services.recentRuns()
         async let challengeTask = services.activeChallenge()
-        (runner, achievements, deviceStatuses, recentRuns, challenge) = await (
+        async let historyTask = TrainingAnalyticsHistory.load(from: services)
+        let history: TrainingAnalyticsHistory
+        (runner, achievements, deviceStatuses, recentRuns, challenge, history) = await (
             runnerTask,
             achievementsTask,
             statusesTask,
             runsTask,
-            challengeTask
+            challengeTask,
+            historyTask
         )
-        optimization = ProfileOptimizationSummary.make(
-            goal: runner.goal,
-            runs: recentRuns,
-            thresholds: TrainingThresholdStore.shared.resolved(runs: recentRuns)
-        )
+        // 120-day history: best 5 km (90 days), 8 weeks of consistency, base load.
+        optimization = history.optimizationSummary(goal: runner.goal)
     }
 
     private func refreshProfileData() {

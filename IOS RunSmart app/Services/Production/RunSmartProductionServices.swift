@@ -456,7 +456,7 @@ final class RunSmartLocalStore {
             "runsmart.healthkit.dailySnapshot",
         ]
         for key in keys { defaults.removeObject(forKey: key) }
-        TrainingThresholdStore.shared.clear()
+        TrainingThresholdStore.shared.clearAllAccounts()
     }
 
     private func hideRun(_ run: RecordedRun) {
@@ -1672,6 +1672,10 @@ struct ProductionRunSmartServices: RunSmartServiceProviding, RouteProviding, Dev
 
     func recentRuns() async -> [RecordedRun] {
         ActivityConsolidationService.userVisibleRecentRuns(store.visibleRuns(store.loadRuns()))
+    }
+
+    func analyticsRuns() async -> [RecordedRun] {
+        ActivityConsolidationService.analyticsRuns(store.visibleRuns(store.loadRuns()))
     }
 
     func recordedRun(forReportRunID runID: String) async -> RecordedRun? {

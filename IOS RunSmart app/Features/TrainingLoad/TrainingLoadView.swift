@@ -85,7 +85,8 @@ struct TrainingLoadView: View {
             }
         }
         .task {
-            runs = await services.recentRuns()
+            // 120 days for the base and the 90-day threshold estimate.
+            runs = await services.analyticsRuns()
             recompute()
             isLoading = false
         }

@@ -4,8 +4,8 @@ Current Phase: Analytics program Stage 4; iOS core PR open; debrief PR stacked n
 Active Story: Run load (pace > HR > effort > none), thresholds entered or estimated, EWMA base/recent, shared vectors with web, neutral status words.
 Next Recommended Story: Stage 4 iOS debrief metrics + prompt rule (stacked), then Stage 5 strength and mobility.
 Blockers: None for code. Per-run load upload needs a consent yes and the migration freeze to lift.
-Last Validation: iOS unit suite 1547 passed, 0 failed, 8 skipped; shared vectors match web; Profile and Plan tiles now real.
-Last Updated: 2026-11-30
+Last Validation: 2026-12-02 review fixes (120-day analytics history, per-account thresholds): iOS unit suite 1550 passed, 0 failed, 8 skipped.
+Last Updated: 2026-12-02
 
 # 2026-11-27: C8.5 AI and athlete side respect coach locks (lane A)
 

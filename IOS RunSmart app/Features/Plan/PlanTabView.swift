@@ -221,7 +221,8 @@ struct PlanTabView: View {
         async let challengeTask = services.activeChallenge()
         async let recoveryTask = services.recoverySnapshot()
         async let loadTask = services.trainingLoadSnapshot()
-        let (ww, nw, runs, plan, today, g, ch, rec, load) = await (
+        async let historyTask = TrainingAnalyticsHistory.load(from: services)
+        let (ww, nw, runs, plan, today, g, ch, rec, load, history) = await (
             weekTask,
             nextTask,
             runsTask,
@@ -230,17 +231,15 @@ struct PlanTabView: View {
             goalTask,
             challengeTask,
             recoveryTask,
-            loadTask
+            loadTask,
+            historyTask
         )
         let missing = plan == nil ? await services.isActivePlanConfirmedMissing() : false
         weekWorkouts = ww
         nextWorkouts = nw
         recentRuns = runs
-        progressSummary = ProfileOptimizationSummary.make(
-            goal: "",
-            runs: runs,
-            thresholds: TrainingThresholdStore.shared.resolved(runs: runs)
-        )
+        // 120-day history: the 4- and 8-week tiles need more than the 14-day list.
+        progressSummary = history.optimizationSummary(goal: "")
         activePlan = plan
         planConfirmedMissing = missing
         todayRecommendation = today
