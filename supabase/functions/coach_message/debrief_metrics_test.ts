@@ -1,5 +1,9 @@
 import { assertEquals } from "https://deno.land/std@0.224.0/assert/mod.ts";
-import { sanitizeDebriefMetrics } from "./debrief_metrics.ts";
+import {
+  debriefMetricsForCloud,
+  resolveCloudMetricsConsent,
+  sanitizeDebriefMetrics,
+} from "./debrief_metrics.ts";
 
 Deno.test("keeps known metrics within bounds", () => {
   assertEquals(
@@ -46,4 +50,38 @@ Deno.test("returns null for missing or non-object input", () => {
   assertEquals(sanitizeDebriefMetrics("runLoad"), null);
   assertEquals(sanitizeDebriefMetrics([1, 2]), null);
   assertEquals(sanitizeDebriefMetrics({}), null);
+});
+
+// Server-side consent gate (PR Steward P1 on #270).
+const validMetrics = {
+  runLoad: 58,
+  loadMethod: "pace",
+  loadTrend: "about usual",
+};
+
+Deno.test("consent off drops valid metrics", () => {
+  assertEquals(debriefMetricsForCloud(validMetrics, "denied"), null);
+});
+
+Deno.test("consent unknown drops valid metrics", () => {
+  assertEquals(debriefMetricsForCloud(validMetrics, "unknown"), null);
+});
+
+Deno.test("verified consent keeps sanitized metrics only", () => {
+  assertEquals(
+    debriefMetricsForCloud({ ...validMetrics, note: "free text" }, "granted"),
+    { runLoad: 58, loadMethod: "pace", loadTrend: "about usual" },
+  );
+});
+
+Deno.test("a client claim of consent is not trusted", () => {
+  const body = {
+    metrics: validMetrics,
+    metricsConsent: true,
+    consent: "granted",
+    healthDataCloudConsent: true,
+  };
+  const consent = resolveCloudMetricsConsent(body);
+  assertEquals(consent, "unknown");
+  assertEquals(debriefMetricsForCloud(body.metrics, consent), null);
 });
