@@ -1107,6 +1107,50 @@ final class RunSmartReadinessTests: XCTestCase {
         XCTAssertEqual(lowRecovery.action, "Amend workout")
     }
 
+    /// Codex P2 on #267: readiness 0 means "no data", so an active plan with
+    /// no Garmin or Health recovery inputs must not get a low-recovery warning.
+    func testPlanExplanationActivePlanWithoutRecoveryInputsIsNotLowRecovery() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone.current
+        let now = makeDate("2026-05-07").addingTimeInterval(9 * 3600)
+        let today = makeWorkout(date: "2026-05-07", kind: .tempo, title: "Tempo Builder", distance: "8.0 km")
+        let plan = TrainingPlanSnapshot(id: UUID(), title: "10K Build", startDate: makeDate("2026-05-01"), endDate: makeDate("2026-06-30"), totalWeeks: 8, planType: "10K")
+        let noInputs = ReadinessScore.today(bodyBattery: nil, health: nil)
+
+        let explanation = PlanExplanation.make(
+            activePlan: plan,
+            todayWorkout: today,
+            weekWorkouts: [today],
+            nextWorkouts: [today],
+            recentRuns: [],
+            recovery: .loading,
+            recommendation: TodayRecommendation(readiness: noInputs.score, readinessLabel: noInputs.label, workoutTitle: "Tempo Builder", distance: "8.0 km", pace: "5:20 /km", elevation: "--", coachMessage: ""),
+            now: now,
+            calendar: calendar
+        )
+
+        XCTAssertEqual(noInputs.score, 0)
+        XCTAssertNotEqual(explanation.trigger, .lowRecovery)
+        XCTAssertNotEqual(explanation.action, "Amend workout")
+        XCTAssertFalse(explanation.evidence.contains("readiness is 0"))
+
+        // A genuinely low score still triggers the low-recovery path.
+        let lowScore = PlanExplanation.make(
+            activePlan: plan,
+            todayWorkout: today,
+            weekWorkouts: [today],
+            nextWorkouts: [today],
+            recentRuns: [],
+            recovery: .loading,
+            recommendation: TodayRecommendation(readiness: 38, readinessLabel: "Moderate", workoutTitle: "Tempo Builder", distance: "8.0 km", pace: "5:20 /km", elevation: "--", coachMessage: ""),
+            now: now,
+            calendar: calendar
+        )
+        XCTAssertEqual(lowScore.trigger, .lowRecovery)
+        XCTAssertEqual(lowScore.action, "Amend workout")
+        XCTAssertTrue(lowScore.evidence.contains("38"))
+    }
+
     func testRunReportPayloadDecodesRichWebShape() throws {
         let json = """
         {

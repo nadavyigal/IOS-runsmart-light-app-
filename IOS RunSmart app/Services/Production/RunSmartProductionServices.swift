@@ -1575,12 +1575,14 @@ struct ProductionRunSmartServices: RunSmartServiceProviding, RouteProviding, Dev
 
     func todayRecommendation() async -> TodayRecommendation {
         let profile = store.loadOnboardingProfile() ?? .empty
-        let recentRuns = store.visibleRuns(store.loadRuns()).prefix(7)
-        let weeklyKm = recentRuns.reduce(0) { $0 + $1.distanceMeters } / 1_000
-        let readiness = min(95, max(55, 72 + min(18, Int(weeklyKm))))
+        // Real recovery inputs only; 0 (shown as "--") when there are none.
+        let (readiness, readinessLabel) = ReadinessScore.today(
+            bodyBattery: nil,
+            health: store.loadHealthKitDailySnapshot()
+        )
         return TodayRecommendation(
             readiness: readiness,
-            readinessLabel: readiness >= 80 ? "High" : "Ready",
+            readinessLabel: readinessLabel,
             workoutTitle: profile.goal.contains("Marathon") ? "Endurance Builder" : "Tempo Builder",
             distance: profile.weeklyRunDays >= 5 ? "8.0 km" : "6.0 km",
             pace: "GPS guided",
