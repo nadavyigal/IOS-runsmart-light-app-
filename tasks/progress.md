@@ -5,6 +5,8 @@ Active Story: Apply plan docs/plans/2026-12-01-coach-v2-apply-plan.md in draft P
 Next Recommended Story: Founder yes for M6a, M6b, then #264 deploy and cron; then C7.9, C8.15, AC9 check, C8.2.
 Blockers: 2026-12-02 apply attempt stopped by deploy-guard: the founder's yes must be typed in this session, not relayed.
 Last Validation: Read-only prod SQL; web origin/main Batch C files identical to iOS main; check_migrations.py passed.
+Last Updated: 2026-12-02
+
 # 2026-11-30: Stage 4 iOS debrief, only metrics that exist
 
 Current Phase: Analytics program Stage 4; debrief PR stacked on core #269; edge function change written, not deployed.
