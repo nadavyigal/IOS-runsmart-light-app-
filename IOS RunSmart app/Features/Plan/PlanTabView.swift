@@ -66,7 +66,7 @@ struct PlanTabView: View {
         NavigationStack(path: $navPath) {
             ScrollViewReader { proxy in
             ScrollView(showsIndicators: false) {
-                LazyVStack(alignment: .leading, spacing: 14) {
+                LazyVStack(alignment: .leading, spacing: RunSmartSpacing.cardGap) {
                     header
 
                     // Never leave Plan as an empty calendar while the coach
@@ -80,7 +80,7 @@ struct PlanTabView: View {
                     }
 
                     if let current {
-                        PlanCurrentWeekSection(week: current) { workout in
+                        PlanCurrentWeekSection(week: current, coachName: coachPresence.coach?.coachName) { workout in
                             Analytics.trackPlanWorkoutTapped(
                                 workoutType: workout.kind.rawValue,
                                 weekNumber: current.weekNumber
@@ -143,7 +143,8 @@ struct PlanTabView: View {
                         )
                     case .weekly:
                         PlanWeeklyReviewSection(weeks: weeksForReview, coveredWeeks: planWeeks,
-                                                month: displayedMonth, onWorkout: openWorkoutDetail)
+                                                month: displayedMonth, coachName: coachPresence.coach?.coachName,
+                                                onWorkout: openWorkoutDetail)
                     case .progress:
                         PlanProgressSection(
                             goal: goal,
@@ -177,7 +178,7 @@ struct PlanTabView: View {
                     }
                 }
                 .foregroundStyle(Color.textPrimary)
-                .padding(.horizontal, 18)
+                .padding(.horizontal, RunSmartSpacing.md)
                 .padding(.top, 18)
                 .padding(.bottom, 140)
             }
@@ -347,8 +348,29 @@ struct PlanTabView: View {
                 router.open(.myCoach)
             }
         } else {
-            RunSmartTopBar(title: Self.soloTitle)
+            VStack(alignment: .leading, spacing: 6) {
+                BoardScreenTitle(title: Self.soloTitle, font: .displayLG)
+                if let meta = soloMetaLine {
+                    Text(verbatim: meta)
+                        .font(.bodySM)
+                        .foregroundStyle(Color.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
         }
+    }
+
+    /// Board meta line: "Half marathon · Week 4 of 12". Unknown parts are left out.
+    private var soloMetaLine: String? {
+        guard let plan = activePlan else { return nil }
+        var parts: [String] = []
+        if !plan.title.isEmpty { parts.append(plan.title) }
+        if plan.totalWeeks > 0 {
+            let week = TrainingMetrics.currentWeekNumber(planStartDate: plan.startDate, totalWeeks: plan.totalWeeks, now: Date())
+            parts.append("Week \(week) of \(plan.totalWeeks)")
+        }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
     static let soloTitle = "Plan"
@@ -449,21 +471,11 @@ private struct PlanCoachNotesCard: View {
 
 private struct PlanCurrentWeekSection: View {
     var week: PlanWeekSummary
+    var coachName: String? = nil
     var onWorkout: (WorkoutSummary) -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Text("This Week")
-                    .font(.headingMD)
-                Spacer()
-                Text(week.dateRangeLabel)
-                    .font(.labelSM)
-                    .foregroundStyle(Color.textSecondary)
-            }
-
-            PlanWeekSummaryCard(week: week, onWorkout: onWorkout)
-        }
+        PlanWeekSummaryCard(week: week, coachName: coachName, onWorkout: onWorkout)
     }
 }
 
@@ -485,6 +497,7 @@ private struct PlanWeeklyReviewSection: View {
     /// Every week card on screen (including This Week), so no note shows twice.
     var coveredWeeks: [PlanWeekSummary] = []
     var month: Date = Date()
+    var coachName: String? = nil
     var onWorkout: (WorkoutSummary) -> Void
     @EnvironmentObject private var feedback: AthleteFeedbackStore
 
@@ -511,7 +524,7 @@ private struct PlanWeeklyReviewSection: View {
                 // Lazy, so a past week's coach note is marked read only when its card comes on screen.
                 LazyVStack(spacing: 14) {
                     ForEach(weeks) { week in
-                        PlanWeekSummaryCard(week: week, onWorkout: onWorkout)
+                        PlanWeekSummaryCard(week: week, coachName: coachName, onWorkout: onWorkout)
                             .id(week.id)
                     }
                 }
@@ -551,105 +564,187 @@ extension PlanWeeklyReviewSection {
 
 private struct PlanWeekSummaryCard: View {
     var week: PlanWeekSummary
+    var coachName: String? = nil
     var onWorkout: (WorkoutSummary) -> Void
 
-    private var progressCount: Int {
-        max(1, week.totalWorkouts)
+    private var weekTitle: String {
+        week.isCurrentWeek ? "This week" : "Week \(week.weekNumber)"
     }
 
-    private var weekTitle: String {
-        week.isCurrentWeek ? "This Week" : "Week \(week.weekNumber)"
+    private var doneWorkouts: [WorkoutSummary] {
+        week.visibleWorkouts.filter(\.isComplete)
+    }
+
+    /// Board line: "2 of 6 done · 11.4 of 36.4 km".
+    private var progressLine: String {
+        let doneKm = doneWorkouts.reduce(0) { $0 + PlanPresentationModels.plannedDistanceKm(from: $1.distance) }
+        let km = String(format: "%.1f of %.1f km", doneKm, week.totalDistanceKm)
+        return "\(doneWorkouts.count) of \(week.totalWorkouts) done · \(km)"
+    }
+
+    /// One bar per day: done berry, today half berry, the rest soft grey.
+    private var dayBars: [Color] {
+        let calendar = week.calendar
+        let today = Date()
+        return (0..<7).map { offset in
+            guard let day = calendar.date(byAdding: .day, value: offset, to: week.startDate) else { return Color.surfaceElevated }
+            let dayWorkouts = week.visibleWorkouts.filter { calendar.isDate($0.scheduledDate, inSameDayAs: day) }
+            if !dayWorkouts.isEmpty, dayWorkouts.allSatisfy(\.isComplete) { return Color.accentPrimary }
+            if calendar.isDate(day, inSameDayAs: today) { return Color.accentPrimary.opacity(0.35) }
+            return Color.surfaceElevated
+        }
+    }
+
+    /// Seven days in order; a day with no workout shows as Rest (board PlanAthlete).
+    private var dayRows: [(date: Date, workouts: [WorkoutSummary])] {
+        let calendar = week.calendar
+        return (0..<7).compactMap { offset in
+            guard let day = calendar.date(byAdding: .day, value: offset, to: week.startDate) else { return nil }
+            let workouts = week.visibleWorkouts.filter { calendar.isDate($0.scheduledDate, inSameDayAs: day) }
+            return (day, workouts)
+        }
     }
 
     var body: some View {
-        RunSmartPanel(cornerRadius: 20, padding: 0, accent: week.isCurrentWeek ? .accentPrimary : nil) {
-            VStack(alignment: .leading, spacing: 16) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(week.dateRangeLabel)
-                        .font(.labelSM)
-                        .foregroundStyle(Color.textSecondary)
-                    Text(weekTitle)
-                        .font(.displayMD)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.78)
-                }
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(weekTitle)
+                    .font(.system(size: 22, weight: .heavy))
+                    .foregroundStyle(Color.textPrimary)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 8)
+                Text(week.dateRangeLabel)
+                    .font(.labelLG)
+                    .foregroundStyle(Color.textSecondary)
+            }
 
-                // Story 3.2: the coach's week note, pinned at the top of its week.
-                AthleteWeekFeedbackSection(start: week.startDate, end: week.endDate, calendar: week.calendar)
-
-                HStack(spacing: 7) {
-                    ForEach(0..<progressCount, id: \.self) { _ in
-                        Capsule()
-                            .fill(Color.textTertiary.opacity(0.45))
-                            .frame(height: 5)
-                    }
+            HStack(spacing: 5) {
+                ForEach(Array(dayBars.enumerated()), id: \.offset) { _, color in
+                    Capsule().fill(color).frame(height: 5)
                 }
+            }
+            .padding(.top, 14)
+            .padding(.bottom, 6)
+            .accessibilityHidden(true)
 
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Total Workouts: \(week.totalWorkouts)")
-                    Text("Distance: \(week.totalDistanceLabel)")
-                }
-                .font(.bodyMD)
+            Text(verbatim: progressLine)
+                .font(.labelLG.weight(.regular))
                 .foregroundStyle(Color.textSecondary)
+                .padding(.bottom, 6)
 
-                VStack(spacing: 12) {
-                    ForEach(week.visibleWorkouts) { workout in
-                        Button { onWorkout(workout) } label: {
-                            PlanWeekWorkoutRow(workout: workout)
+            // Story 3.2: the coach's week note, pinned at the top of its week.
+            AthleteWeekFeedbackSection(start: week.startDate, end: week.endDate, calendar: week.calendar)
+                .padding(.vertical, 4)
+
+            VStack(spacing: 0) {
+                ForEach(dayRows, id: \.date) { row in
+                    if row.workouts.isEmpty {
+                        PlanRestDayRow(date: row.date)
+                    } else {
+                        ForEach(row.workouts) { workout in
+                            Button { onWorkout(workout) } label: {
+                                PlanWeekWorkoutRow(workout: workout, coachName: coachName)
+                            }
+                            .buttonStyle(.plain)
                         }
-                        .buttonStyle(.plain)
                     }
                 }
             }
-            .padding(16)
+        }
+        .padding(.horizontal, 18)
+        .padding(.top, 18)
+        .padding(.bottom, 10)
+        .background {
+            RoundedRectangle(cornerRadius: RunSmartRadius.lg, style: .continuous)
+                .fill(Color.surfaceCard)
+                .overlay {
+                    if week.isCurrentWeek {
+                        LinearGradient(
+                            stops: [
+                                .init(color: Color.accentPrimarySoft, location: 0),
+                                .init(color: Color.surfaceCard.opacity(0), location: 0.55)
+                            ],
+                            startPoint: UnitPoint(x: 0.4, y: 0),
+                            endPoint: UnitPoint(x: 0.6, y: 1)
+                        )
+                        .clipShape(RoundedRectangle(cornerRadius: RunSmartRadius.lg, style: .continuous))
+                    }
+                }
         }
         .overlay(
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .stroke(week.isCurrentWeek ? Color.accentPrimary : Color.clear, lineWidth: 2)
+            RoundedRectangle(cornerRadius: RunSmartRadius.lg, style: .continuous)
+                .stroke(week.isCurrentWeek ? Color.accentPrimary.opacity(0.7) : Color.border, lineWidth: week.isCurrentWeek ? 1.5 : 1)
         )
     }
 }
 
 private struct PlanWeekWorkoutRow: View {
     var workout: WorkoutSummary
+    var coachName: String? = nil
 
-    private var tint: Color {
-        switch workout.kind {
-        case .tempo, .intervals, .hills: return .accentEnergy
-        case .long: return .accentMagenta
-        case .recovery: return .accentRecovery
-        case .strength: return .accentRecovery
-        default: return .accentSuccess
-        }
+    private var isToday: Bool {
+        Calendar.current.isDateInToday(workout.scheduledDate)
     }
 
     var body: some View {
-        HStack(spacing: 14) {
-            Image(systemName: workout.kind.symbol)
-                .font(.system(size: 18, weight: .bold))
-                .foregroundStyle(Color.onAccent)
-                .frame(width: 34, height: 34)
-                .background(
-                    LinearGradient(colors: [Color.accentPrimary, tint], startPoint: .topLeading, endPoint: .bottomTrailing),
-                    in: RoundedRectangle(cornerRadius: 8, style: .continuous)
-                )
+        HStack(spacing: 12) {
+            WorkoutTypeTile(kind: workout.kind)
 
-            Text(shortWeekday)
-                .font(.bodyLG)
-                .foregroundStyle(Color.textSecondary)
+            Text(isToday ? "Today" : shortWeekday)
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(isToday ? Color.accentPrimary : Color.textTertiary)
                 .frame(width: 44, alignment: .leading)
-
-            Text("\(workout.title) · \(workout.distance)")
-                .font(.bodyLG.weight(.medium))
-                .foregroundStyle(Color.textPrimary)
                 .lineLimit(1)
-                .minimumScaleFactor(0.72)
+                .minimumScaleFactor(0.7)
+
+            VStack(alignment: .leading, spacing: 1) {
+                Text("\(workout.title) · \(workout.distance)")
+                    .font(.bodyLG.weight(.semibold))
+                    .foregroundStyle(Color.textPrimary)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                if workout.coachLocked, let coachName, !coachName.isEmpty {
+                    Label("From \(coachName)", systemImage: "person.fill")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(Color.accentPrimary)
+                        .labelStyle(CompactBylineLabelStyle())
+                }
+            }
 
             Spacer(minLength: 0)
 
-            Image(systemName: "chevron.right")
-                .font(.caption.weight(.bold))
-                .foregroundStyle(Color.textTertiary)
+            statusDot
+        }
+        .padding(.vertical, 7)
+        .padding(.horizontal, isToday ? 8 : 0)
+        .background {
+            if isToday {
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .fill(Color.accentPrimary.opacity(0.07))
+            }
+        }
+        .padding(.horizontal, isToday ? -8 : 0)
+        .opacity(workout.isComplete ? 0.6 : 1)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+        .accessibilityValue(workout.isComplete ? "Done" : "")
+    }
+
+    @ViewBuilder
+    private var statusDot: some View {
+        if workout.isComplete {
+            Circle()
+                .fill(Color.accentPrimary)
+                .frame(width: 22, height: 22)
+                .overlay(
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 10, weight: .heavy))
+                        .foregroundStyle(Color.onAccent)
+                )
+        } else if isToday {
+            Circle().strokeBorder(Color.accentPrimary, lineWidth: 2).frame(width: 22, height: 22)
+        } else {
+            Circle().strokeBorder(Color.textPrimary.opacity(0.22), lineWidth: 1.5).frame(width: 22, height: 22)
         }
     }
 
@@ -657,6 +752,42 @@ private struct PlanWeekWorkoutRow: View {
         let formatter = DateFormatter()
         formatter.dateFormat = "EEE"
         return formatter.string(from: workout.scheduledDate)
+    }
+}
+
+private struct PlanRestDayRow: View {
+    var date: Date
+
+    private var shortWeekday: String {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "EEE"
+        return formatter.string(from: date)
+    }
+
+    var body: some View {
+        HStack(spacing: 12) {
+            WorkoutTypeTile(kind: nil)
+            Text(shortWeekday)
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(Color.textTertiary)
+                .frame(width: 44, alignment: .leading)
+            Text("Rest")
+                .font(.bodyLG.weight(.medium))
+                .foregroundStyle(Color.textTertiary)
+            Spacer(minLength: 0)
+        }
+        .padding(.vertical, 7)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// Small icon and text with a 4 pt gap, for the "From {coach}" by-line.
+private struct CompactBylineLabelStyle: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 4) {
+            configuration.icon.font(.system(size: 9, weight: .bold))
+            configuration.title
+        }
     }
 }
 

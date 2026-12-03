@@ -184,24 +184,25 @@ struct PlanCoachHeaderView: View {
     let soloTitle: String
     let onOpen: () -> Void
 
+    /// PlanCoach board pin 1: "D  Coached by Dana · 10K plan · Week 4 of 8" under the Plan title.
+    private var metaLine: String {
+        [CoachPresenceCopy.coachedBy(header.coachName), header.titleText, header.sublineText]
+            .compactMap { $0 }
+            .filter { !$0.isEmpty }
+            .joined(separator: " · ")
+    }
+
     var body: some View {
         Button(action: onOpen) {
             VStack(alignment: .leading, spacing: 6) {
-                CoachAvatarRow(coachName: header.coachName) {
-                    Text(verbatim: CoachPresenceCopy.coachedBy(header.coachName))
-                        .font(.bodyMD.weight(.semibold))
-                        .foregroundStyle(Color.textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                Text(verbatim: header.titleText ?? soloTitle)
-                    .font(.displayMD)
+                Text(verbatim: soloTitle)
+                    .font(.displayLG)
                     .foregroundStyle(Color.textPrimary)
-                    .multilineTextAlignment(.leading)
-                    .fixedSize(horizontal: false, vertical: true)
-                if let subline = header.sublineText {
-                    Text(verbatim: subline)
-                        .font(.bodyMD)
+                CoachAvatarRow(coachName: header.coachName, spacing: 8) {
+                    Text(verbatim: metaLine)
+                        .font(.bodySM)
                         .foregroundStyle(Color.textSecondary)
+                        .multilineTextAlignment(.leading)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
