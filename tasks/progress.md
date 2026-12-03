@@ -2,7 +2,7 @@
 
 Current Phase: CoachRunner light redesign, step 0 of 6; shared branch redesign/coachrunner-v1 cut from main 468da58.
 Active Story: DESIGN.md tokens mapped to Swift names; rollout plan maps 69 boards; draft PR into redesign/coachrunner-v1.
-Next Recommended Story: Step 1 foundation: palette swap, remove 11 live dark locks, fix 203 white/black, type, tab bar.
+Next Recommended Story: Step 1 foundation: palette swap, remove 11 live dark locks, fix 203 white/black, type, tab bar. Coach edits stay direct save.
 Blockers: Founder OK on step 0; font choice (SF Pro vs rounded); destructive button style; share poster look.
 Last Validation: Docs only, no build needed; token counts measured by grep on 468da58; contrast ratios computed.
 Last Updated: 2026-12-03

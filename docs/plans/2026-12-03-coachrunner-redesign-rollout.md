@@ -13,6 +13,11 @@ Source: canvas artifact `642a4066-b500-4938-95d2-4c61d202e74a`, version `1796323
   "RunSmart" literals.
 - Light theme only (cream and berry). No dark variant now.
 - The AI is called "AI Coach".
+- Coach edits stay direct saves for now ("Yes, drafts later"). PRs #273, #275 and #276
+  merge as they are. The canvas rule "every coach change is a draft, then Review changes,
+  then Publish" belongs to story C8.7 (review, edit, publish), not to the C8.2 / C8.4
+  restyle. Step 3 restyles the coach edit screens with direct save: "Save" instead of
+  "Save as draft", "Swap days" instead of "Swap days as draft".
 
 ## Branch rules
 
@@ -73,13 +78,20 @@ boards (hero card, week strip, nudge row, stat tiles, workout detail).
 Starts only after the founder says the core boards are final.
 
 ### Step 3: coach screens restyle
-Coach Today, athlete page, athlete day, editor, chip menu, Plan with My plan and Athletes.
-Starts only after PRs #273, #275 and #276 are merged to `main` and rebased into the
-shared branch.
+Coach Today, athlete page, athlete day, editor, chip menu, consent, leave, remove, reply.
+Coach edit screens keep direct save (founder decision above); draft and Publish copy from
+the boards is left out until C8.7. Starts only after PRs #273, #275 and #276 are merged to
+`main` and rebased into the shared branch.
 
 ### Step 4: new features
 Each NEW-FEATURE board below becomes its own feature-planning story (spec, plan, data,
-tests), on its own branch. None of them is part of steps 1 to 3.
+tests), on its own branch. None of them is part of steps 1 to 3. Two kinds:
+- **R4+ v2 stories that already exist:** C8.6 AI drafts, C8.7 review, edit, publish,
+  C8.9 coach 2 to 4 week calendar, C8.10 workout templates, C8.11 assign to several
+  athletes, C8.12 / C8.14 groups and clubs.
+- **New ideas with no story yet** (tagged "no story"): the one Add sheet, the coach's
+  own-plan tabs, Ease this week, the club Group / Individual lock, empty states, full
+  Hebrew RTL, the 72 h receipt, offline rules. Each needs a story written first.
 
 ### Step 5: rename
 Only after legal clears CoachRunner: `RunSmartBrand.appName`, icon, the new mark
@@ -89,8 +101,8 @@ Supabase and domains need their own decision.
 ## Board map (69 boards)
 
 Tags: **REF** = drawing of today's app, no work. **LOOK-ONLY** = restyle of a screen that
-exists. **NEW-FEATURE** = behavior the app does not have yet (step 4). **BRAND** = step 5.
-Paths are under `IOS RunSmart app/`.
+exists. **NEW-FEATURE** = behavior the app does not have yet (step 4), with its story ID,
+or "no story" when none exists. **BRAND** = step 5. Paths are under `IOS RunSmart app/`.
 
 ### Row 1 to 3: Today, Plan, Workout
 
@@ -112,40 +124,42 @@ Paths are under `IOS RunSmart app/`.
 | Board | Swift file | Tag | Step |
 |---|---|---|---|
 | NowCoach | `Features/CoachMode/CoachTodayView.swift` | REF | |
-| CoachToday (pins 1-4) | `Features/CoachMode/CoachTodayView.swift` | LOOK-ONLY | 3 |
-| Main, athlete page (pins 5-7) | `Features/CoachMode/CoachAthleteDetail.swift` | LOOK-ONLY | 3 |
-| CoachDay (pins 8-10) | `CoachAthleteDetail.swift` (`CoachDayDetailView`) | LOOK-ONLY | 3 |
-| Editor (C8.2) | coach workout editor from PR #273 | LOOK-ONLY after #273 | 3 |
-| ChipMenu (C8.4) | coach edit/move/delete from PR #275 | LOOK-ONLY after #275; "Swap as draft" depends on drafts | 3 |
+| CoachToday (pins 1-4) | `Features/CoachMode/CoachTodayView.swift` | LOOK-ONLY (C7.1; pain card C7.4) | 3 |
+| Main, athlete page (pins 5-7) | `Features/CoachMode/CoachAthleteDetail.swift` | LOOK-ONLY (pain card C7.4) | 3 |
+| CoachDay (pins 8-10) | `CoachAthleteDetail.swift` (`CoachDayDetailView`) | LOOK-ONLY (C7.3 effort and note, C7.4) | 3 |
+| Editor (C8.2) | coach workout editor from PR #273 | LOOK-ONLY after #273, direct save ("Save", no draft line) | 3 |
+| ChipMenu (C8.4) | coach edit/move/delete from PR #275 | LOOK-ONLY after #275, direct save ("Swap days", "Replace Friday") | 3 |
 
 ### Row 5: Coach who runs their own plan
 
 | Board | Swift file | Tag | Step |
 |---|---|---|---|
-| CoachTodayOwn | `Features/CoachMode/CoachTodayView.swift` | NEW-FEATURE (coach's own run on Coach Today) | 4 |
-| CoachPlanMine | `Features/Plan/PlanTabView.swift` | NEW-FEATURE (coach gets the 5 athlete tabs, My plan segment) | 4 |
-| CoachPlanAthletes | new (athlete list inside Plan; today in `CoachAthleteList.swift`) | NEW-FEATURE | 4 |
+| CoachTodayOwn | `Features/CoachMode/CoachTodayView.swift` | NEW-FEATURE, no story (own-plan tabs) | 4 |
+| CoachPlanMine | `Features/Plan/PlanTabView.swift` | NEW-FEATURE, no story (own-plan tabs) | 4 |
+| CoachPlanAthletes | new (athlete list inside Plan; today in `CoachAthleteList.swift`) | NEW-FEATURE, no story (own-plan tabs) | 4 |
 
 ### Row 6: One Add sheet
 
 | Board | Swift file | Tag | Step |
 |---|---|---|---|
 | AddNow | `SecondaryFlowView.swift` (`AddActivityScaffold`), coach add from #273 | REF | |
-| AddLog (athlete) | `AddActivityScaffold` | NEW-FEATURE (one sheet, one type list) | 4 |
-| AddPlan (athlete) | new | NEW-FEATURE | 4 |
-| AddCoach (for Yoni) | new, replaces #273 sheet | NEW-FEATURE | 4 |
+| AddLog (athlete) | `AddActivityScaffold` | NEW-FEATURE, no story (one Add sheet) | 4 |
+| AddPlan (athlete) | new | NEW-FEATURE, no story (one Add sheet) | 4 |
+| AddCoach (for Yoni) | new, replaces the #273 sheet | NEW-FEATURE, no story (one Add sheet) | 4 |
 
 ### Row 7: Gaps
 
 | Board | Swift file | Tag | Step |
 |---|---|---|---|
-| GapClubList, GapClubPage, GapClubMember, GapClubProfile, GapPublishSheet | new (`GroupPlanSettingsView.swift` is the closest today) | NEW-FEATURE (clubs) | 4 |
-| GapEasePick, GapEasePreview | `Features/Plan/FlexWeek*` is the closest | NEW-FEATURE (Ease this week in the editor) | 4 |
-| GapReply | `AthleteFeedbackViews.swift` (`FeedbackReplyThread`) | NEW-FEATURE (reply from pain card) | 4 |
-| GapHebrewList, GapHebrewAthlete | `CoachAthleteList.swift`, `CoachAthleteDetail.swift` | NEW-FEATURE (Hebrew names, bidi) | 4 |
-| GapEmptyAthlete | `TodayTabView.swift` | LOOK-ONLY (empty state) | 2 |
-| GapEmptyCoach | `CoachTodayView.swift` | LOOK-ONLY (empty state) | 3 |
-| GapEmptyCoached | `TodayTabView.swift`, `PlanTabView.swift` | LOOK-ONLY (empty state) | 3 |
+| GapClubList, GapClubPage, GapClubMember | new (`GroupPlanSettingsView.swift` is the closest today) | NEW-FEATURE (C8.14 / C8.12) | 4 |
+| GapPublishSheet (club review) | new | NEW-FEATURE (C8.7 with C8.14) | 4 |
+| GapClubProfile (Group / Individual lock) | `Features/CoachMode/PlanModePickerView.swift` is the closest | NEW-FEATURE, no story (club lock) | 4 |
+| GapEasePick, GapEasePreview | `Features/Plan/FlexWeek*` is the closest | NEW-FEATURE, no story (Ease this week) | 4 |
+| GapReply (reply from pain card) | `AthleteFeedbackViews.swift` (`FeedbackReplyThread`) | LOOK-ONLY (C7.7; drop preset chips) | 3 |
+| GapHebrewList, GapHebrewAthlete | `CoachAthleteList.swift`, `CoachAthleteDetail.swift` | NEW-FEATURE, no story (Hebrew RTL) | 4 |
+| GapEmptyAthlete | `TodayTabView.swift` | NEW-FEATURE, no story (empty states) | 4 |
+| GapEmptyCoach | `CoachTodayView.swift` | NEW-FEATURE, no story (empty states) | 4 |
+| GapEmptyCoached | `TodayTabView.swift`, `PlanTabView.swift` | NEW-FEATURE, no story (empty states) | 4 |
 
 ### Row 8: Brand
 
@@ -159,41 +173,45 @@ Paths are under `IOS RunSmart app/`.
 
 | Board | Swift file | Tag | Step |
 |---|---|---|---|
-| AuReview (Review changes, Publish) | new | NEW-FEATURE (drafts and publish) | 4 |
-| AuCoachToday (grouped) | `CoachTodayView.swift` | NEW-FEATURE (groups, "new since last visit") | 4 |
-| AuInvite | `Features/CoachMode/JoinCoachView.swift` | NEW-FEATURE (invite expiry) | 4 |
-| AuConsent | `CoachPresenceViews.swift` (`CoachConsentNoticeSheet`) | LOOK-ONLY | 3 |
-| AuConflict (already have a coach) | `JoinCoachView.swift` | NEW-FEATURE | 4 |
-| AuLeaveAthlete | `MyCoachView.swift` (`LeaveCoachSheet`) | LOOK-ONLY | 3 |
-| AuRemoveCoach | `CoachAthleteDetail.swift` (`RemoveAthleteSheet`) | LOOK-ONLY | 3 |
-| AuEndedAthlete, AuEndedCoach | new | NEW-FEATURE (access ended screens) | 4 |
-| AuPostRun | `Features/Run/PostRunSummaryView.swift`, `RPESelector.swift`, `RunFlagViews.swift` | LOOK-ONLY | 2 |
-| AuReceipt, AuReceiptLater | `PostRunSummaryView.swift` | NEW-FEATURE (review receipt, 72 h) | 4 |
-| AuAthleteReply | `AthleteFeedbackViews.swift` | LOOK-ONLY | 3 |
+| AuReview (Review changes, Publish) | new | NEW-FEATURE (C8.7) | 4 |
+| AuCoachToday (grouped) | `CoachTodayView.swift` | LOOK-ONLY (C7.1); check the group headings against code in step 3 | 3 |
+| AuInvite | `Features/CoachMode/JoinCoachView.swift` | LOOK-ONLY; check invite expiry exists in step 3 | 3 |
+| AuConsent | `CoachPresenceViews.swift` (`CoachConsentNoticeSheet`) | LOOK-ONLY (C7.8) | 3 |
+| AuConflict (already have a coach) | `JoinCoachView.swift` | LOOK-ONLY; check in step 3 | 3 |
+| AuLeaveAthlete | `MyCoachView.swift` (`LeaveCoachSheet`) | LOOK-ONLY (C7.11) | 3 |
+| AuRemoveCoach | `CoachAthleteDetail.swift` (`RemoveAthleteSheet`) | LOOK-ONLY (C7.11) | 3 |
+| AuEndedAthlete, AuEndedCoach | `MyCoachView.swift`, `CoachAthleteDetail.swift` (C7.11 end-of-link lines) | LOOK-ONLY (C7.11); check in step 3 | 3 |
+| AuPostRun | `Features/Run/PostRunSummaryView.swift`, `RPESelector.swift`, `RunFlagViews.swift` | LOOK-ONLY (C7.3, pain flag C7.4) | 2 |
+| AuReceipt | `PostRunSummaryView.swift` | LOOK-ONLY (C7.3 "Shared with" line) | 2 |
+| AuReceiptLater (after 72 h) | `PostRunSummaryView.swift` | NEW-FEATURE, no story (72 h receipt) | 4 |
+| AuAthleteReply | `AthleteFeedbackViews.swift` | LOOK-ONLY (C7.7) | 3 |
 | AuSkipConfirm | `Features/V2/CoachLockViews.swift` | LOOK-ONLY after #276 | 3 |
-| AuChangedBy | `CoachAthleteDetail.swift` | NEW-FEATURE ("Changed by Yoni") | 4 |
+| AuChangedBy | `CoachAthleteDetail.swift` | LOOK-ONLY after #276 (C8.15 shows the athlete's change); check in step 3 | 3 |
 
 ### Row 10: Audit, builder and AI draft
 
 | Board | Swift file | Tag | Step |
 |---|---|---|---|
-| AuBuildSteps, AuBuildAthletes, AuBuildCalendar | new | NEW-FEATURE (workout builder) | 4 |
-| AuAIAsk, AuAIDraft | new | NEW-FEATURE (AI Coach drafts for coaches) | 4 |
-| AuPubSuccess, AuPubFailed, AuPubConflict | new | NEW-FEATURE (publish outcomes) | 4 |
+| AuBuildSteps (templates, repeats) | new | NEW-FEATURE (C8.10) | 4 |
+| AuBuildAthletes (several athletes) | new | NEW-FEATURE (C8.11) | 4 |
+| AuBuildCalendar (2 to 4 weeks) | new | NEW-FEATURE (C8.9) | 4 |
+| AuAIAsk, AuAIDraft | new | NEW-FEATURE (C8.6) | 4 |
+| AuPubSuccess, AuPubFailed, AuPubConflict | new | NEW-FEATURE (C8.7) | 4 |
 
 ### Row 11: States and RTL
 
 | Board | Swift file | Tag | Step |
 |---|---|---|---|
-| AuStatesAthleteToday | `TodayTabView.swift` | LOOK-ONLY (loading, empty, error, offline, partial) | 2 |
-| AuStatesPlan | `PlanTabView.swift` | LOOK-ONLY for loading/error; draft bar is NEW-FEATURE | 2, 4 |
-| AuStatesCoachToday | `CoachTodayView.swift` | LOOK-ONLY | 3 |
-| AuStatesThread | `AthleteFeedbackViews.swift` | LOOK-ONLY | 3 |
-| AuRTLToday | all of step 2 | NEW-FEATURE (Hebrew, right to left, large text) | 4 |
+| AuStatesAthleteToday | `TodayTabView.swift` | LOOK-ONLY for loading and error; offline rules NEW-FEATURE, no story | 2, 4 |
+| AuStatesPlan | `PlanTabView.swift` | LOOK-ONLY for loading and error; draft bar NEW-FEATURE (C8.7) | 2, 4 |
+| AuStatesCoachToday | `CoachTodayView.swift` | LOOK-ONLY for loading and error; offline rules no story | 3, 4 |
+| AuStatesThread | `AthleteFeedbackViews.swift` | LOOK-ONLY (C7.7) | 3 |
+| AuRTLToday | all of step 2 | NEW-FEATURE, no story (full Hebrew RTL) | 4 |
 
-Count: 5 REF, 5 BRAND, 25 LOOK-ONLY (9 in step 2, 16 in step 3), 34 NEW-FEATURE.
-Total 69.
-Coach LOOK-ONLY rows that say "after #27x" are re-checked against `main` when step 3 starts.
+Count by primary tag: 5 REF, 5 BRAND, 30 LOOK-ONLY (9 in step 2, 21 in step 3),
+29 NEW-FEATURE (13 with a story, 16 with no story). Total 69.
+Rows marked "check in step 3" are re-checked against `main` when step 3 starts; if the
+code is missing, the board moves to NEW-FEATURE and gets reported, not built.
 
 ## Open questions for the founder
 
