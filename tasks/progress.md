@@ -1,3 +1,12 @@
+# 2026-12-03: Redesign step 1, foundation (light theme)
+
+Current Phase: CoachRunner light redesign, step 1 of 6 in draft PR stacked on #277; shared branch redesign/coachrunner-v1.
+Active Story: Light tokens, components, type, floating tab bar; 22 dark locks now light; 142 white/black lines fixed in 45 files.
+Next Recommended Story: Founder hand test on both iPhones; then step 2 once core boards are final.
+Blockers: iOS 26.3 simulator runtime not installed; tint-as-text contrast (green, blue numbers) left for step 2.
+Last Validation: xcodebuild build OK; unit tests 1561 passed, 0 failed on iPhone 17 iOS 26.5; 5 tabs screenshotted light.
+Last Updated: 2026-12-03
+
 # 2026-12-03: Redesign step 0, freeze (docs only)
 
 Current Phase: CoachRunner light redesign, step 0 of 6; shared branch redesign/coachrunner-v1 cut from main 468da58.

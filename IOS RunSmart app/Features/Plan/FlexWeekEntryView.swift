@@ -129,7 +129,7 @@ struct FlexWeekAdjustPill: View {
 
                 Text("Flex Week")
                     .font(.caption.weight(.black))
-                    .foregroundStyle(Color.black)
+                    .foregroundStyle(Color.onAccent)
                     .padding(.horizontal, 10)
                     .padding(.vertical, 6)
                     .background(Color.accentPrimary, in: Capsule())
@@ -180,6 +180,6 @@ struct FlexWeekTodayLink: View {
         onDismiss: {}
     )
     .environment(\.runSmartServices, MockRunSmartServices())
-    .preferredColorScheme(.dark)
+    .preferredColorScheme(.light)
 }
 #endif

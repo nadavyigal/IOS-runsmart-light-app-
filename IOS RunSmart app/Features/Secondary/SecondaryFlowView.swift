@@ -223,7 +223,7 @@ struct SecondaryFlowView: View {
             RunSmartBackground()
             SecondaryContentView(destination: destination)
         }
-        .preferredColorScheme(.dark)
+        .preferredColorScheme(.light)
     }
 }
 
@@ -431,11 +431,11 @@ private struct WorkoutDetailScaffold: View {
                     if !workout.detail.isEmpty {
                         Text(workout.detail)
                             .font(.body)
-                            .foregroundStyle(.white.opacity(0.84))
+                            .foregroundStyle(Color.textBody)
                     } else {
                         Text(workoutPurpose)
                             .font(.body)
-                            .foregroundStyle(.white.opacity(0.84))
+                            .foregroundStyle(Color.textBody)
                     }
 
                     HStack(spacing: 8) {
@@ -479,10 +479,10 @@ private struct WorkoutDetailScaffold: View {
                     Button { runMode = mode } label: {
                         Text(mode.uppercased())
                             .font(.headline)
-                            .foregroundStyle(runMode == mode ? Color.black : Color.white)
+                            .foregroundStyle(runMode == mode ? Color.onAccent : Color.textPrimary)
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 14)
-                            .background(runMode == mode ? Color.lime : Color.white.opacity(0.045))
+                            .background(runMode == mode ? Color.lime : Color.textPrimary.opacity(0.045))
                     }
                     .buttonStyle(.plain)
                 }
@@ -519,7 +519,7 @@ private struct WorkoutDetailScaffold: View {
             } label: {
                 Text("Start This Workout")
                     .font(.headline)
-                    .foregroundStyle(Color.black)
+                    .foregroundStyle(Color.onAccent)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 16)
                     .background(Color.lime)
@@ -654,7 +654,7 @@ private struct PlanAdjustmentScaffold: View {
                     SectionLabel(title: "Coach Assessment")
                     Text("Plan changes now write to your real RunSmart training plan. Open a workout to move, remove, or start it; use the goal wizard to regenerate the block from the web coach.")
                         .font(.callout)
-                        .foregroundStyle(.white.opacity(0.84))
+                        .foregroundStyle(Color.textBody)
                 }
             }
 
@@ -837,7 +837,7 @@ private struct AmendWorkoutScaffold: View {
             Button(action: saveTapped) {
                 HStack {
                     if isSaving {
-                        ProgressView().tint(.black)
+                        ProgressView().tint(Color.onAccent)
                     } else {
                         Label("Save Amendment", systemImage: "checkmark")
                     }
@@ -948,7 +948,7 @@ private struct AddActivityScaffold: View {
             Button(action: saveRunTapped) {
                 HStack {
                     if isSaving {
-                        ProgressView().tint(.black)
+                        ProgressView().tint(Color.onAccent)
                     } else {
                         Label("Save Run", systemImage: "checkmark")
                     }
@@ -1007,7 +1007,7 @@ private struct RouteSelectorScaffold: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(14)
-                .background(Color.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .background(Color.textPrimary.opacity(0.05), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             } else if allSuggestions.isEmpty {
                 RouteDiscoveryEmptyCard(
                     title: "No routes found",
@@ -1287,7 +1287,7 @@ private struct RunReportScaffold: View {
         .sheet(isPresented: $showSaveRouteSheet) {
             if let run = garminRunWithRoutePoints {
                 SaveRouteSheet(run: run)
-                    .preferredColorScheme(.dark)
+                    .preferredColorScheme(.light)
             }
         }
         .task(id: activity.id) { await loadActivityReport() }
@@ -1590,7 +1590,7 @@ private struct RunReportRichSignalsCard: View {
                             ForEach(insights, id: \.self) { insight in
                                 Label(insight, systemImage: "sparkle")
                                     .font(.callout)
-                                    .foregroundStyle(.white.opacity(0.86))
+                                    .foregroundStyle(Color.textBody)
                             }
                         }
                     }
@@ -1608,7 +1608,7 @@ private struct RunReportRichSignalsCard: View {
                             ForEach(recovery, id: \.self) { step in
                                 Label(step, systemImage: "clock.arrow.circlepath")
                                     .font(.callout)
-                                    .foregroundStyle(.white.opacity(0.86))
+                                    .foregroundStyle(Color.textBody)
                             }
                         }
                     }
@@ -1651,7 +1651,7 @@ private struct RunReportNextWorkoutCard: View {
                                 .font(.buttonLabel)
                             Spacer()
                         }
-                        .foregroundStyle(Color.black)
+                        .foregroundStyle(Color.onAccent)
                         .padding(.horizontal, 16)
                         .frame(height: 50)
                         .background(Color.lime, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
@@ -1835,7 +1835,7 @@ private struct PostRunSummaryScaffold: View {
                     }
                     Text(statusCopy)
                         .font(.callout)
-                        .foregroundStyle(.white.opacity(0.84))
+                        .foregroundStyle(Color.textBody)
                 }
             }
 
@@ -2005,7 +2005,7 @@ private struct TrainingDataEditor: View {
                         .foregroundStyle(Color.textPrimary)
                         .padding(.horizontal, 14)
                         .frame(height: 52)
-                        .background(Color.white.opacity(0.055))
+                        .background(Color.textPrimary.opacity(0.055))
                         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                     Text("13-90 years")
                         .font(.caption)
@@ -2058,7 +2058,7 @@ private struct TrainingDataEditor: View {
             Button(action: saveTapped) {
                 HStack {
                     if isSaving {
-                        ProgressView().tint(.black)
+                        ProgressView().tint(Color.onAccent)
                     } else {
                         Label("Save Training Data", systemImage: "checkmark")
                     }
@@ -2232,7 +2232,7 @@ private struct GoalFocusEditor: View {
                 VStack(alignment: .leading, spacing: 10) {
                     SectionLabel(title: "Days Per Week")
                     Stepper("\(daysPerWeek) days", value: $daysPerWeek, in: 1...7)
-                        .foregroundStyle(.white)
+                        .foregroundStyle(Color.textPrimary)
                 }
             }
 
@@ -2250,7 +2250,7 @@ private struct GoalFocusEditor: View {
 
             Button(action: saveTapped) {
                 HStack {
-                    if isSaving { ProgressView().tint(.black) }
+                    if isSaving { ProgressView().tint(Color.onAccent) }
                     else { Label("Save Goals", systemImage: "checkmark") }
                 }
             }
@@ -2699,7 +2699,7 @@ private struct FirstSyncActivityRow: View {
                 .font(.caption.weight(.semibold))
         }
         .padding(8)
-        .background(.white.opacity(0.04))
+        .background(Color.textPrimary.opacity(0.04))
         .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
     }
 }
@@ -2725,7 +2725,7 @@ private struct ActionRow: View {
                 RunSmartIconMark(size: 22, tint: .mutedText)
             }
             .padding(10)
-            .background(.white.opacity(0.045))
+            .background(Color.textPrimary.opacity(0.045))
             .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         }
         .buttonStyle(.plain)
@@ -2745,13 +2745,13 @@ private struct ActionTile: View {
                 Text(title.uppercased())
                     .font(.caption.bold())
                     .multilineTextAlignment(.center)
-                    .foregroundStyle(tint == .red ? .red : .white)
+                    .foregroundStyle(tint == .red ? .red : Color.textPrimary)
                     .lineLimit(2)
                     .minimumScaleFactor(0.78)
             }
             .frame(maxWidth: .infinity, minHeight: 86)
             .padding(10)
-            .background(.white.opacity(0.045))
+            .background(Color.textPrimary.opacity(0.045))
             .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Color.hairline))
             .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         }
@@ -2785,7 +2785,7 @@ private struct WorkoutStepRow: View {
             .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .background(.white.opacity(0.055))
+        .background(Color.textPrimary.opacity(0.055))
         .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Color.hairline))
         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
@@ -2802,19 +2802,19 @@ private struct AddRunKindTile: View {
                     .fill(LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing))
                 Image(systemName: kind.symbol)
                     .font(.title2.bold())
-                    .foregroundStyle(.white)
+                    .foregroundStyle(Color.textPrimary)
             }
             .frame(height: 58)
             Text(kind.rawValue)
                 .font(.caption.weight(.semibold))
-                .foregroundStyle(.white)
+                .foregroundStyle(Color.textPrimary)
                 .lineLimit(2)
                 .multilineTextAlignment(.center)
                 .minimumScaleFactor(0.72)
         }
         .padding(10)
         .frame(maxWidth: .infinity, minHeight: 116)
-        .background(selected ? Color.lime.opacity(0.12) : Color.white.opacity(0.045))
+        .background(selected ? Color.lime.opacity(0.12) : Color.textPrimary.opacity(0.045))
         .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(selected ? Color.lime : Color.hairline, lineWidth: selected ? 1.4 : 1))
         .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
@@ -2828,7 +2828,7 @@ private struct AddRunKindTile: View {
         case .long: [Color.blue, Color.cyan]
         case .race: [Color.red, Color.pink]
         case .parkrun: [Color.teal, Color.green]
-        case .strength: [Color.gray, Color.white.opacity(0.5)]
+        case .strength: [Color.gray, Color.textTertiary]
         case .recovery: [Color.mint, Color.green.opacity(0.5)]
         }
     }
@@ -2838,8 +2838,8 @@ private struct RunSmartTextFieldStyle: TextFieldStyle {
     func _body(configuration: TextField<Self._Label>) -> some View {
         configuration
             .padding(12)
-            .foregroundStyle(.white)
-            .background(.white.opacity(0.055))
+            .foregroundStyle(Color.textPrimary)
+            .background(Color.textPrimary.opacity(0.055))
             .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Color.hairline))
             .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
@@ -2854,7 +2854,7 @@ private struct FlowTimelineStep: View {
         HStack(alignment: .top, spacing: 12) {
             Text(index)
                 .font(.caption.bold())
-                .foregroundStyle(Color.black)
+                .foregroundStyle(Color.onAccent)
                 .frame(width: 26, height: 26)
                 .background(Color.lime)
                 .clipShape(Circle())
@@ -2920,7 +2920,7 @@ private struct ReadinessBar: View {
             GeometryReader { proxy in
                 ZStack(alignment: .leading) {
                     Capsule()
-                        .fill(.white.opacity(0.08))
+                        .fill(Color.textPrimary.opacity(0.08))
                     Capsule()
                         .fill(LinearGradient(colors: [Color.electricGreen, Color.lime], startPoint: .leading, endPoint: .trailing))
                         .frame(width: proxy.size.width * CGFloat(value))
@@ -2940,7 +2940,7 @@ private struct PlanChangeRow: View {
         HStack(spacing: 12) {
             Text(day)
                 .font(.caption.bold())
-                .foregroundStyle(Color.black)
+                .foregroundStyle(Color.onAccent)
                 .frame(width: 42, height: 42)
                 .background(Color.lime)
                 .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
@@ -2953,7 +2953,7 @@ private struct PlanChangeRow: View {
             }
         }
         .padding(10)
-        .background(.white.opacity(0.045))
+        .background(Color.textPrimary.opacity(0.045))
         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 }
@@ -2977,7 +2977,7 @@ private struct FlowSelectionTile: View {
             Spacer()
         }
         .padding(12)
-        .background(selected ? Color.lime.opacity(0.1) : Color.white.opacity(0.045))
+        .background(selected ? Color.lime.opacity(0.1) : Color.textPrimary.opacity(0.045))
         .overlay(
             RoundedRectangle(cornerRadius: 14, style: .continuous)
                 .stroke(selected ? Color.lime : Color.hairline)
@@ -3004,7 +3004,7 @@ private struct RouteOptionRow: View {
             Spacer()
         }
         .padding(10)
-        .background(selected ? Color.lime.opacity(0.08) : Color.white.opacity(0.045))
+        .background(selected ? Color.lime.opacity(0.08) : Color.textPrimary.opacity(0.045))
         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 }
@@ -3029,7 +3029,7 @@ private struct PreferenceRow: View {
                 .clipShape(Capsule())
         }
         .padding(10)
-        .background(.white.opacity(0.045))
+        .background(Color.textPrimary.opacity(0.045))
         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 }
@@ -3048,7 +3048,7 @@ private struct MetricBadge: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(12)
-        .background(.white.opacity(0.045))
+        .background(Color.textPrimary.opacity(0.045))
         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 }
@@ -3064,7 +3064,7 @@ private struct VoicePreviewCard: View {
                     CoachAvatar(size: 42, showBolt: true)
                     Text(text)
                         .font(.callout)
-                        .foregroundStyle(.white.opacity(0.84))
+                        .foregroundStyle(Color.textBody)
                 }
             }
         }
@@ -3138,7 +3138,7 @@ private struct AccountScaffold: View {
                         Text(LeaveCoachCopy.monogram(for: link.coachName))
                             .font(.caption.weight(.bold))
                             .frame(width: 28, height: 28)
-                            .background(Color.white.opacity(0.08), in: Circle())
+                            .background(Color.textPrimary.opacity(0.08), in: Circle())
                         Text("My coach")
                             .font(.body.weight(.semibold))
                         Spacer()
@@ -3241,7 +3241,7 @@ private struct AccountScaffold: View {
                 }
             } label: {
                 if isSigningOut {
-                    ProgressView().tint(.white)
+                    ProgressView().tint(Color.accentHeartText)
                 } else {
                     Label("Sign Out", systemImage: "rectangle.portrait.and.arrow.right")
                 }
@@ -3266,7 +3266,7 @@ private struct AccountScaffold: View {
                         showDeleteAccountConfirmation = true
                     } label: {
                         if isDeletingAccount {
-                            ProgressView().tint(.white)
+                            ProgressView().tint(Color.accentHeartText)
                         } else {
                             Label("Delete Account", systemImage: "person.crop.circle.badge.minus")
                         }

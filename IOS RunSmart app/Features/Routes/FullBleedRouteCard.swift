@@ -139,7 +139,7 @@ struct FullBleedRouteCard: View {
             if isSelected {
                 Image(systemName: "checkmark")
                     .font(.system(size: 11, weight: .bold))
-                    .foregroundStyle(.black)
+                    .foregroundStyle(Color.onAccent)
             }
         }
         .overlay(Circle().stroke(isSelected ? Color.lime : Color.white.opacity(0.3), lineWidth: 1.5))
@@ -244,13 +244,13 @@ struct RouteDistanceFilterBar: View {
                     Button { selected = opt } label: {
                         Text(label)
                             .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(active ? Color.black : Color.textSecondary)
+                            .foregroundStyle(active ? Color.onAccent : Color.textSecondary)
                             .padding(.horizontal, 15)
                             .padding(.vertical, 7)
-                            .background(active ? Color.lime : Color.white.opacity(0.07))
+                            .background(active ? Color.lime : Color.textPrimary.opacity(0.07))
                             .clipShape(Capsule(style: .continuous))
                             .overlay(Capsule(style: .continuous).stroke(
-                                active ? Color.lime : Color.white.opacity(0.1), lineWidth: 1.5))
+                                active ? Color.lime : Color.textPrimary.opacity(0.1), lineWidth: 1.5))
                     }
                     .buttonStyle(.plain)
                 }
@@ -282,9 +282,9 @@ struct RouteDiscoveryEmptyCard: View {
         }
         .padding(.vertical, 24)
         .frame(maxWidth: .infinity)
-        .background(Color.white.opacity(0.04))
+        .background(Color.textPrimary.opacity(0.04))
         .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(Color.white.opacity(0.07), lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(Color.textPrimary.opacity(0.07), lineWidth: 1))
     }
 }
 
@@ -325,6 +325,6 @@ struct RouteDiscoveryEmptyCard: View {
             .padding()
         }
     }
-    .preferredColorScheme(.dark)
+    .preferredColorScheme(.light)
 }
 #endif

@@ -110,7 +110,7 @@ struct FlexWeekReasonPicker: View {
                         .font(.bodyMD.weight(.bold))
                         .foregroundStyle(Color.textPrimary)
                         .frame(width: 40, height: 40)
-                        .background(Color.white.opacity(0.08), in: Circle())
+                        .background(Color.textPrimary.opacity(0.08), in: Circle())
                         .overlay(Circle().stroke(Color.border, lineWidth: 1))
                 }
                 .buttonStyle(.plain)
@@ -205,7 +205,7 @@ struct FlexWeekReasonPicker: View {
                                 Text(dayNumber(for: day))
                                     .font(.bodyMD.weight(.semibold))
                             }
-                            .foregroundStyle(selected ? Color.black : Color.textPrimary)
+                            .foregroundStyle(selected ? Color.onAccent : Color.textPrimary)
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 12)
                             .background(selected ? Color.accentPrimary : Color.surfaceCard.opacity(0.72), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
@@ -275,7 +275,7 @@ struct FlexWeekReasonPicker: View {
                             Text(option.label)
                                 .font(.labelSM)
                                 .tracking(0.8)
-                                .foregroundStyle(sickDaysOut == option.daysOut ? Color.black : Color.textPrimary)
+                                .foregroundStyle(sickDaysOut == option.daysOut ? Color.onAccent : Color.textPrimary)
                                 .frame(maxWidth: .infinity)
                                 .padding(.vertical, 11)
                                 .background(sickDaysOut == option.daysOut ? Color.accentPrimary : Color.surfaceElevated)
@@ -519,7 +519,7 @@ private struct FlexWeekReasonCard: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(
                 RoundedRectangle(cornerRadius: 22, style: .continuous)
-                    .fill(selected ? Color.white.opacity(0.10) : Color.surfaceElevated.opacity(0.86))
+                    .fill(selected ? Color.textPrimary.opacity(0.10) : Color.surfaceElevated.opacity(0.86))
             )
             .overlay(
                 RoundedRectangle(cornerRadius: 22, style: .continuous)
@@ -542,7 +542,7 @@ private struct FlexWeekReasonCard: View {
         onCancel: {},
         onContinue: { _ in }
     )
-    .preferredColorScheme(.dark)
+    .preferredColorScheme(.light)
 }
 
 #Preview("Flex Week Reason Picker — Missed Preselect") {
@@ -553,6 +553,6 @@ private struct FlexWeekReasonCard: View {
         onCancel: {},
         onContinue: { _ in }
     )
-    .preferredColorScheme(.dark)
+    .preferredColorScheme(.light)
 }
 #endif

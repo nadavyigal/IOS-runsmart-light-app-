@@ -112,7 +112,7 @@ struct ShareRunView: View {
             }
         }
         .background(Color.surfaceBase)
-        .preferredColorScheme(.dark)
+        .preferredColorScheme(.light)
         .tint(Color.accentPrimary)
         .toolbarBackground(Color.surfaceBase, for: .navigationBar)
         .toolbarBackground(.visible, for: .navigationBar)

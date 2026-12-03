@@ -627,7 +627,7 @@ private struct PlanWeekWorkoutRow: View {
         HStack(spacing: 14) {
             Image(systemName: workout.kind.symbol)
                 .font(.system(size: 18, weight: .bold))
-                .foregroundStyle(Color.black)
+                .foregroundStyle(Color.onAccent)
                 .frame(width: 34, height: 34)
                 .background(
                     LinearGradient(colors: [Color.accentPrimary, tint], startPoint: .topLeading, endPoint: .bottomTrailing),
@@ -683,7 +683,7 @@ struct WorkoutDayCard: View {
                 .frame(height: 26)
             Image(systemName: workout.kind.symbol)
                 .font(.system(size: 24, weight: .black))
-                .foregroundStyle(workout.isToday ? Color.black : tint)
+                .foregroundStyle(workout.isToday ? Color.onAccent : tint)
                 .frame(width: 40, height: 40)
                 .background(workout.isToday ? Color.accentPrimary : tint.opacity(0.14), in: Circle())
             Text(workout.title)
@@ -708,7 +708,7 @@ struct WorkoutDayCard: View {
         .padding(.horizontal, 8)
         .background(
             LinearGradient(
-                colors: workout.isToday ? [Color.white.opacity(0.12), Color.accentPrimary.opacity(0.06)] : [Color.white.opacity(0.055), Color.white.opacity(0.025)],
+                colors: workout.isToday ? [Color.textPrimary.opacity(0.12), Color.accentPrimary.opacity(0.06)] : [Color.textPrimary.opacity(0.055), Color.textPrimary.opacity(0.025)],
                 startPoint: .top,
                 endPoint: .bottom
             )

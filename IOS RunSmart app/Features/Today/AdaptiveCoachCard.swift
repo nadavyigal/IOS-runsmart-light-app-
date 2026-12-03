@@ -49,7 +49,7 @@ struct AdaptiveCoachCard: View {
                         Image(systemName: "arrow.right")
                             .font(.bodyMD.weight(.bold))
                     }
-                    .foregroundStyle(Color.black)
+                    .foregroundStyle(Color.onAccent)
                     .padding(.horizontal, 16)
                     .frame(minHeight: 48)
                     .background(Color.accentPrimary, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
@@ -82,5 +82,5 @@ struct AdaptiveCoachCard: View {
         )
         .padding(18)
     }
-    .preferredColorScheme(.dark)
+    .preferredColorScheme(.light)
 }

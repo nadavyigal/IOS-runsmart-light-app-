@@ -102,7 +102,7 @@ struct PreRunView: View {
                 .frame(maxWidth: .infinity, minHeight: proxy.size.height, alignment: .top)
             }
         }
-        .background(Color.black.opacity(0.52).ignoresSafeArea())
+        .background(Color.surfaceBase.ignoresSafeArea())
     }
 
     private var workoutDetail: String {
@@ -242,7 +242,7 @@ private struct StartRunButton: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.72)
             }
-            .foregroundStyle(Color.black)
+            .foregroundStyle(Color.onAccent)
             .frame(width: 132, height: 132)
             .background(Color.accentPrimary, in: Circle())
             .shadow(color: Color.accentPrimary.opacity(0.46), radius: 24)

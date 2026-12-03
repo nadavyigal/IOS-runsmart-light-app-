@@ -1,30 +1,57 @@
 import SwiftUI
 
 extension Color {
-    static let surfaceBase = Color(red: 0.024, green: 0.024, blue: 0.039) // #06060A
-    static let surfaceElevated = Color(red: 0.047, green: 0.047, blue: 0.078) // #0C0C14
-    static let surfaceCard = Color(red: 0.067, green: 0.067, blue: 0.110) // #11111C
-    static let surfaceDeepCard = Color(red: 0.012, green: 0.018, blue: 0.016) // #030504
-    static let surfaceGreenBlack = Color(red: 0.016, green: 0.055, blue: 0.035) // #040E09
+    /// Builds a color from a 0xRRGGBB literal. Light theme tokens below come from DESIGN.md.
+    init(rgbHex: UInt32, opacity: Double = 1) {
+        self.init(
+            red: Double((rgbHex >> 16) & 0xFF) / 255,
+            green: Double((rgbHex >> 8) & 0xFF) / 255,
+            blue: Double(rgbHex & 0xFF) / 255,
+            opacity: opacity
+        )
+    }
 
-    static let accentPrimary = Color(red: 0.800, green: 1.000, blue: 0.000) // #CCFF00
-    static let accentLime = Color(red: 0.750, green: 1.000, blue: 0.000) // #BFFF00
-    static let accentEnergy = Color(red: 0.984, green: 0.573, blue: 0.235) // #FB923C
-    static let accentRecovery = Color(red: 0.376, green: 0.647, blue: 0.980) // #60A5FA
-    static let accentHeart = Color(red: 0.984, green: 0.443, blue: 0.522) // #FB7185
-    static let accentSuccess = Color(red: 0.176, green: 0.863, blue: 0.510) // #2DDC82
+    // Light theme (DESIGN.md section 1). Names are kept from the dark theme so call sites move with no edits.
+    static let surfaceBase = Color(rgbHex: 0xFFF7F0) // cream
+    static let surfaceElevated = Color(rgbHex: 0xF4ECEF) // soft berry-grey fills
+    static let surfaceCard = Color(rgbHex: 0xFFFFFF)
+    static let surfaceDeepCard = Color(rgbHex: 0xFFFFFF)
+    static let surfaceGreenBlack = Color(rgbHex: 0xF4ECEF)
 
-    static let textPrimary = Color(red: 0.949, green: 0.949, blue: 1.000) // #F2F2FF
-    static let textSecondary = Color(red: 0.522, green: 0.522, blue: 0.620)
-    static let textTertiary = Color(red: 0.314, green: 0.314, blue: 0.400)
-    static let border = Color.white.opacity(0.07)
+    static let accentPrimary = Color(rgbHex: 0xB3245A) // berry action
+    static let accentLime = Color(rgbHex: 0xD23669) // brand berry, mark and logo only
+    static let accentEnergy = Color(rgbHex: 0xFB923C)
+    static let accentRecovery = Color(rgbHex: 0x60A5FA)
+    static let accentHeart = Color(rgbHex: 0xF05252)
+    static let accentSuccess = Color(rgbHex: 0x2DDC82) // fill only, never text
 
-    static let accentAmber = Color(red: 0.984, green: 0.573, blue: 0.235)
-    static let accentMagenta = Color(red: 0.655, green: 0.545, blue: 0.980)
-    static let borderSubtle = Color.white.opacity(0.05)
-    static let shimmer = Color.white.opacity(0.08)
+    static let textPrimary = Color(rgbHex: 0x171726) // night
+    static let textSecondary = Color(rgbHex: 0x5C5C72)
+    static let textTertiary = Color(rgbHex: 0x6B6B80)
+    static let border = Color(rgbHex: 0x171726, opacity: 0.08)
 
-    // Compatibility aliases for existing screens while Phase 2 migrates view code.
+    static let accentAmber = Color(rgbHex: 0xFBBF24)
+    static let accentMagenta = Color(rgbHex: 0xA78BFA)
+    static let borderSubtle = Color(rgbHex: 0x171726, opacity: 0.05)
+    static let shimmer = Color(rgbHex: 0xF1E7EB)
+
+    // New light-theme tokens (DESIGN.md section 1, "New tokens").
+    static let accentPrimaryPressed = Color(rgbHex: 0x9C1E4E)
+    static let accentPrimarySoft = Color(rgbHex: 0xFCE4EC)
+    static let backgroundWash = Color(rgbHex: 0xFCE8EF)
+    static let textBody = Color(rgbHex: 0x3F3F55)
+    static let textDisabled = Color(rgbHex: 0xB9B0B7) // decorative only
+    static let borderStrong = Color(rgbHex: 0x171726, opacity: 0.14)
+    static let controlDisabled = Color(rgbHex: 0xD9CDD3)
+    static let accentEnergyText = Color(rgbHex: 0xB45309)
+    static let accentRecoveryText = Color(rgbHex: 0x1D4ED8)
+    static let accentRecoverySoft = Color(rgbHex: 0xDCE8FB)
+    static let accentHeartText = Color(rgbHex: 0xC0262D)
+    static let shimmerHighlight = Color(rgbHex: 0xF8F0F3)
+    /// Text and icons placed on a berry (or other saturated) fill.
+    static let onAccent = Color.white
+
+    // Compatibility aliases for existing screens.
     static let ink = Color.surfaceBase
     static let inkElevated = Color.surfaceElevated
     static let inkCard = Color.surfaceCard
@@ -40,13 +67,18 @@ enum RunSmartSpacing {
     static let md: CGFloat = 16
     static let lg: CGFloat = 24
     static let xl: CGFloat = 32
+    static let cardGap: CGFloat = 12
+    static let heroPadding: CGFloat = 20
+    static let gridGap: CGFloat = 8
 }
 
 enum RunSmartRadius {
     static let sm: CGFloat = 14
-    static let md: CGFloat = 20
-    static let lg: CGFloat = 28
+    static let md: CGFloat = 22
+    static let lg: CGFloat = 26
     static let pill: CGFloat = 999
+    static let tile: CGFloat = 18
+    static let icon: CGFloat = 11
 }
 
 enum RunSmartBackgroundContext {
@@ -76,67 +108,19 @@ enum RunSmartBackgroundContext {
 }
 
 struct RunSmartBackground: View {
+    /// Kept for API compatibility. The light theme uses one background on every tab (DESIGN.md section 5).
     var context: RunSmartBackgroundContext = .neutral
 
-    private var primaryGlow: Color {
-        switch context {
-        case .today(let readiness):
-            switch readiness ?? 82 {
-            case 80...100: return .accentSuccess
-            case 55..<80: return .accentPrimary
-            default: return .accentHeart
-        }
-        case .plan: return .accentRecovery
-        case .run(let isRecording): return isRecording ? .clear : .accentEnergy
-        case .report: return .accentSuccess
-        case .profile: return .clear
-        case .neutral: return .accentPrimary
-        }
-    }
-
-    private var secondaryGlow: Color {
-        switch context {
-        case .today: return .accentEnergy
-        case .plan: return .accentPrimary
-        case .run: return .accentHeart
-        case .report: return .accentRecovery
-        case .profile: return .clear
-        case .neutral: return .accentRecovery
-        }
-    }
-
     var body: some View {
-        ZStack {
-            Color.surfaceBase
-
-            if case .profile = context {
-                LinearGradient(
-                    colors: [Color.surfaceBase, Color.black.opacity(0.34)],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-            } else {
-                RadialGradient(
-                    colors: [primaryGlow.opacity(0.18), primaryGlow.opacity(0.05), .clear],
-                    center: .top,
-                    startRadius: 12,
-                    endRadius: 430
-                )
-
-                RadialGradient(
-                    colors: [secondaryGlow.opacity(0.10), .clear],
-                    center: .bottomTrailing,
-                    startRadius: 40,
-                    endRadius: 360
-                )
-
-                LinearGradient(
-                    colors: [Color.white.opacity(0.030), .clear, Color.black.opacity(0.20)],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                )
-            }
-        }
+        LinearGradient(
+            stops: [
+                .init(color: .backgroundWash, location: 0),
+                .init(color: .surfaceBase, location: 0.34),
+                .init(color: .surfaceBase, location: 1)
+            ],
+            startPoint: .top,
+            endPoint: .bottom
+        )
         .ignoresSafeArea()
     }
 }
@@ -151,28 +135,28 @@ struct RunSmartLogoMark: View {
             RoundedRectangle(cornerRadius: size * 0.30, style: .continuous)
                 .fill(
                     filled
-                    ? LinearGradient(colors: [Color.accentPrimary, Color.accentLime], startPoint: .topLeading, endPoint: .bottomTrailing)
-                    : LinearGradient(colors: [Color.surfaceGreenBlack, Color.surfaceDeepCard], startPoint: .topLeading, endPoint: .bottomTrailing)
+                    ? LinearGradient(colors: [Color.accentLime, Color.accentPrimary], startPoint: .topLeading, endPoint: .bottomTrailing)
+                    : LinearGradient(colors: [Color.surfaceCard, Color.accentPrimarySoft], startPoint: .topLeading, endPoint: .bottomTrailing)
                 )
                 .overlay(
                     RoundedRectangle(cornerRadius: size * 0.30, style: .continuous)
-                        .stroke(Color.accentPrimary.opacity(filled ? 0 : 0.85), lineWidth: max(1, size * 0.045))
+                        .stroke(Color.accentPrimary.opacity(filled ? 0 : 0.45), lineWidth: max(1, size * 0.045))
                 )
 
             Text("RS")
                 .font(.system(size: size * 0.37, weight: .black, design: .rounded))
                 .italic()
-                .foregroundStyle(filled ? Color.black : Color.accentPrimary)
+                .foregroundStyle(filled ? Color.onAccent : Color.accentPrimary)
                 .offset(x: size * 0.01, y: -size * 0.02)
 
             Capsule(style: .continuous)
-                .fill(filled ? Color.black.opacity(0.86) : Color.accentPrimary)
+                .fill(filled ? Color.onAccent.opacity(0.9) : Color.accentPrimary)
                 .frame(width: size * 0.50, height: max(2, size * 0.065))
                 .rotationEffect(.degrees(-24))
                 .offset(x: size * 0.10, y: size * 0.24)
         }
         .frame(width: size, height: size)
-        .shadow(color: Color.accentPrimary.opacity(glow ? 0.34 : 0), radius: size * 0.34)
+        .shadow(color: Color.accentPrimary.opacity(glow ? 0.18 : 0), radius: size * 0.24, y: size * 0.08)
     }
 }
 
@@ -184,13 +168,13 @@ struct RunSmartIconMark: View {
     var body: some View {
         ZStack {
             Circle()
-                .fill(selected ? tint : Color.surfaceElevated)
-                .overlay(Circle().stroke(tint.opacity(selected ? 0 : 0.50), lineWidth: 1))
+                .fill(selected ? tint : Color.surfaceCard)
+                .overlay(Circle().stroke(tint.opacity(selected ? 0 : 0.45), lineWidth: 1))
             Text("RS")
                 .font(.system(size: size * 0.28, weight: .black, design: .rounded))
-                .foregroundStyle(selected ? Color.black : tint)
+                .foregroundStyle(selected ? Color.onAccent : tint)
             Capsule(style: .continuous)
-                .fill(selected ? Color.black.opacity(0.82) : tint)
+                .fill(selected ? Color.onAccent.opacity(0.9) : tint)
                 .frame(width: size * 0.34, height: max(2, size * 0.055))
                 .rotationEffect(.degrees(-24))
                 .offset(x: size * 0.05, y: size * 0.18)
@@ -257,34 +241,11 @@ struct RunSmartPanel<Content: View>: View {
     var body: some View {
         content
             .padding(padding)
-            .background(
-                ZStack {
-                    RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                        .fill(Color.surfaceElevated.opacity(0.86))
-                    LinearGradient(
-                        colors: [
-                            Color.white.opacity(0.06),
-                            (accent ?? Color.accentPrimary).opacity(accent == nil ? 0.015 : 0.08),
-                            Color.black.opacity(0.10)
-                        ],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                    .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
-                }
-            )
+            .background(Color.surfaceCard, in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                    .stroke(
-                        LinearGradient(
-                            colors: [Color.white.opacity(0.16), (accent ?? Color.border).opacity(0.64), Color.border.opacity(0.38)],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        ),
-                        lineWidth: 1
-                    )
+                    .stroke(accent.map { $0.opacity(0.35) } ?? Color.border, lineWidth: 1)
             )
-            .shadow(color: (accent ?? Color.black).opacity(accent == nil ? 0.20 : 0.18), radius: accent == nil ? 10 : 20, x: 0, y: 10)
     }
 }
 
@@ -294,7 +255,7 @@ struct CoachGlowBadge: View {
 
     var body: some View {
         RunSmartIconMark(size: size, tint: .accentPrimary, selected: false)
-            .shadow(color: Color.accentPrimary.opacity(0.45), radius: size * 0.32)
+            .shadow(color: Color.accentPrimary.opacity(0.18), radius: size * 0.2)
     }
 }
 
@@ -349,7 +310,7 @@ struct RunSmartRoutePreview: View {
     var body: some View {
         ZStack {
             RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .fill(Color.black.opacity(0.26))
+                .fill(Color.surfaceElevated)
 
             GeometryReader { geo in
                 let w = geo.size.width
@@ -367,7 +328,7 @@ struct RunSmartRoutePreview: View {
                         path.addLine(to: CGPoint(x: x + 22, y: h))
                     }
                 }
-                .stroke(Color.white.opacity(0.045), lineWidth: 2)
+                .stroke(Color.textPrimary.opacity(0.05), lineWidth: 2)
 
                 Path { path in
                     path.move(to: CGPoint(x: w * 0.12, y: h * 0.78))
@@ -376,7 +337,6 @@ struct RunSmartRoutePreview: View {
                     path.addCurve(to: CGPoint(x: w * 0.82, y: h * 0.17), control1: CGPoint(x: w * 0.74, y: h * 0.38), control2: CGPoint(x: w * 0.77, y: h * 0.22))
                 }
                 .stroke(Color.accentPrimary, style: StrokeStyle(lineWidth: 4.5, lineCap: .round, lineJoin: .round))
-                .shadow(color: Color.accentPrimary.opacity(0.65), radius: 10)
 
                 Circle()
                     .fill(Color.accentSuccess)
@@ -397,7 +357,7 @@ struct RunSmartRoutePreview: View {
                             .foregroundStyle(Color.textPrimary)
                             .padding(.horizontal, 10)
                             .padding(.vertical, 7)
-                            .background(Color.surfaceElevated.opacity(0.88), in: Capsule())
+                            .background(Color.surfaceCard.opacity(0.94), in: Capsule())
                         Spacer()
                     }
                     Spacer()
@@ -420,38 +380,30 @@ struct HeroCard<Content: View>: View {
     var body: some View {
         content
             .padding(padding)
-            .background(
-                ZStack {
-                    RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                        .fill(Color.surfaceElevated)
-                    RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                        .fill(accent.opacity(0.020))
-                    LinearGradient(
-                        colors: [accent.opacity(0.10), .clear],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
+            .background {
+                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                    .fill(Color.surfaceCard)
+                    .overlay(
+                        LinearGradient(
+                            stops: [
+                                .init(color: accent.opacity(0.12), location: 0),
+                                .init(color: Color.surfaceCard.opacity(0), location: 0.6)
+                            ],
+                            startPoint: UnitPoint(x: 0.33, y: 0),
+                            endPoint: UnitPoint(x: 0.67, y: 1)
+                        )
+                        .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
                     )
-                    .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
-                }
-            )
+            }
             .overlay(
                 RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                    .stroke(
-                        LinearGradient(
-                            colors: [accent.opacity(0.72), Color.border.opacity(0.18), .clear],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        ),
-                        lineWidth: 1
-                    )
+                    .stroke(accent.opacity(0.45), lineWidth: 1)
             )
-            .shadow(color: accent.opacity(0.18), radius: 24, x: 0, y: 0)
-            .shadow(color: .black.opacity(0.34), radius: 18, x: 0, y: 12)
     }
 }
 
 struct ContentCard<Content: View>: View {
-    var cornerRadius: CGFloat = RunSmartRadius.md
+    var cornerRadius: CGFloat = RunSmartRadius.lg
     var padding: CGFloat = RunSmartSpacing.md
     @ViewBuilder var content: Content
 
@@ -463,7 +415,6 @@ struct ContentCard<Content: View>: View {
                 RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
                     .stroke(Color.border, lineWidth: 1)
             )
-            .shadow(color: .black.opacity(0.20), radius: 12, x: 0, y: 8)
     }
 }
 
@@ -480,7 +431,7 @@ struct CompactCard<Content: View>: View {
 }
 
 struct GlassCard<Content: View>: View {
-    var cornerRadius: CGFloat = RunSmartRadius.md
+    var cornerRadius: CGFloat = RunSmartRadius.lg
     var padding: CGFloat = RunSmartSpacing.md
     var glow: Color?
     @ViewBuilder var content: Content
@@ -498,6 +449,7 @@ struct GlassCard<Content: View>: View {
     }
 }
 
+/// Primary pill button (DESIGN.md section 5). The name is kept from the dark theme.
 struct NeonButtonStyle: ButtonStyle {
     @Environment(\.isEnabled) private var isEnabled
 
@@ -506,40 +458,28 @@ struct NeonButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.buttonLabel)
-            .foregroundStyle(isEnabled ? (isDestructive ? Color.textPrimary : Color.black) : Color.textSecondary)
-            .padding(.vertical, 13)
+            .foregroundStyle(foreground)
+            .padding(.vertical, 15)
             .padding(.horizontal, 18)
-            .frame(maxWidth: .infinity)
-            .background(
-                LinearGradient(
-                    colors: gradientColors,
-                    startPoint: .leading,
-                    endPoint: .trailing
-                )
-            )
-            .clipShape(RoundedRectangle(cornerRadius: RunSmartRadius.md, style: .continuous))
+            .frame(maxWidth: .infinity, minHeight: 50)
+            .background(background(isPressed: configuration.isPressed), in: Capsule(style: .continuous))
             .overlay(
-                RoundedRectangle(cornerRadius: RunSmartRadius.md, style: .continuous)
-                    .stroke(isEnabled ? Color.clear : Color.border, lineWidth: 1)
+                Capsule(style: .continuous)
+                    .stroke(isDestructive && isEnabled ? Color.borderStrong : Color.clear, lineWidth: 1)
             )
-            .shadow(
-                color: shadowTint.opacity(isEnabled ? (configuration.isPressed ? 0.18 : 0.42) : 0),
-                radius: configuration.isPressed ? 8 : 18
-            )
-            .opacity(isEnabled ? 1 : 0.74)
             .scaleEffect(configuration.isPressed && isEnabled ? 0.98 : 1)
             .animation(.spring(response: 0.24, dampingFraction: 0.74), value: configuration.isPressed)
     }
 
-    private var gradientColors: [Color] {
-        if !isEnabled {
-            return [Color.surfaceCard.opacity(0.95), Color.surfaceElevated.opacity(0.92)]
-        }
-        return isDestructive ? [Color.accentHeart, Color.red.opacity(0.78)] : [Color.accentPrimary, Color.accentSuccess]
+    private var foreground: Color {
+        guard isEnabled else { return .textSecondary }
+        return isDestructive ? .accentHeartText : .onAccent
     }
 
-    private var shadowTint: Color {
-        isDestructive ? .accentHeart : .accentPrimary
+    private func background(isPressed: Bool) -> Color {
+        guard isEnabled else { return .controlDisabled }
+        if isDestructive { return isPressed ? .surfaceElevated : .surfaceCard }
+        return isPressed ? .accentPrimaryPressed : .accentPrimary
     }
 }
 
@@ -551,14 +491,13 @@ struct SectionLabel: View {
         HStack {
             Text(title.uppercased())
                 .font(.labelSM)
-                .tracking(1.2)
+                .tracking(1.7)
                 .foregroundStyle(Color.accentPrimary)
             Spacer()
             if let trailing {
                 Text(trailing)
-                    .font(.labelSM)
-                    .tracking(1.0)
-                    .foregroundStyle(Color.accentPrimary)
+                    .font(.labelLG)
+                    .foregroundStyle(Color.textSecondary)
             }
         }
     }
@@ -572,7 +511,7 @@ struct CoachAvatar: View {
         ZStack(alignment: .bottomTrailing) {
             Circle()
                 .fill(
-                    LinearGradient(colors: [Color.textPrimary.opacity(0.22), Color.surfaceCard, .black], startPoint: .topLeading, endPoint: .bottomTrailing)
+                    LinearGradient(colors: [Color.surfaceCard, Color.accentPrimarySoft], startPoint: .topLeading, endPoint: .bottomTrailing)
                 )
                 .overlay(
                     RunSmartLogoMark(size: size * 0.62, filled: false)
@@ -586,7 +525,6 @@ struct CoachAvatar: View {
                         )
                         .rotationEffect(.degrees(-72))
                 )
-                .shadow(color: Color.accentPrimary.opacity(0.30), radius: size * 0.14)
                 .frame(width: size, height: size)
 
             if showBolt {
@@ -713,6 +651,8 @@ struct RunSmartHeader: View {
     }
 }
 
+/// Floating light tab bar (DESIGN.md section 5): equal tabs, line icons in a ringed circle,
+/// berry fill on the selected tab. Run is an ordinary tab.
 struct CustomTabBar: View {
     static let contentAvoidancePadding: CGFloat = 96
 
@@ -720,7 +660,6 @@ struct CustomTabBar: View {
     var tabs: [RunSmartTab] = RunSmartTab.visibleTabs(isCoach: false)
     /// Unread counts shown on a tab (Story 3.2: coach feedback on Today). Zero shows nothing.
     var badges: [RunSmartTab: Int] = [:]
-    @Namespace private var indicator
 
     var body: some View {
         HStack(alignment: .center, spacing: 0) {
@@ -732,68 +671,62 @@ struct CustomTabBar: View {
                         selectedTab = tab
                     }
                 } label: {
-                    if tab == .run {
-                        runButton(isSelected: selectedTab == tab)
-                    } else {
-                        tabButton(tab, isSelected: selectedTab == tab)
-                    }
+                    tabButton(tab, isSelected: selectedTab == tab)
                 }
                 .buttonStyle(.plain)
                 .frame(maxWidth: .infinity)
             }
         }
-        .padding(.horizontal, 12)
-        .padding(.top, 10)
-        .padding(.bottom, 9)
+        .padding(.horizontal, 6)
+        .padding(.vertical, 10)
         .background(
             RoundedRectangle(cornerRadius: 34, style: .continuous)
-                .fill(.ultraThinMaterial)
-                .overlay(Color.surfaceElevated.opacity(0.78), in: RoundedRectangle(cornerRadius: 34, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 34, style: .continuous).stroke(Color.white.opacity(0.13), lineWidth: 1))
+                .fill(Color.surfaceCard)
+                .overlay(RoundedRectangle(cornerRadius: 34, style: .continuous).stroke(Color.border, lineWidth: 1))
         )
-        .shadow(color: .black.opacity(0.34), radius: 20, x: 0, y: 12)
-        .padding(.horizontal, 18)
-        .padding(.bottom, 10)
+        .padding(.horizontal, 12)
+        .padding(.bottom, 4)
+    }
+
+    static func glyph(for tab: RunSmartTab) -> String {
+        tab == .run ? "play" : tab.symbol
     }
 
     private func tabButton(_ tab: RunSmartTab, isSelected: Bool) -> some View {
         VStack(spacing: 4) {
-            RunSmartIconMark(size: 32, tint: isSelected ? .accentPrimary : .textSecondary, selected: isSelected)
-                .frame(width: 44, height: 32)
-                .overlay(alignment: .topTrailing) {
-                    if let count = badges[tab], count > 0 {
-                        Text(count > 9 ? "9+" : "\(count)")
-                            .font(.caption2.weight(.bold))
-                            .foregroundStyle(Color.black)
-                            .padding(.horizontal, 5)
-                            .frame(minWidth: 18, minHeight: 18)
-                            .background(Color.accentPrimary, in: Capsule())
-                            .offset(x: 6, y: -4)
-                            .accessibilityHidden(true)
-                    }
+            ZStack {
+                Circle()
+                    .fill(isSelected ? Color.accentPrimary : Color.clear)
+                    .overlay(Circle().stroke(isSelected ? Color.accentPrimary : Color.textPrimary.opacity(0.22), lineWidth: 1.5))
+                Image(systemName: Self.glyph(for: tab))
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(isSelected ? Color.onAccent : Color.textBody)
+            }
+            .frame(width: 34, height: 34)
+            .overlay(alignment: .topTrailing) {
+                if let count = badges[tab], count > 0 {
+                    Text(count > 9 ? "9+" : "\(count)")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(Color.onAccent)
+                        .padding(.horizontal, 5)
+                        .frame(minWidth: 18, minHeight: 18)
+                        .background(Color.accentPrimary, in: Capsule())
+                        .overlay(Capsule().stroke(Color.surfaceCard, lineWidth: 1.5))
+                        .offset(x: 8, y: -4)
+                        .accessibilityHidden(true)
                 }
+            }
             Text(tab.rawValue)
-                .font(.caption.weight(.semibold))
+                .font(.tabLabel)
                 .lineLimit(1)
                 .minimumScaleFactor(0.72)
         }
-        .foregroundStyle(isSelected ? Color.accentPrimary : Color.textSecondary)
-        .frame(height: 52)
+        .foregroundStyle(isSelected ? Color.accentPrimary : Color.textTertiary)
+        .frame(minHeight: 52)
+        .contentShape(Rectangle())
         .accessibilityLabel(tab.rawValue)
         .accessibilityValue(badges[tab].map { $0 > 0 ? "\($0) unread from your coach" : "" } ?? "")
-    }
-
-    private func runButton(isSelected: Bool) -> some View {
-        VStack(spacing: 3) {
-            RunSmartIconMark(size: 64, tint: isSelected ? .accentPrimary : .textSecondary, selected: isSelected)
-                .shadow(color: Color.accentPrimary.opacity(isSelected ? 0.46 : 0.0), radius: isSelected ? 20 : 0)
-                .scaleEffect(isSelected ? 1.04 : 1.0)
-            Text("Run")
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(isSelected ? Color.accentPrimary : Color.textSecondary)
-        }
-        .offset(y: -17)
-        .accessibilityLabel(RunSmartTab.run.rawValue)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }
 
@@ -815,10 +748,10 @@ struct SegmentedPillPicker<T: Hashable & CaseIterable & Identifiable>: View {
                     Text(label(value))
                         .font(.labelSM)
                         .tracking(0.6)
-                        .foregroundStyle(selection == value ? Color.black : Color.textSecondary)
+                        .foregroundStyle(selection == value ? Color.textPrimary : Color.textSecondary)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 9)
-                        .background(selection == value ? Color.accentPrimary : Color.surfaceElevated,
+                        .background(selection == value ? Color.surfaceCard : Color.surfaceElevated,
                                     in: Capsule())
                 }
                 .buttonStyle(.plain)
@@ -843,10 +776,24 @@ struct StatusChip: View {
             Text(text)
                 .font(.caption2.weight(.semibold))
         }
-        .foregroundStyle(tint)
+        .foregroundStyle(Color.chipText(for: tint))
         .padding(.horizontal, 10)
         .padding(.vertical, 5)
         .background(tint.opacity(0.14), in: Capsule())
+    }
+}
+
+extension Color {
+    /// Light chips need darker text than their fill tint (DESIGN.md section 5, Chips).
+    static func chipText(for tint: Color) -> Color {
+        switch tint {
+        case .accentEnergy, .accentAmber: return .accentEnergyText
+        case .accentRecovery: return .accentRecoveryText
+        case .accentHeart: return .accentHeartText
+        case .accentSuccess: return Color(rgbHex: 0x0F7A47)
+        case .accentMagenta: return Color(rgbHex: 0x6D28D9)
+        default: return tint
+        }
     }
 }
 

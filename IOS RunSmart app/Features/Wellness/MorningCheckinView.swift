@@ -78,7 +78,7 @@ struct MorningCheckinView: View {
                                 Text(option)
                                     .font(.labelSM)
                                     .tracking(1.0)
-                                    .foregroundStyle(mood == option ? Color.black : Color.textPrimary)
+                                    .foregroundStyle(mood == option ? Color.onAccent : Color.textPrimary)
                                     .frame(maxWidth: .infinity)
                                     .padding(.vertical, 11)
                                     .background(mood == option ? Color.accentPrimary : Color.surfaceElevated)

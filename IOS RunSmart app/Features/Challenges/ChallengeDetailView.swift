@@ -30,14 +30,14 @@ struct ChallengeDetailView: View {
                                 .font(.headline)
                                 .foregroundStyle(Color.mutedText)
                                 .padding(10)
-                                .background(.white.opacity(0.08))
+                                .background(Color.textPrimary.opacity(0.08))
                                 .clipShape(Circle())
                         }
                         Spacer()
                         if isEnrolled {
                             Label("Active", systemImage: "checkmark.seal.fill")
                                 .font(.caption.bold())
-                                .foregroundStyle(.black)
+                                .foregroundStyle(Color.onAccent)
                                 .padding(.horizontal, 12)
                                 .padding(.vertical, 6)
                                 .background(Color.lime)
@@ -72,7 +72,7 @@ struct ChallengeDetailView: View {
                             SectionLabel(title: "About this challenge")
                             Text(challenge.description)
                                 .font(.callout)
-                                .foregroundStyle(.white.opacity(0.86))
+                                .foregroundStyle(Color.textBody)
                         }
                     }
 
@@ -86,7 +86,7 @@ struct ChallengeDetailView: View {
                         Button(action: { Task { await enroll() } }) {
                             HStack {
                                 if isEnrolling {
-                                    ProgressView().tint(.black)
+                                    ProgressView().tint(Color.onAccent)
                                 } else {
                                     Image(systemName: "bolt.fill")
                                     Text("Adopt Challenge")
@@ -98,7 +98,7 @@ struct ChallengeDetailView: View {
                         .disabled(isEnrolling)
                     }
                 }
-                .foregroundStyle(.white)
+                .foregroundStyle(Color.textPrimary)
                 .padding(.horizontal, 18)
                 .padding(.vertical, 16)
             }

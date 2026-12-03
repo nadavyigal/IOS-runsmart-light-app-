@@ -123,7 +123,7 @@ private struct CoachRunFullMap: View {
                     .padding(.horizontal, 12)
             }
             .padding(.bottom, 12)
-            .background(Color.black.ignoresSafeArea())
+            .background(Color.surfaceBase.ignoresSafeArea())
             .navigationTitle("Route")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

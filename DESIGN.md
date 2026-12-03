@@ -168,7 +168,7 @@ Keep the scale (6, 10, 16, 24, 32) so layouts do not shift. Board values:
 | Secondary | white, 1 px `borderStrong` | Night, 15 bold | min height 48 |
 | Tertiary | none | `#5C5C72`, 15 semibold | min height 44 |
 | Disabled | `#D9CDD3` | `#5C5C72` | |
-| Destructive | not drawn on the boards | | open question |
+| Destructive | white, 1 px `borderStrong` | `#C0262D`, 16 heavy | step 1 default; boards do not draw one |
 
 Drop the lime-to-green gradient and glow. Pressed: `#9C1E4E` plus the existing 0.98 scale.
 
@@ -192,8 +192,9 @@ Pill, 13 semibold, padding 6 x 11, tint fill plus dark text:
 Track `#F4ECEF`, selected pill white with Night text, others `#5C5C72`.
 
 ### Tab bar (`CustomTabBar`, `RunSmartDesignSystem.swift:716-798`)
-- Floating: inset 12 left and right, 14 from the bottom, white at 97%, 1 px `border`,
-  radius 34, padding 10 x 6, no material blur, no shadow.
+- Floating: inset 12 left and right, 14 from the bottom, white, 1 px `border`,
+  radius 34, padding 10 x 6, no material blur, no shadow. The boards say white at 97%;
+  step 1 made it opaque because scrolled text showed through on device.
 - Five equal tabs: Today, Plan, Run, Report, Profile (Coach replaces a tab for coaches).
   Run is a normal tab: no raised 64 pt button.
 - Each icon sits in a 34 pt circle with a 1.5 px `rgba(23,23,38,0.22)` ring. Selected:

@@ -187,7 +187,7 @@ struct Beginner5KHabitCard: View {
                 HStack(alignment: .center, spacing: 10) {
                     Image(systemName: "figure.run.circle.fill")
                         .font(.system(size: 17, weight: .bold))
-                        .foregroundStyle(Color.black)
+                        .foregroundStyle(Color.onAccent)
                         .frame(width: 34, height: 34)
                         .background(accentColor, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
 

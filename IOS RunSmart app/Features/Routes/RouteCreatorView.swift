@@ -237,7 +237,7 @@ struct RouteCreatorView: View {
             .disabled(isLoading)
         }
         .padding(14)
-        .background(Color.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .background(Color.textPrimary.opacity(0.05), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 
     @ViewBuilder
@@ -255,7 +255,7 @@ struct RouteCreatorView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(14)
-        .background(Color.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .background(Color.textPrimary.opacity(0.05), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 
     // MARK: - Loading
@@ -325,7 +325,7 @@ private struct RouteSegmentedControl: View {
                     Button { selection = option } label: {
                         Text(option)
                             .font(.labelSM)
-                            .foregroundStyle(selection == option ? Color.black : Color.textPrimary)
+                            .foregroundStyle(selection == option ? Color.onAccent : Color.textPrimary)
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 10)
                             .background(selection == option ? Color.accentPrimary : Color.surfaceElevated)

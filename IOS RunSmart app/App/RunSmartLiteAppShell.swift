@@ -315,7 +315,7 @@ struct RunSmartLiteAppShell: View {
         .environment(\.coachAssistantName, assistantContext.coachDisplayName)
         .environment(\.runSmartServices, services)
         .environment(\.runRecorder, recorder)
-        .preferredColorScheme(.dark)
+        .preferredColorScheme(.light)
         .onOpenURL { url in
             openIncomingURL(url)
         }
@@ -1004,7 +1004,7 @@ private struct RunSmartPlanNoticeBanner: View {
         HStack(spacing: 12) {
             Image(systemName: notice.symbol)
                 .font(.body.weight(.bold))
-                .foregroundStyle(Color.black)
+                .foregroundStyle(Color.onAccent)
                 .frame(width: 36, height: 36)
                 .background(notice.tint, in: Circle())
 

@@ -601,7 +601,7 @@ struct SafetyExplanationCard: View {
                 HStack(alignment: .center, spacing: 10) {
                     Image(systemName: symbol)
                         .font(.system(size: 17, weight: .bold))
-                        .foregroundStyle(Color.black)
+                        .foregroundStyle(Color.onAccent)
                         .frame(width: 34, height: 34)
                         .background(tint, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
 
@@ -679,7 +679,7 @@ struct PlanExplanationCard: View {
                 HStack(alignment: .center, spacing: 10) {
                     Image(systemName: symbol)
                         .font(.system(size: 17, weight: .bold))
-                        .foregroundStyle(Color.black)
+                        .foregroundStyle(Color.onAccent)
                         .frame(width: 34, height: 34)
                         .background(tint, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
 
@@ -740,7 +740,7 @@ private struct TodayRouteRecommendationCard: View {
                 HStack(alignment: .center, spacing: 10) {
                     Image(systemName: recommendation.isAvailable ? "map.fill" : "map")
                         .font(.system(size: 17, weight: .bold))
-                        .foregroundStyle(Color.black)
+                        .foregroundStyle(Color.onAccent)
                         .frame(width: 34, height: 34)
                         .background(Color.accentRecovery, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
 
@@ -800,7 +800,7 @@ private struct TodayRouteRecommendationCard: View {
                                 Image(systemName: "chevron.right")
                                     .font(.caption.weight(.bold))
                             }
-                            .foregroundStyle(Color.black)
+                            .foregroundStyle(Color.onAccent)
                             .padding(.horizontal, 14)
                             .frame(height: 46)
                             .background(Color.accentRecovery, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
@@ -1293,7 +1293,7 @@ struct RecentRunReportsCard: View {
                             if report.hasGeneratedReport, report.score > 0 {
                                 Text("\(report.score)")
                                     .font(.caption.bold())
-                                    .foregroundStyle(Color.black)
+                                    .foregroundStyle(Color.onAccent)
                                     .frame(width: 30, height: 30)
                                     .background(Color.accentPrimary, in: Circle())
                             } else if !report.hasGeneratedReport {
@@ -1347,7 +1347,7 @@ struct InsightCard: View {
                 HStack(spacing: 14) {
                     Image(systemName: "sparkles")
                         .font(.title3)
-                        .foregroundStyle(Color.black)
+                        .foregroundStyle(Color.onAccent)
                         .frame(width: 42, height: 42)
                         .background(Color.accentPrimary, in: Circle())
                     VStack(alignment: .leading, spacing: 5) {
@@ -1376,7 +1376,7 @@ struct CoachBubble: View {
             VStack(alignment: message.isUser ? .trailing : .leading, spacing: 4) {
                 Text(message.text)
                     .font(.bodyMD)
-                    .foregroundStyle(message.isUser ? Color.black : Color.textPrimary)
+                    .foregroundStyle(message.isUser ? Color.onAccent : Color.textPrimary)
                     .padding(.horizontal, 13)
                     .padding(.vertical, 10)
                     .background(message.isUser ? Color.accentPrimary : Color.surfaceCard)

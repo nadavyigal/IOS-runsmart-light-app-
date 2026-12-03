@@ -200,7 +200,7 @@ struct RunSmartPrimaryButton<Label: View>: View {
         Button(action: action) {
             label
                 .font(.buttonLabel)
-                .foregroundStyle(Color.black)
+                .foregroundStyle(Color.onAccent)
                 .frame(maxWidth: .infinity)
                 .frame(height: 54)
                 .background(

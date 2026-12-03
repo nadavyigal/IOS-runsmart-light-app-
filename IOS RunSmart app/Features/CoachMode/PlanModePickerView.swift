@@ -71,7 +71,7 @@ struct PlanModePickerView: View {
                         HStack {
                             if isSaving {
                                 ProgressView()
-                                    .tint(.black)
+                                    .tint(Color.onAccent)
                             }
                             Text("Continue")
                         }

@@ -26,7 +26,7 @@ struct GentleCoachInterventionCard: View {
                     Button(action: talkToCoach) {
                         Text(CoachAssistantCopy.apply("Talk to Coach", assistant: coachAssistantActive))
                             .font(.bodyMD.weight(.semibold))
-                            .foregroundStyle(Color.black)
+                            .foregroundStyle(Color.onAccent)
                             .padding(.horizontal, 14)
                             .padding(.vertical, 10)
                             .background(Color.accentRecovery, in: Capsule())
@@ -71,6 +71,6 @@ struct GentleCoachInterventionCard: View {
         onContinue: {}
     )
     .padding()
-    .preferredColorScheme(.dark)
+    .preferredColorScheme(.light)
 }
 #endif

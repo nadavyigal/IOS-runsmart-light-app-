@@ -100,7 +100,7 @@ struct PostRunSummaryView: View {
                 .padding(.bottom, 24)
             }
             .scrollDismissesKeyboard(.interactively)
-            .background(Color.black.opacity(0.52).ignoresSafeArea())
+            .background(Color.surfaceBase.ignoresSafeArea())
 
             if showAchievementMoment, let achievementContext {
                 AchievementMomentView(
@@ -146,12 +146,12 @@ struct PostRunSummaryView: View {
         .sheet(isPresented: $showSaveRouteSheet) {
             if let run {
                 SaveRouteSheet(run: run)
-                    .preferredColorScheme(.dark)
+                    .preferredColorScheme(.light)
             }
         }
         .fullScreenCover(isPresented: $showFullMap) {
             PostRunFullMapView(points: displayRun?.routePoints ?? [])
-                .preferredColorScheme(.dark)
+                .preferredColorScheme(.light)
         }
     }
 
@@ -657,7 +657,7 @@ private struct PostRunFullMapView: View {
             RouteMapView(points: points, title: nil)
                 .padding(.horizontal, 12)
                 .padding(.bottom, 12)
-                .background(Color.black.ignoresSafeArea())
+                .background(Color.surfaceBase.ignoresSafeArea())
                 .navigationTitle("Route")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
@@ -739,7 +739,7 @@ private struct PostActivityPlanCard: View {
                                 .font(.buttonLabel)
                                 .frame(maxWidth: .infinity)
                                 .frame(height: 50)
-                                .foregroundStyle(needsReview ? Color.textSecondary : Color.black)
+                                .foregroundStyle(needsReview ? Color.textSecondary : Color.onAccent)
                                 .background(needsReview ? Color.surfaceCard : Color.accentPrimary, in: Capsule())
                         }
                         .buttonStyle(.plain)

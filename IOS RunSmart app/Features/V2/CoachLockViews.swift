@@ -67,7 +67,7 @@ struct CoachPlanLockedBlock: View {
         .padding(24)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Color.surfaceCard.ignoresSafeArea())
-        .preferredColorScheme(.dark)
+        .preferredColorScheme(.light)
         .accessibilityIdentifier("coachLock.planBlock")
     }
 }

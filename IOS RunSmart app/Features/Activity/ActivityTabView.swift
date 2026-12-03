@@ -199,7 +199,7 @@ struct ReportTabView: View {
                                     if report.hasGeneratedReport, report.score > 0 {
                                         Text("\(report.score)")
                                             .font(.caption.bold())
-                                            .foregroundStyle(Color.black)
+                                            .foregroundStyle(Color.onAccent)
                                             .frame(width: 30, height: 30)
                                             .background(Color.accentPrimary, in: Circle())
                                     } else if !report.hasGeneratedReport {

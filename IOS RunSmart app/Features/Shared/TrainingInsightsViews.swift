@@ -74,7 +74,7 @@ private struct MomentumMetricTile: View {
                     .font(.caption.bold())
                     .foregroundStyle(Color.lime)
                     .frame(width: 30, height: 30)
-                    .background(.white.opacity(0.05))
+                    .background(Color.textPrimary.opacity(0.05))
                     .clipShape(Circle())
             }
             Text(value)
@@ -87,7 +87,7 @@ private struct MomentumMetricTile: View {
         }
         .padding(12)
         .frame(minHeight: 128, alignment: .topLeading)
-        .background(.white.opacity(0.045))
+        .background(Color.textPrimary.opacity(0.045))
         .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Color.hairline))
         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
@@ -238,7 +238,7 @@ private struct MonthDayCell: View {
         VStack(spacing: 3) {
             Text(DateFormatter.dayNumber.string(from: date))
                 .font(.caption.weight(isToday ? .bold : .semibold))
-                .foregroundStyle(isToday ? Color.black : (isCurrentMonth ? Color.white : Color.mutedText.opacity(0.4)))
+                .foregroundStyle(isToday ? Color.onAccent : (isCurrentMonth ? Color.textPrimary : Color.mutedText.opacity(0.4)))
                 .frame(width: 24, height: 24)
                 .background(isToday ? Color.lime : Color.clear)
                 .clipShape(Circle())
@@ -261,7 +261,7 @@ private struct MonthDayCell: View {
         }
         .frame(height: 48)
         .frame(maxWidth: .infinity)
-        .background(isToday ? Color.lime.opacity(0.12) : Color.white.opacity(isCurrentMonth ? 0.035 : 0.015))
+        .background(isToday ? Color.lime.opacity(0.12) : Color.textPrimary.opacity(isCurrentMonth ? 0.035 : 0.015))
         .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
     }
 

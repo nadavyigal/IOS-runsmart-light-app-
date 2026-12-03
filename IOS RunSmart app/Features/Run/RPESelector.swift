@@ -12,7 +12,7 @@ struct RPESelector: View {
                         Button { value = number } label: {
                             Text("\(number)")
                                 .font(.caption.bold())
-                                .foregroundStyle(value == number ? Color.black : Color.textPrimary)
+                                .foregroundStyle(value == number ? Color.onAccent : Color.textPrimary)
                                 .frame(maxWidth: .infinity)
                                 .frame(height: 36)
                                 .background(value == number ? tint(for: number) : Color.surfaceElevated)
