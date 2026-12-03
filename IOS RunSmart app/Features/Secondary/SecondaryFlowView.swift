@@ -2143,7 +2143,6 @@ private struct TrainingDataEditor: View {
         updated.weeklyRunDays = daysPerWeek
 
         isSaving = true
-        await session.completeOnboarding(updated)
         let request = TrainingGoalRequest(
             displayName: updated.displayName,
             goal: updated.goal.isEmpty ? "10K Improvement" : updated.goal,
@@ -2156,10 +2155,16 @@ private struct TrainingDataEditor: View {
             coachingTone: updated.coachingTone,
             targetDate: Calendar.current.date(byAdding: .month, value: 4, to: Date()) ?? Date()
         )
+        // C7.9: save the profile only after the goal change goes through, so Cancel on
+        // the warning, or the offline line, leaves the old goal in place.
         let savedToPlan = await services.saveTrainingGoal(request)
+        if savedToPlan {
+            await session.completeOnboarding(updated)
+        }
         isSaving = false
         saved = savedToPlan
-        failed = !savedToPlan
+        // C7.9: Cancel on the goal-change warning, or the offline line, is not a failure.
+        failed = !savedToPlan && !GoalChangeWarningCenter.shared.handledRecently()
 
         if savedToPlan {
             RunSmartHaptics.success()
@@ -2284,7 +2289,6 @@ private struct GoalFocusEditor: View {
         updated.weeklyRunDays = daysPerWeek
         
         isSaving = true
-        await session.completeOnboarding(updated)
         let request = TrainingGoalRequest(
             displayName: updated.displayName,
             goal: updated.goal,
@@ -2297,10 +2301,16 @@ private struct GoalFocusEditor: View {
             coachingTone: updated.coachingTone,
             targetDate: Calendar.current.date(byAdding: .month, value: 4, to: Date()) ?? Date()
         )
+        // C7.9: save the profile only after the goal change goes through, so Cancel on
+        // the warning, or the offline line, leaves the old goal in place.
         let savedToPlan = await services.saveTrainingGoal(request)
+        if savedToPlan {
+            await session.completeOnboarding(updated)
+        }
         isSaving = false
         saved = savedToPlan
-        failed = !savedToPlan
+        // C7.9: Cancel on the goal-change warning, or the offline line, is not a failure.
+        failed = !savedToPlan && !GoalChangeWarningCenter.shared.handledRecently()
         
         print("[GoalFocusEditor] \(savedToPlan ? "✅" : "❌") Saved goals: \(selectedGoal), \(selectedExperience), \(selectedStyle), \(daysPerWeek) days/week")
         if savedToPlan {

@@ -1,3 +1,21 @@
+# 2026-12-03: C7.9 edge cases (group k=0, runs/week only, re-warn Cancel, hook test)
+
+Current Phase: Coach v2 Batch C live; C7.9 draft PR #272 updated with the four open edge cases.
+Active Story: C7.9 edge cases: group warning at k=0, runs-per-week-only skip, goal restore on re-warn Cancel, profile saved after the warning.
+Next Recommended Story: Hand smoke test of #272 on a linked athlete, then merge; then C8.15, C8.2, C8.7.
+Blockers: Mac disk nearly full (1.7 GB free): simulator app hangs at launch; no linked test athlete for the warning.
+Last Validation: 2026-12-03 iOS unit suite 1582 passed, 0 failed (22 GoalChangeWarningTests, 8 new); simulator smoke not run.
+Last Updated: 2026-12-03
+
+# 2026-12-02: Coach v2 C7.9, counted goal-change warning
+
+Current Phase: Coach v2 Batch C live in production; C7.9 iOS draft PR #272 open.
+Active Story: C7.9 counted warning before a goal change; replace via athlete_replace_training_plan; re-warn on count_changed; offline line.
+Next Recommended Story: C8.15, then C8.2 and C8.7 per docs/plans/2026-12-01-coach-v2-apply-plan.md.
+Blockers: #264 digest deploy, Vault URL secret and cron need Nadav's own yes.
+Last Validation: 2026-12-02 iOS unit suite 1576 passed, 0 failed, 8 skipped (14 new GoalChangeWarningTests).
+Last Updated: 2026-12-02
+
 # 2026-12-02: Coach v2 Batch C applied to production (M6a, M6b)
 
 Current Phase: Coach Experience v2 R3; Batch C applied 15:08-15:10 Israel time; digest function not deployed, no digest cron.
