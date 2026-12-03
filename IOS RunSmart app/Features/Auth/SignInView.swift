@@ -369,11 +369,12 @@ struct SignInView: View {
                     RoundedRectangle(cornerRadius: 14, style: .continuous)
                         .fill(Color.lime)
                 } else {
+                    // Board secondary button: white with a strong hairline.
                     RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .fill(Color.textPrimary.opacity(0.08))
+                        .fill(Color.surfaceCard)
                         .overlay(
                             RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                .stroke(Color.hairline, lineWidth: 0.5)
+                                .stroke(Color.borderStrong, lineWidth: 1)
                         )
                 }
             }

@@ -215,16 +215,12 @@ struct RunSmartTopBar: View {
                 }
                 .buttonStyle(.plain)
             } else {
+                // No unread dot: nothing feeds it, so it must not claim news (board PlanAthlete).
                 Image(systemName: "bell")
-                    .font(.system(size: 24, weight: .medium))
+                    .font(.system(size: 22, weight: .medium))
                     .foregroundStyle(Color.textSecondary)
-                    .frame(width: 36, height: 44)
-                    .overlay(alignment: .topTrailing) {
-                        Circle()
-                            .fill(Color.accentPrimary)
-                            .frame(width: 9, height: 9)
-                            .offset(x: -4, y: 9)
-                    }
+                    .frame(width: 40, height: 44)
+                    .accessibilityHidden(true)
                 CoachAvatar(size: 42)
             }
         }
@@ -596,7 +592,7 @@ struct MetricTileView: View {
                     .minimumScaleFactor(0.72)
                 Text(metric.unit)
                     .font(.labelSM)
-                    .foregroundStyle(metric.tint)
+                    .foregroundStyle(Color.chipText(for: metric.tint))
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -631,17 +627,11 @@ struct RunSmartHeader: View {
                     }
                     .buttonStyle(.plain)
                 } else {
+                    // No unread dot: nothing feeds it, so it must not claim news.
                     Image(systemName: showSettings ? "gearshape" : "bell")
                         .font(.title3)
-                        .foregroundStyle(Color.textPrimary.opacity(0.78))
-                        .overlay(alignment: .topTrailing) {
-                            if !showSettings {
-                                Circle()
-                                    .fill(Color.accentPrimary)
-                                    .frame(width: 7, height: 7)
-                                    .offset(x: 3, y: -3)
-                            }
-                        }
+                        .foregroundStyle(Color.textSecondary)
+                        .accessibilityHidden(true)
                 }
             }
             if !showSettings {
