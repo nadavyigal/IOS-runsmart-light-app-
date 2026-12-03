@@ -104,6 +104,14 @@ Active Story: DESIGN.md tokens mapped to Swift names; rollout plan maps 69 board
 Next Recommended Story: Step 1 foundation: palette swap, remove 11 live dark locks, fix 203 white/black, type, tab bar. Coach edits stay direct save.
 Blockers: Founder OK on step 0; font choice (SF Pro vs rounded); destructive button style; share poster look.
 Last Validation: Docs only, no build needed; token counts measured by grep on 468da58; contrast ratios computed.
+
+# 2026-12-03: RunSmart iOS redesign, design only (canvas + PRODUCT.md)
+
+Current Phase: Coach Experience v2 R3; redesign canvas in progress; design only, no app code changed.
+Active Story: PRODUCT.md (draft PR #274); canvas: coach boards restyled, new "One Add sheet" proposal row.
+Next Recommended Story: Founder sends iPhone 17 Coach tab and athlete page screenshots; confirm AI name spelling.
+Blockers: Founder: AI name ("AI Coach" or "Icoach"); coach-account screenshots for the "now" boards.
+Last Validation: Docs only; canvas published at version 1796297120-7c06; no build or tests needed.
 Last Updated: 2026-12-03
 
 # 2026-12-02: Coach v2 Batch C applied to production (M6a, M6b)
