@@ -1,3 +1,12 @@
+# 2026-12-03: RunSmart iOS redesign, design only (canvas + PRODUCT.md)
+
+Current Phase: Coach Experience v2 R3; redesign canvas in progress; design only, no app code changed.
+Active Story: PRODUCT.md (draft PR #274); canvas: coach boards restyled, new "One Add sheet" proposal row.
+Next Recommended Story: Founder sends iPhone 17 Coach tab and athlete page screenshots; confirm AI name spelling.
+Blockers: Founder: AI name ("AI Coach" or "Icoach"); coach-account screenshots for the "now" boards.
+Last Validation: Docs only; canvas published at version 1796297120-7c06; no build or tests needed.
+Last Updated: 2026-12-03
+
 # 2026-12-02: Coach v2 Batch C applied to production (M6a, M6b)
 
 Current Phase: Coach Experience v2 R3; Batch C applied 15:08-15:10 Israel time; digest function not deployed, no digest cron.
