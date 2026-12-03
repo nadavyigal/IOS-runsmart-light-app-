@@ -11,7 +11,7 @@ Why the migration: `coach_update_workout`, `coach_move_workout` and `coach_delet
 - [x] `CoachWorkoutService`: update / move / delete params and calls; map `edit_conflict` (40001), `workout_not_editable` (completed: "{Athlete} already ran this workout, so it can't be changed."), `date_taken`.
 - [x] Editor edit mode: header "Edit {weekday}'s workout", prefill from the row, AI row shows "Saving makes this your workout. RunSmart won't change it." (use `RunSmartBrand.appName`).
 - [x] Day chip / day detail menu: Edit, Move to… (B5 date picker), Delete (B7 confirm; group athlete adds "Only {Athlete}'s plan changes.").
-- [x] B6 on an occupied day (Replace built; Swap built but hidden by `CoachWorkoutMovePolicy.offersSwap = false` until the founder decides): Swap days / Replace it / Cancel; past or completed occupants not offered.
+- [x] B6 on an occupied day (Replace built; Swap built but off: founder decision 2026-12-03, C8.4 ships Replace only): Swap days / Replace it / Cancel; past or completed occupants not offered.
 - [x] 5 s "… · Undo" toast for move, delete, swap: no RPC until it expires (AC4).
 - [x] B11 on `edit_conflict`: "This workout changed on another phone." with Load latest / Keep mine.
 - [x] Coach rows: "Set by you" lock tag from v2 `locked`.

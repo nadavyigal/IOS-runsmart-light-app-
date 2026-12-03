@@ -280,7 +280,7 @@ final class CoachWorkoutEditTests: XCTestCase {
         XCTAssertEqual(CoachWorkoutCopy.occupied(weekday: "Wednesday", type: "Rest", metric: nil),
                        "\u{2068}Wednesday\u{2069} already has \u{2068}Rest\u{2069}")
         XCTAssertEqual(CoachWorkoutCopy.replaceYour(type: "tempo"), "Replace your \u{2068}tempo\u{2069}")
-        XCTAssertFalse(CoachWorkoutMovePolicy.offersSwap, "Swap waits for the founder's decision")
+        XCTAssertFalse(CoachWorkoutMovePolicy.offersSwap, "founder decision 2026-12-03: Replace only")
     }
 
     // MARK: AC3: delete copy

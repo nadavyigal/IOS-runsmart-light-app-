@@ -12,8 +12,8 @@ import Observation
 // the second can fail after the first landed. That case reports `.partlySaved` and the screen
 // reloads, so the coach sees both days as the server has them.
 
-/// Gate for "Swap days" (B6). Off until the founder decides whether C8.4 ships Swap: a swap is two
-/// updates that can fail halfway. Replace has the same two-step shape and is on.
+/// Gate for "Swap days" (B6). Founder decision 2026-12-03: C8.4 ships Replace only. Swap stays
+/// built but off; turning it on is a new founder decision (it is two updates that can fail halfway).
 nonisolated enum CoachWorkoutMovePolicy {
     static let offersSwap = false
     static let undoWindow: Duration = .seconds(5)
