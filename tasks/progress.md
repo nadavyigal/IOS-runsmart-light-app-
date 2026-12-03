@@ -4,7 +4,7 @@ Current Phase: Coach Experience v2 R3; redesign canvas in progress; design only,
 Active Story: Canvas: coach row fixes 10 pins; new row for a coach with own plan (Today, Plan: My plan / Athletes). PR #274 has PRODUCT.md.
 Next Recommended Story: Founder review of the canvas; then pick which redesign screen to build first.
 Blockers: None for design. Build work waits on founder review of the canvas.
-Last Validation: Docs only; canvas published at version 1796301709-46ae; no build or tests needed.
+Last Validation: Overlap check: 0 frame overlaps; 6 pins moved off text in 3 boards; canvas version 1796302172-b1dc.
 Last Updated: 2026-12-03
 
 # 2026-12-02: Coach v2 Batch C applied to production (M6a, M6b)
