@@ -948,7 +948,7 @@ private struct TodayWorkoutRecommendationCard: View {
                                 .lineLimit(2)
                                 .minimumScaleFactor(0.72)
                             if workout.coachLocked {
-                                CoachLockTag(coachName: coachName, fromCoach: workout.coachCreated)
+                                CoachLockTag(coachName: coachName, workout: workout)
                             }
                         }
 

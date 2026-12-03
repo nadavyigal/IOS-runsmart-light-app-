@@ -648,7 +648,7 @@ private struct PlanWeekWorkoutRow: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.72)
                 if workout.coachLocked {
-                    CoachLockTag(coachName: CoachLockCopy.coachName(coachPresence.coach), fromCoach: workout.coachCreated)
+                    CoachLockTag(coachName: CoachLockCopy.coachName(coachPresence.coach), workout: workout)
                 }
             }
 

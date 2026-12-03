@@ -151,8 +151,12 @@ final class CoachWorkoutServiceTests: XCTestCase {
 
     func testRaceMapsToRacePaceType() {
         XCTAssertEqual(CoachWorkoutKind.race.dbType, "race-pace")
-        XCTAssertEqual(Set(CoachWorkoutKind.allCases.map(\.dbType)),
+        XCTAssertEqual(Set(CoachWorkoutKind.menu.map(\.dbType)),
                        ["easy", "long", "tempo", "intervals", "recovery", "race-pace", "rest"])
+        // C8.4: every type the server accepts maps back to a kind, so an edit keeps it.
+        for type in ["easy", "tempo", "intervals", "long", "time-trial", "hill", "rest", "race-pace", "recovery", "fartlek"] {
+            XCTAssertEqual(CoachWorkoutKind(dbType: type)?.dbType, type)
+        }
     }
 
     func testParamsEncodeEveryKeyWithNulls() throws {

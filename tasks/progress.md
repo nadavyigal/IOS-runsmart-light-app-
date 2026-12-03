@@ -1,3 +1,12 @@
+# 2026-12-03: Coach v2 C8.4, coach edits, moves and deletes workouts (iOS, draft PR)
+
+Current Phase: Coach Experience v2 R3; C8.2 draft PR #273; C8.4 built on top, draft PR, not merged.
+Active Story: C8.4 done in code; v2 read RPC migration written, not applied; Swap built but hidden.
+Next Recommended Story: Founder decides Swap and applying coach_get_athletes_workouts_v2; then hand test C8.2 + C8.4 together.
+Blockers: Until the v2 read is applied, coach plan stays read-only (v1 fallback). Swap decision open.
+Last Validation: 2026-12-03 full suite 1618 passed / 0 failed; coach suites 80 passed after review fixes; migration check clean.
+Last Updated: 2026-12-03
+
 # 2026-12-03: Coach v2 C8.4 planned, v2 read RPC decided
 
 Current Phase: Coach Experience v2 R3; C8.2 in draft PR #273; C8.4 plan on branch claude/c84-coach-edit-workouts.

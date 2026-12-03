@@ -1633,8 +1633,20 @@ extension DBWorkout {
             adjustedAt: adjustedAt.flatMap { Self.parseAdjustedDate($0) },
             adjustedReason: adjustedReason,
             coachLocked: locked,
-            coachCreated: isCoachCreated
+            coachCreated: isCoachCreated && !isCoachRest,
+            coachEdited: coachEdited,
+            coachRest: isCoachRest,
+            coachUpdatedAt: source == "coach" ? updatedAt.flatMap(Self.parseUpdatedAt) : nil
         )
+    }
+
+    /// Postgres `timestamptz` as PostgREST sends it, with or without fractional seconds.
+    static func parseUpdatedAt(_ value: String) -> Date? {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        if let date = formatter.date(from: value) { return date }
+        formatter.formatOptions = [.withInternetDateTime]
+        return formatter.date(from: value)
     }
 
     private static func parseAdjustedDate(_ value: String) -> Date? {

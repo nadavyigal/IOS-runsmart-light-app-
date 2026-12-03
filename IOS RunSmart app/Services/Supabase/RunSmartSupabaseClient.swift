@@ -251,8 +251,13 @@ struct DBWorkout: Codable, Sendable {
     /// M6a: an AI workout the coach changed ("Edited by {Coach}"). False when missing.
     let coachEdited: Bool
 
+    /// C8.4: `workouts.updated_at`, for the athlete's 48 h "Updated" pill on a coach row.
+    let updatedAt: String?
+
     /// C8.2: a workout the coach created ("From {Coach}"), not an edited AI one.
     var isCoachCreated: Bool { source == "coach" && !coachEdited }
+    /// C8.4 AC3: the coach deleted the workout; the day is a coach rest row.
+    var isCoachRest: Bool { source == "coach" && type.lowercased() == "rest" }
 
     enum CodingKeys: String, CodingKey {
         case id
@@ -274,6 +279,7 @@ struct DBWorkout: Codable, Sendable {
         case locked
         case source
         case coachEdited = "coach_edited"
+        case updatedAt = "updated_at"
     }
 
     init(from decoder: Decoder) throws {
@@ -297,6 +303,7 @@ struct DBWorkout: Codable, Sendable {
         locked = ((try? c.decodeIfPresent(Bool.self, forKey: .locked)) ?? nil) ?? false
         source = try? c.decodeIfPresent(String.self, forKey: .source)
         coachEdited = ((try? c.decodeIfPresent(Bool.self, forKey: .coachEdited)) ?? nil) ?? false
+        updatedAt = try? c.decodeIfPresent(String.self, forKey: .updatedAt)
     }
 }
 

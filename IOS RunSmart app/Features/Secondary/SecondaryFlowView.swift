@@ -426,7 +426,7 @@ private struct WorkoutDetailScaffold: View {
                     Text(workout.title)
                         .font(.title2.bold())
                     if workout.coachLocked {
-                        CoachLockTag(coachName: lockCoachName, fromCoach: workout.coachCreated)
+                        CoachLockTag(coachName: lockCoachName, workout: workout)
                     }
                     if !workout.detail.isEmpty {
                         Text(workout.detail)
@@ -564,12 +564,9 @@ private struct WorkoutDetailScaffold: View {
                         // C8.5 AC 3 / AC 5 (P4): RunSmart can't move, amend or reshuffle a coach-set row.
                         CoachLockReplyView(reply: lockReply)
                     } else {
-                        ActionRow(title: "Reschedule Workout", detail: "Move this session and preserve weekly balance.", symbol: "calendar.badge.clock") {
-                            router.open(.reschedule(workout))
-                        }
-                        ActionRow(title: "Amend Workout", detail: "Update distance, duration, pace, or notes.", symbol: "slider.horizontal.3") {
-                            router.open(.amendWorkout(workout))
-                        }
+                        // C8.4: the same component carries the coach's Edit / Move to… / Delete.
+                        WorkoutPlanActions.athlete(onReschedule: { router.open(.reschedule(workout)) },
+                                                   onAmend: { router.open(.amendWorkout(workout)) })
                     }
                     ActionRow(title: "Choose Route", detail: "Pick a route that matches the target effort.", symbol: "map") {
                         router.open(.routeSelector)
@@ -2701,34 +2698,6 @@ private struct FirstSyncActivityRow: View {
         .padding(8)
         .background(.white.opacity(0.04))
         .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-    }
-}
-
-private struct ActionRow: View {
-    var title: String
-    var detail: String
-    var symbol: String
-    var action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 12) {
-                RunSmartIconMark(size: 42, tint: .lime)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(title)
-                        .font(.headline)
-                    Text(detail)
-                        .font(.caption)
-                        .foregroundStyle(Color.mutedText)
-                }
-                Spacer()
-                RunSmartIconMark(size: 22, tint: .mutedText)
-            }
-            .padding(10)
-            .background(.white.opacity(0.045))
-            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-        }
-        .buttonStyle(.plain)
     }
 }
 

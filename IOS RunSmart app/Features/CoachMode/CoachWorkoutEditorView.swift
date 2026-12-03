@@ -1,8 +1,9 @@
 import Observation
 import SwiftUI
 
-// C8.2: the B2 workout editor sheet (UX spec §B.4, §B.8 B2 row, §B.9). Create only:
-// editing an existing workout is C8.4, steps are C8.3.
+// C8.2: the B2 workout editor sheet (UX spec §B.4, §B.8 B2 row, §B.9).
+// C8.4: the same sheet edits an existing workout (`coach_update_workout`, with its revision).
+// Steps are C8.3.
 
 /// How a save ended for the screen that opened the editor.
 enum CoachWorkoutEditorResult: Equatable {
@@ -10,6 +11,13 @@ enum CoachWorkoutEditorResult: Equatable {
     case saved
     /// Kept on this phone (offline). The opener shows the offline toast.
     case queued
+}
+
+/// The row a C8.4 edit starts from, and how to read it again for B11.
+struct CoachWorkoutEditTarget {
+    let workout: CoachWorkoutSummary
+    /// Reads the row again (B11 "Load latest" / "Keep mine"). Nil when it is gone.
+    let reload: @MainActor () async throws -> CoachWorkoutSummary?
 }
 
 @MainActor
@@ -21,24 +29,33 @@ final class CoachWorkoutEditorModel {
     /// The coach's "today" (the read screens use the coach's days; the server re-checks in the athlete's zone).
     let today: Date
     let calendar: Calendar
-    /// Days that already have a workout (loaded or queued). Occupied days get Edit in C8.4, not a second workout.
+    /// Days that already have a workout (loaded or queued). Occupied days get Edit, not a second workout.
     let takenDates: Set<String>
+    /// C8.4: rest rows by day. Adding on such a day replaces the rest row (`coach_update_workout`),
+    /// since the server keeps one row per day and a rest row is a row.
+    let restRows: [String: CoachWorkoutSummary]
+    /// C8.4: the row being edited. Nil for a new workout.
+    private(set) var editing: CoachWorkoutSummary?
     private(set) var isSaving = false
     /// A refused save, shown above Save. The draft is kept.
     private(set) var serverMessage: String?
     /// AC6: the link ended. The banner offers only Discard.
     private(set) var linkEnded = false
+    /// C8.4 B11: `edit_conflict`. The banner offers Load latest / Keep mine.
+    private(set) var conflict = false
 
-    @ObservationIgnored private let initialDraft: CoachWorkoutDraft
+    @ObservationIgnored private var initialDraft: CoachWorkoutDraft
     @ObservationIgnored private let service: any CoachWorkoutServing
     @ObservationIgnored private let outbox: CoachWorkoutOutbox
     @ObservationIgnored private let coachID: @MainActor () -> UUID?
     @ObservationIgnored private let tracker: (any AnalyticsTracking)?
+    @ObservationIgnored private let reload: (@MainActor () async throws -> CoachWorkoutSummary?)?
     /// One id per editor, so a retried Save can never add the workout twice.
     @ObservationIgnored private let workoutID = UUID()
 
     init(athleteID: UUID, athleteName: String, date: Date, today: Date = .now, calendar: Calendar,
-         takenDates: Set<String> = [], service: any CoachWorkoutServing = SupabaseCoachWorkoutService(),
+         takenDates: Set<String> = [], restRows: [String: CoachWorkoutSummary] = [:],
+         service: any CoachWorkoutServing = SupabaseCoachWorkoutService(),
          outbox: CoachWorkoutOutbox? = nil,
          coachID: @escaping @MainActor () -> UUID? = CoachFeedbackSession.currentCoachID,
          tracker: (any AnalyticsTracking)? = nil) {
@@ -51,13 +68,54 @@ final class CoachWorkoutEditorModel {
         self.today = today
         self.calendar = calendar
         self.takenDates = takenDates
+        self.restRows = restRows
         self.service = service
         self.outbox = outbox ?? .shared
         self.coachID = coachID
         self.tracker = tracker
+        self.reload = nil
+    }
+
+    /// C8.4: edit an existing workout. The date is fixed here; "Move to…" changes it.
+    init(athleteID: UUID, athleteName: String, edit target: CoachWorkoutEditTarget, today: Date = .now,
+         calendar: Calendar, service: any CoachWorkoutServing = SupabaseCoachWorkoutService(),
+         coachID: @escaping @MainActor () -> UUID? = CoachFeedbackSession.currentCoachID,
+         tracker: (any AnalyticsTracking)? = nil) {
+        let draft = CoachWorkoutDraft(workout: target.workout, calendar: calendar)
+        self.draft = draft
+        self.initialDraft = draft
+        self.athleteID = athleteID
+        self.athleteName = athleteName
+        self.today = today
+        self.calendar = calendar
+        self.takenDates = []
+        self.restRows = [:]
+        self.editing = target.workout
+        self.service = service
+        self.outbox = .shared
+        self.coachID = coachID
+        self.tracker = tracker
+        self.reload = target.reload
     }
 
     nonisolated deinit {}
+
+    var isEditing: Bool { editing != nil }
+
+    var title: String {
+        guard isEditing else { return CoachWorkoutCopy.header(athlete: athleteName) }
+        let weekday = draft.date.formatted(Date.FormatStyle(calendar: calendar, timeZone: calendar.timeZone).weekday(.wide))
+        return CoachWorkoutCopy.editHeader(weekday: weekday)
+    }
+
+    /// AC1: editing a RunSmart workout makes it the coach's.
+    var showsTakeOverLine: Bool {
+        guard let editing else { return false }
+        return editing.source != "coach"
+    }
+
+    /// The type menu, with the row's own type when it isn't one of the menu's.
+    var kinds: [CoachWorkoutKind] { CoachWorkoutKind.menu(including: draft.kind) }
 
     var dateRange: ClosedRange<Date> {
         let start = calendar.startOfDay(for: today)
@@ -66,13 +124,13 @@ final class CoachWorkoutEditorModel {
 
     var errors: [CoachWorkoutField: String] {
         var result = draft.errors(today: today, calendar: calendar)
-        if result[.date] == nil, takenDates.contains(CoachReadDay.iso(draft.date, calendar: calendar)) {
+        if !isEditing, result[.date] == nil, takenDates.contains(CoachReadDay.iso(draft.date, calendar: calendar)) {
             result[.date] = CoachWorkoutCopy.dateTaken
         }
         return result
     }
 
-    var canSave: Bool { errors.isEmpty && !isSaving && !linkEnded }
+    var canSave: Bool { errors.isEmpty && !isSaving && !linkEnded && !conflict }
     var hasChanges: Bool { draft != initialDraft }
     var isToday: Bool { calendar.isDate(draft.date, inSameDayAs: today) }
     var showsNoteCounter: Bool { draft.note.count >= CoachWorkoutDraft.noteCounterFrom }
@@ -87,6 +145,16 @@ final class CoachWorkoutEditorModel {
             serverMessage = CoachWorkoutCopy.couldNotSave
             return nil
         }
+        if let editing, let revision = editing.coachRevision {
+            return await update(draft.updateParams(workoutID: editing.id, revision: revision, calendar: calendar),
+                                sourceBefore: editing.source ?? "ai")
+        }
+        let day = CoachReadDay.iso(draft.date, calendar: calendar)
+        if let rest = restRows[day], let revision = rest.coachRevision {
+            // The day holds a rest row: fill it instead of adding a second row (the server allows one per day).
+            return await update(draft.updateParams(workoutID: rest.id, revision: revision, calendar: calendar),
+                                sourceBefore: rest.source ?? "ai", action: "create")
+        }
         isSaving = true
         defer { isSaving = false }
         serverMessage = nil
@@ -97,10 +165,10 @@ final class CoachWorkoutEditorModel {
         )
         switch await outbox.send(item, using: service) {
         case .saved:
-            track()
+            track(action: "create", sourceBefore: "none")
             return .saved
         case .queued:
-            track()
+            track(action: "create", sourceBefore: "none")
             return .queued
         case .failed(.linkEnded):
             linkEnded = true
@@ -114,9 +182,78 @@ final class CoachWorkoutEditorModel {
         }
     }
 
+    /// B11 "Load latest": the row as the server has it now. The coach's unsaved changes are dropped.
+    func loadLatest() async {
+        guard let reload else { return }
+        isSaving = true
+        defer { isSaving = false }
+        do {
+            guard let latest = try await reload() else {
+                conflict = false
+                serverMessage = CoachWorkoutCopy.couldNotSave
+                return
+            }
+            editing = latest
+            draft = CoachWorkoutDraft(workout: latest, calendar: calendar)
+            initialDraft = draft
+            conflict = false
+            serverMessage = latest.completed ? CoachWorkoutCopy.alreadyRan(athlete: athleteName) : nil
+        } catch {
+            serverMessage = CoachWorkoutCopy.couldNotSave
+        }
+    }
+
+    /// B11 "Keep mine": the same draft, saved against the latest revision.
+    func keepMine() async -> CoachWorkoutEditorResult? {
+        guard let reload else { return nil }
+        isSaving = true
+        let latest: CoachWorkoutSummary?
+        do {
+            latest = try await reload()
+        } catch {
+            isSaving = false
+            serverMessage = CoachWorkoutCopy.couldNotSave
+            return nil
+        }
+        isSaving = false
+        guard let latest, latest.coachRevision != nil else {
+            conflict = false
+            serverMessage = CoachWorkoutCopy.couldNotSave
+            return nil
+        }
+        guard !latest.completed else {
+            conflict = false
+            serverMessage = CoachWorkoutCopy.alreadyRan(athlete: athleteName)
+            return nil
+        }
+        editing = latest
+        conflict = false
+        return await save()
+    }
+
+    private func update(_ params: CoachUpdateWorkoutParams, sourceBefore: String,
+                        action: String = "update") async -> CoachWorkoutEditorResult? {
+        isSaving = true
+        defer { isSaving = false }
+        serverMessage = nil
+        do {
+            _ = try await service.update(params)
+            track(action: action, sourceBefore: sourceBefore)
+            return .saved
+        } catch {
+            switch CoachWorkoutError.map(error).forExistingWorkout() {
+            case .linkEnded: linkEnded = true
+            case .editConflict: conflict = true
+            case let failure:
+                serverMessage = failure.message(athlete: athleteName) ?? CoachWorkoutCopy.couldNotSave
+            }
+            return nil
+        }
+    }
+
     /// v1.3 §3.8. A queued save counts too: the coach saved it, and the queue sends it later.
-    private func track() {
-        CoachV2Analytics.track(.coachWorkoutSaved(action: "create", sourceBefore: "none", hasSteps: false),
+    private func track(action: String, sourceBefore: String) {
+        CoachV2Analytics.track(.coachWorkoutSaved(action: action, sourceBefore: sourceBefore, hasSteps: false),
                                to: tracker ?? Analytics.shared)
     }
 }
@@ -133,6 +270,14 @@ struct CoachWorkoutEditorView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     if model.linkEnded { linkEndedBanner }
+                    if model.conflict { conflictBanner }
+                    if model.showsTakeOverLine {
+                        Text(verbatim: CoachWorkoutCopy.takesOverAI)
+                            .font(.bodyMD)
+                            .foregroundStyle(Color.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityIdentifier("coachWorkout.takeOver")
+                    }
                     dateSection
                     typeSection
                     if model.draft.showsTarget {
@@ -153,7 +298,7 @@ struct CoachWorkoutEditorView: View {
                 .disabled(model.isSaving)
             }
             .background(Color.surfaceBase.ignoresSafeArea())
-            .navigationTitle(Text(verbatim: CoachWorkoutCopy.header(athlete: model.athleteName)))
+            .navigationTitle(Text(verbatim: model.title))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -185,12 +330,27 @@ struct CoachWorkoutEditorView: View {
 
     private var dateSection: some View {
         fieldCard(error: model.errors[.date]) {
-            DatePicker(selection: binding(\.date), in: model.dateRange, displayedComponents: .date) {
-                Text("Date").font(.bodyLG)
+            if model.isEditing {
+                // The day changes through "Move to…" (B5), which has its own undo.
+                HStack {
+                    Text("Date").font(.bodyLG)
+                    Spacer()
+                    Text(model.draft.date.formatted(Date.FormatStyle(calendar: model.calendar, timeZone: model.calendar.timeZone)
+                        .weekday(.abbreviated).day().month(.abbreviated)))
+                        .font(.bodyLG)
+                        .foregroundStyle(Color.textSecondary)
+                }
+                .frame(minHeight: 44)
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("coachWorkout.date")
+            } else {
+                DatePicker(selection: binding(\.date), in: model.dateRange, displayedComponents: .date) {
+                    Text("Date").font(.bodyLG)
+                }
+                .environment(\.calendar, model.calendar)
+                .frame(minHeight: 44)
+                .accessibilityIdentifier("coachWorkout.date")
             }
-            .environment(\.calendar, model.calendar)
-            .frame(minHeight: 44)
-            .accessibilityIdentifier("coachWorkout.date")
             if model.isToday {
                 Text(verbatim: CoachWorkoutCopy.todayWarning(athlete: model.athleteName))
                     .font(.bodyMD)
@@ -208,7 +368,7 @@ struct CoachWorkoutEditorView: View {
                 Text("Type").font(.bodyLG).accessibilityHidden(true)
                 Spacer()
                 Picker("Type", selection: binding(\.kind)) {
-                    ForEach(CoachWorkoutKind.allCases) { kind in
+                    ForEach(model.kinds) { kind in
                         Text(kind.label).tag(kind)
                     }
                 }
@@ -340,6 +500,36 @@ struct CoachWorkoutEditorView: View {
         .accessibilityIdentifier("coachWorkout.save")
     }
 
+    /// B11: the row changed since this editor opened (another phone, or a held move that just landed).
+    private var conflictBanner: some View {
+        ContentCard {
+            VStack(alignment: .leading, spacing: 12) {
+                Text(verbatim: CoachWorkoutCopy.changedElsewhere)
+                    .foregroundStyle(Color.textPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: 12) {
+                    Button(CoachWorkoutCopy.loadLatest) {
+                        Task { await model.loadLatest() }
+                    }
+                    .buttonStyle(.bordered)
+                    .frame(minHeight: 44)
+                    .accessibilityIdentifier("coachWorkout.loadLatest")
+                    Button(CoachWorkoutCopy.keepMine) {
+                        Task {
+                            guard let result = await model.keepMine() else { return }
+                            onFinish(result)
+                            dismiss()
+                        }
+                    }
+                    .buttonStyle(NeonButtonStyle())
+                    .accessibilityIdentifier("coachWorkout.keepMine")
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .accessibilityIdentifier("coachWorkout.conflict")
+    }
+
     private var linkEndedBanner: some View {
         ContentCard {
             VStack(alignment: .leading, spacing: 12) {
@@ -389,6 +579,8 @@ struct CoachAddWorkoutContext {
     let takenDates: Set<String>
     /// AC7: the athlete's app isn't v2 yet.
     let needsLatestApp: Bool
+    /// C8.4: rest rows by day; adding there fills the rest row.
+    var restRows: [String: CoachWorkoutSummary] = [:]
     let onFinish: (CoachWorkoutEditorResult) -> Void
 
     /// The first free day from today on, within the picker's reach. Today when all are taken.
@@ -514,3 +706,158 @@ struct CoachPendingWorkoutsList: View {
     )
 }
 #endif
+
+// MARK: C8.4 edit, move, delete
+
+/// What the day detail needs to change an athlete's upcoming workouts. Built by the athlete detail;
+/// nil when the v2 read isn't on the server (then the coach screens stay read-only).
+struct CoachWorkoutActionsContext {
+    let athleteName: String
+    let calendar: Calendar
+    let today: Date
+    /// AC3: the B7 confirm adds "Only {Athlete}'s plan changes." on a group plan.
+    let isGroupPlan: Bool
+    /// The athlete's rows from today through today + 27, rest rows included.
+    let upcoming: [CoachWorkoutSummary]
+    let isHeld: (UUID) -> Bool
+    /// Starts the 5 s undo window and returns to the athlete, where the toast shows.
+    let hold: (CoachWorkoutChange, String) -> Void
+    let reload: @MainActor (CoachWorkoutSummary) async throws -> CoachWorkoutSummary?
+    let onEdited: (CoachWorkoutEditorResult) -> Void
+
+    var todayISO: String { CoachReadDay.iso(today, calendar: calendar) }
+
+    /// AC1: a future, not-completed row with a revision. Today counts (the editor warns about it).
+    func canChange(_ workout: CoachWorkoutSummary) -> Bool {
+        workout.isEditable && workout.scheduledDate >= todayISO && !isHeld(workout.id)
+    }
+
+    func weekday(_ iso: String, style: Date.FormatStyle.Symbol.Weekday = .wide) -> String {
+        guard let date = CoachWorkoutDraft.date(iso, calendar: calendar) else { return iso }
+        return date.formatted(Date.FormatStyle(calendar: calendar, timeZone: calendar.timeZone).weekday(style))
+    }
+
+    func typeLabel(_ workout: CoachWorkoutSummary) -> String {
+        CoachWorkoutKind(dbType: workout.type)?.label ?? CoachMetricFormat.workoutTitle(workout.type)
+    }
+
+    /// "5 km" or "30 min"; nil for rest or a row with neither.
+    func metric(_ workout: CoachWorkoutSummary) -> String? {
+        if workout.plannedDistance > 0 { return "\(CoachWorkoutFormat.distance(workout.plannedDistance)) km" }
+        if let minutes = workout.plannedDurationMinutes, minutes > 0 { return "\(minutes) min" }
+        return nil
+    }
+
+    func deleteMessage() -> String {
+        let body = CoachWorkoutCopy.deleteBody(athlete: athleteName)
+        return isGroupPlan ? body + " " + CoachWorkoutCopy.onlyThisAthlete(athlete: athleteName) : body
+    }
+}
+
+/// "Set by you": the coach's own locked row (canvas row 4).
+struct CoachSetByYouTag: View {
+    var body: some View {
+        Label(CoachWorkoutCopy.setByYou, systemImage: "lock.fill")
+            .font(.labelLG)
+            .foregroundStyle(Color.textSecondary)
+            .accessibilityIdentifier("coachWorkout.setByYou")
+    }
+}
+
+/// B5: pick a day from today to today + 27. B6 and the blocked case are handled by the caller.
+struct CoachMoveWorkoutSheet: View {
+    let workout: CoachWorkoutSummary
+    let context: CoachWorkoutActionsContext
+    /// Returns an inline message when the day can't be used; nil when the sheet may close.
+    let onPick: (String) -> String?
+    @Environment(\.dismiss) private var dismiss
+    @State private var date: Date
+    @State private var message: String?
+
+    init(workout: CoachWorkoutSummary, context: CoachWorkoutActionsContext, onPick: @escaping (String) -> String?) {
+        self.workout = workout
+        self.context = context
+        self.onPick = onPick
+        _date = State(initialValue: CoachWorkoutDraft.date(workout.scheduledDate, calendar: context.calendar) ?? context.today)
+    }
+
+    private var range: ClosedRange<Date> {
+        let start = context.calendar.startOfDay(for: context.today)
+        return start...(context.calendar.date(byAdding: .day, value: CoachWorkoutDraft.maxDaysAhead, to: start) ?? start)
+    }
+
+    var body: some View {
+        NavigationStack {
+            VStack(alignment: .leading, spacing: 12) {
+                DatePicker("Day", selection: $date, in: range, displayedComponents: .date)
+                    .datePickerStyle(.graphical)
+                    .environment(\.calendar, context.calendar)
+                    .tint(Color.accentPrimary)
+                    .onChange(of: date) { _, _ in message = nil }
+                    .accessibilityIdentifier("coachWorkout.moveDate")
+                if let message {
+                    Text(verbatim: message)
+                        .font(.bodyMD)
+                        .foregroundStyle(Color.accentHeart)
+                        .accessibilityIdentifier("coachWorkout.moveMessage")
+                }
+                Button {
+                    let iso = CoachReadDay.iso(date, calendar: context.calendar)
+                    if let refusal = onPick(iso) { message = refusal } else { dismiss() }
+                } label: {
+                    Text("Move").frame(maxWidth: .infinity, minHeight: 20)
+                }
+                .buttonStyle(NeonButtonStyle())
+                .accessibilityIdentifier("coachWorkout.moveConfirm")
+                Spacer(minLength: 0)
+            }
+            .padding()
+            .background(Color.surfaceBase.ignoresSafeArea())
+            .navigationTitle(Text(verbatim: CoachWorkoutCopy.moveTitle(type: context.typeLabel(workout))))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(CoachWorkoutCopy.cancel) { dismiss() }
+                        .frame(minWidth: 44, minHeight: 44)
+                }
+            }
+        }
+        .preferredColorScheme(.dark)
+        .presentationDetents([.large])
+    }
+}
+
+/// B6: the chosen day has a workout.
+struct CoachMoveConflict: Identifiable, Equatable {
+    let id = UUID()
+    let mover: CoachWorkoutSummary
+    let occupant: CoachWorkoutSummary
+}
+
+/// The toast's text and its Undo, for a held change.
+struct CoachUndoToast: View {
+    let text: String
+    var onUndo: (() -> Void)?
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Text(verbatim: text)
+                .font(.bodyMD)
+                .foregroundStyle(Color.textPrimary)
+                .fixedSize(horizontal: false, vertical: true)
+            if let onUndo {
+                Button(CoachWorkoutCopy.undo, action: onUndo)
+                    .font(.bodyMD.weight(.semibold))
+                    .foregroundStyle(Color.accentPrimary)
+                    .frame(minWidth: 44, minHeight: 44)
+                    .accessibilityIdentifier("coachWorkout.undo")
+            }
+        }
+        .padding(.leading, 16)
+        .padding(.trailing, onUndo == nil ? 16 : 6)
+        .padding(.vertical, onUndo == nil ? 12 : 0)
+        .background(Color.surfaceElevated, in: Capsule())
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("coachWorkout.toast")
+    }
+}

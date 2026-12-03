@@ -3,16 +3,47 @@ import SwiftUI
 // C8.5: what the athlete sees when a coach lock blocks a change (spec §C.5 P3–P5).
 
 /// P3 lock glyph with "Set by {Coach}", or "From {Coach}" for a workout the coach created (C8.2 AC4).
+/// C8.4 (G7): "Edited by {Coach}" for a RunSmart workout the coach changed, "Rest (from {Coach})"
+/// for a day the coach cleared, and a 48 h "Updated" pill beside the permanent tag.
 struct CoachLockTag: View {
     var coachName: String
     var fromCoach = false
+    var edited = false
+    var rest = false
+    var recentlyUpdated = false
+
+    static func text(coachName: String, fromCoach: Bool, edited: Bool, rest: Bool) -> String {
+        if rest { return CoachWorkoutCopy.restFrom(coachName) }
+        if fromCoach { return CoachWorkoutCopy.fromCoach(coachName) }
+        if edited { return CoachWorkoutCopy.editedBy(coachName) }
+        return CoachLockCopy.setBy(coach: coachName)
+    }
 
     var body: some View {
-        Label(fromCoach ? CoachWorkoutCopy.fromCoach(coachName) : CoachLockCopy.setBy(coach: coachName),
-              systemImage: "lock.fill")
-            .font(.caption.weight(.semibold))
-            .foregroundStyle(Color.textSecondary)
-            .accessibilityIdentifier("coachLock.tag")
+        HStack(spacing: 6) {
+            Label(Self.text(coachName: coachName, fromCoach: fromCoach, edited: edited, rest: rest),
+                  systemImage: "lock.fill")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(Color.textSecondary)
+                .accessibilityIdentifier("coachLock.tag")
+            if recentlyUpdated {
+                Text(CoachWorkoutCopy.updatedPill)
+                    .font(.caption2.weight(.bold))
+                    .foregroundStyle(Color.surfaceBase)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
+                    .background(Color.accentPrimary, in: Capsule())
+                    .accessibilityIdentifier("coachLock.updated")
+            }
+        }
+    }
+}
+
+extension CoachLockTag {
+    /// The tag for one athlete row.
+    init(coachName: String, workout: WorkoutSummary) {
+        self.init(coachName: coachName, fromCoach: workout.coachCreated, edited: workout.coachEdited,
+                  rest: workout.coachRest, recentlyUpdated: workout.showsCoachUpdatedPill())
     }
 }
 

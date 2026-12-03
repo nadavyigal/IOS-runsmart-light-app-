@@ -1,4 +1,4 @@
-## 2026-12-03 — C8.4 Coach edits, moves and deletes upcoming workouts (plan, not started)
+## 2026-12-03 — C8.4 Coach edits, moves and deletes upcoming workouts (built, draft PR, not merged)
 
 Founder yes to start C8.4 (relayed 2026-12-03). Founder yes 2026-12-03: add a NEW read RPC as an unapplied migration file in this PR. Do not change v1. Applying it to production needs a separate yes.
 Stacked on C8.2 (PR #273, branch `claude/c82-coach-add-workout-97fbbd`). Open this PR with base = that branch.
@@ -6,18 +6,20 @@ Spec: v1.3 C8.4 AC1-7, UX spec §B.6, §B.11 C8.4. Canvas: https://claude.ai/art
 
 Why the migration: `coach_update_workout`, `coach_move_workout` and `coach_delete_workout` need `p_revision` = the row's `coach_revision`. `coach_get_athletes_workouts` (v1) returns no revision, source or locked, and RLS `workouts_owner_access` blocks coach reads (checked in production 2026-12-03, read-only).
 
-- [ ] Migration file (unapplied): `supabase/migrations/<ts>_coach_get_athletes_workouts_v2.sql`. Copy v1's body and consent checks from `20261122120000_workout_adherence_state.sql` (latest v1), add `source, locked, coach_edited, coach_revision, workout_structure, intensity, athlete_change, original_date`. Same grants as v1. Rollback file in `supabase/rollback/`. Run `scripts/check_migrations.py`. Mirror to web repo later.
-- [ ] `CoachReadService`: try v2, fall back to v1 on PGRST202 (then the coach screens are read-only, no Edit/Move/Delete).
-- [ ] `CoachWorkoutService`: update / move / delete params and calls; map `edit_conflict` (40001), `workout_not_editable` (completed: "{Athlete} already ran this workout, so it can't be changed."), `date_taken`.
-- [ ] Editor edit mode: header "Edit {weekday}'s workout", prefill from the row, AI row shows "Saving makes this your workout. RunSmart won't change it." (use `RunSmartBrand.appName`).
-- [ ] Day chip / day detail menu: Edit, Move to… (B5 date picker), Delete (B7 confirm; group athlete adds "Only {Athlete}'s plan changes.").
-- [ ] B6 on an occupied day: Swap days / Replace it / Cancel; past or completed occupants not offered.
-- [ ] 5 s "… · Undo" toast for move, delete, swap: no RPC until it expires (AC4).
-- [ ] B11 on `edit_conflict`: "This workout changed on another phone." with Load latest / Keep mine.
-- [ ] Coach rows: "Set by you" lock tag from v2 `locked`.
-- [ ] Athlete side: "Edited by {Coach}" permanent tag when `coach_edited`; deleted day shows "Rest (from {Coach})"; 48 h "Updated" pill (AC7).
-- [ ] Tests, full suite on iPhone 17 sim, screenshots, one code-reviewer agent, draft PR.
+- [x] Migration file (unapplied): `supabase/migrations/<ts>_coach_get_athletes_workouts_v2.sql`. Copy v1's body and consent checks from `20261122120000_workout_adherence_state.sql` (latest v1), add `source, locked, coach_edited, coach_revision, workout_structure, intensity, athlete_change, original_date`. Same grants as v1. Rollback file in `supabase/rollback/`. Run `scripts/check_migrations.py`. Mirror to web repo later.
+- [x] `CoachReadService`: try v2, fall back to v1 on PGRST202 (then the coach screens are read-only, no Edit/Move/Delete).
+- [x] `CoachWorkoutService`: update / move / delete params and calls; map `edit_conflict` (40001), `workout_not_editable` (completed: "{Athlete} already ran this workout, so it can't be changed."), `date_taken`.
+- [x] Editor edit mode: header "Edit {weekday}'s workout", prefill from the row, AI row shows "Saving makes this your workout. RunSmart won't change it." (use `RunSmartBrand.appName`).
+- [x] Day chip / day detail menu: Edit, Move to… (B5 date picker), Delete (B7 confirm; group athlete adds "Only {Athlete}'s plan changes.").
+- [x] B6 on an occupied day (Replace built; Swap built but hidden by `CoachWorkoutMovePolicy.offersSwap = false` until the founder decides): Swap days / Replace it / Cancel; past or completed occupants not offered.
+- [x] 5 s "… · Undo" toast for move, delete, swap: no RPC until it expires (AC4).
+- [x] B11 on `edit_conflict`: "This workout changed on another phone." with Load latest / Keep mine.
+- [x] Coach rows: "Set by you" lock tag from v2 `locked`.
+- [x] Athlete side: "Edited by {Coach}" permanent tag when `coach_edited`; deleted day shows "Rest (from {Coach})"; 48 h "Updated" pill (AC7).
+- [x] Tests, full suite on iPhone 17 sim, screenshots, one code-reviewer agent, draft PR.
 - Open question to raise before coding Swap: no swap RPC exists; a swap is two moves through a free day, which can fail halfway. Ask the founder whether to ship Swap or only Replace in C8.4.
+- Build notes (2026-12-03): the server keeps one row per day and a delete leaves a coach rest row, so Replace, Swap and "move onto a rest day" are two RPCs each (update the target row with the workout's fields, then delete or update the other). A failed second call shows "Only part of the change saved. Check both days." and reloads. Swap is the same shape, built, hidden behind `offersSwap`.
+- Not built: offline queue for edit / move / delete (they need the live revision; an offline save shows "Couldn't save. Try again"). VoiceOver keeps the undo toast for 5 s, not until dismissed (§B.9 [ASSUMPTION]). The 48 h "Updated" pill reads `workouts.updated_at`, which any write to a coach row bumps (fine for unrun rows; completed rows never show it).
 
 ## 2026-12-03 — C8.2 Coach creates a simple workout (founder OK 2026-12-03, built)
 

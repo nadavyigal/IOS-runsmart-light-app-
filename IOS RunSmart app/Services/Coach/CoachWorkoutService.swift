@@ -8,13 +8,34 @@ import Supabase
 
 nonisolated enum CoachWorkoutRPC {
     static let create = "coach_create_workout"
+    /// C8.4. Each takes `p_revision` (the row's `coach_revision` from the v2 read) and returns the new one.
+    static let update = "coach_update_workout"
+    static let move = "coach_move_workout"
+    static let delete = "coach_delete_workout"
 }
 
 /// The B2 type menu. `dbType` is the `workouts.type` value the RPC accepts.
 nonisolated enum CoachWorkoutKind: String, CaseIterable, Codable, Identifiable, Sendable {
     case easy, long, tempo, intervals, recovery, race, rest
+    /// C8.4: types RunSmart plans also use. Not in the add menu; kept when the coach edits such a workout.
+    case hill, fartlek, timeTrial = "time-trial"
 
     var id: String { rawValue }
+
+    /// The B2 type menu (§B.4).
+    static let menu: [CoachWorkoutKind] = [.easy, .long, .tempo, .intervals, .recovery, .race, .rest]
+
+    /// The menu, plus `current` when it is one of the extra types (editing a RunSmart hill workout).
+    static func menu(including current: CoachWorkoutKind) -> [CoachWorkoutKind] {
+        menu.contains(current) ? menu : menu + [current]
+    }
+
+    /// A `workouts.type` value. Nil for a type the coach editor doesn't know.
+    init?(dbType: String) {
+        let value = dbType.trimmingCharacters(in: .whitespaces).lowercased()
+        if value == "race-pace" { self = .race; return }
+        self.init(rawValue: value)
+    }
 
     var label: String {
         switch self {
@@ -25,6 +46,9 @@ nonisolated enum CoachWorkoutKind: String, CaseIterable, Codable, Identifiable, 
         case .recovery: "Recovery"
         case .race: "Race"
         case .rest: "Rest"
+        case .hill: "Hill"
+        case .fartlek: "Fartlek"
+        case .timeTrial: "Time trial"
         }
     }
 
@@ -46,6 +70,9 @@ nonisolated enum CoachWorkoutKind: String, CaseIterable, Codable, Identifiable, 
         case .recovery: "Recovery run"
         case .race: "Race pace run"
         case .rest: "Rest day"
+        case .hill: "Hill repeats"
+        case .fartlek: "Fartlek run"
+        case .timeTrial: "Time trial"
         }
     }
 }
@@ -99,6 +126,92 @@ nonisolated enum CoachWorkoutCopy {
         BidiText.fill("{Athlete} needs the latest {App}", ["Athlete": athlete, "App": RunSmartBrand.appName])
     }
 
+    // C8.4 (UX spec §B.6, plan v1.3 C8.4).
+    static let edit = "Edit"
+    static let moveTo = "Move to…"
+    static let editDetail = "Change the type, distance, pace or note."
+    static let moveDetail = "Pick another day in the next 4 weeks."
+    static let delete = "Delete"
+    static let cancel = "Cancel"
+    static let undo = "Undo"
+    static let swapDays = "Swap days"
+    static let replaceIt = "Replace it"
+    static let loadLatest = "Load latest"
+    static let keepMine = "Keep mine"
+    static let setByYou = "Set by you"
+    static let changedElsewhere = "This workout changed on another phone."
+    static let partlySaved = "Only part of the change saved. Check both days."
+    static let deletedToast = "Deleted"
+    static let saved = "Saved"
+
+    static func editHeader(weekday: String) -> String {
+        BidiText.fill("Edit {Weekday}'s workout", ["Weekday": weekday])
+    }
+
+    /// AC1: shown in the editor when the row is a RunSmart (AI) workout.
+    @MainActor
+    static var takesOverAI: String {
+        BidiText.fill("Saving makes this your workout. {App} won't change it.", ["App": RunSmartBrand.appName])
+    }
+
+    static func alreadyRan(athlete: String) -> String {
+        BidiText.fill("{Athlete} already ran this workout, so it can't be changed.", ["Athlete": athlete])
+    }
+
+    static func movedTo(weekday: String) -> String {
+        BidiText.fill("Moved to {Weekday}", ["Weekday": weekday])
+    }
+
+    static func swapped(weekday: String) -> String {
+        BidiText.fill("Swapped with {Weekday}", ["Weekday": weekday])
+    }
+
+    static func replaced(weekday: String) -> String {
+        BidiText.fill("Replaced {Weekday}'s workout", ["Weekday": weekday])
+    }
+
+    static func moveTitle(type: String) -> String {
+        BidiText.fill("Move {Type} to", ["Type": type])
+    }
+
+    /// B6 title: "{Weekday} already has {type} {metric}".
+    static func occupied(weekday: String, type: String, metric: String?) -> String {
+        guard let metric, !metric.isEmpty else {
+            return BidiText.fill("{Weekday} already has {Type}", ["Weekday": weekday, "Type": type])
+        }
+        return BidiText.fill("{Weekday} already has {Type} {Metric}", ["Weekday": weekday, "Type": type, "Metric": metric])
+    }
+
+    static func replaceYour(type: String) -> String {
+        BidiText.fill("Replace your {Type}", ["Type": type])
+    }
+
+    /// B7.
+    static func deleteTitle(weekday: String, type: String, athlete: String) -> String {
+        BidiText.fill("Delete {Weekday}'s {Type} for {Athlete}?", ["Weekday": weekday, "Type": type, "Athlete": athlete])
+    }
+
+    static func deleteBody(athlete: String) -> String {
+        BidiText.fill("{Athlete} will see a rest day.", ["Athlete": athlete])
+    }
+
+    static func onlyThisAthlete(athlete: String) -> String {
+        BidiText.fill("Only {Athlete}'s plan changes.", ["Athlete": athlete])
+    }
+
+    /// Athlete side, G7 tags.
+    static func editedBy(_ coach: String) -> String {
+        BidiText.fill("Edited by {Coach}", ["Coach": coach])
+    }
+
+    static func restFrom(_ coach: String) -> String {
+        BidiText.fill("Rest (from {Coach})", ["Coach": coach])
+    }
+
+    static let updatedPill = "Updated"
+
+    static func toastWithUndo(_ text: String) -> String { "\(text) · \(undo)" }
+
     static func noPlan(athlete: String) -> String {
         BidiText.fill("{Athlete} doesn't have a plan yet.", ["Athlete": athlete])
     }
@@ -133,6 +246,76 @@ nonisolated struct CoachWorkoutDraft: Equatable, Codable, Sendable {
     var paceFrom = 300
     var paceTo = 330
     var note = ""
+
+    /// C8.4: set by `init(workout:)`. Steps and intensity carried over from the row while the type
+    /// and target stay as they were; any change to those drops them (the simple editor has no steps).
+    var keptStructure: String?
+    var keptIntensity: String?
+    /// The planned fields as loaded, to tell whether `keptStructure` still describes the workout.
+    var loadedPlan: CoachWorkoutPlanKey?
+
+    init(date: Date) {
+        self.date = date
+    }
+
+    /// C8.4 edit: the editor opens on the row as it is. C8.2 wrote "summary\n\nnote" into notes, so a
+    /// leading summary that matches the fields is not shown as the coach's note.
+    init(workout: CoachWorkoutSummary, calendar: Calendar) {
+        self.init(date: CoachWorkoutDraft.date(workout.scheduledDate, calendar: calendar) ?? calendar.startOfDay(for: .now))
+        kind = CoachWorkoutKind(dbType: workout.type) ?? .easy
+        if workout.plannedDistance > 0 {
+            target = .distance
+            distanceText = CoachWorkoutFormat.distance(workout.plannedDistance)
+        } else if let minutes = workout.plannedDurationMinutes, minutes > 0 {
+            target = .time
+            minutesText = String(minutes)
+        }
+        let paragraphs = (workout.notes ?? "").components(separatedBy: "\n\n")
+        let head = paragraphs.first ?? ""
+        if let pace = workout.targetPace, pace > 0 {
+            usesPace = true
+            let range = CoachWorkoutDraft.paceRange(in: head)
+            let rounded = CoachWorkoutDraft.nearestOption(pace)
+            paceFrom = range?.from ?? rounded
+            paceTo = range?.to ?? rounded
+        }
+        if head == summary || (kind == .rest && head == kind.title) {
+            note = paragraphs.dropFirst().joined(separator: "\n\n")
+        } else {
+            note = workout.notes ?? ""
+        }
+        keptStructure = workout.workoutStructure
+        keptIntensity = workout.intensity
+        loadedPlan = planKey
+    }
+
+    /// What decides whether the loaded steps still fit: type, target and pace.
+    var planKey: CoachWorkoutPlanKey {
+        CoachWorkoutPlanKey(kind: kind, target: showsTarget ? target : nil,
+                            distance: showsTarget && target == .distance ? distanceKm : nil,
+                            minutes: showsTarget && target == .time ? minutes : nil,
+                            pace: showsTarget && usesPace ? (paceFrom + paceTo) / 2 : nil)
+    }
+
+    static func date(_ iso: String, calendar: Calendar) -> Date? {
+        let parser = DateFormatter()
+        parser.calendar = calendar
+        parser.timeZone = calendar.timeZone
+        parser.locale = Locale(identifier: "en_US_POSIX")
+        parser.dateFormat = "yyyy-MM-dd"
+        return parser.date(from: iso).map { calendar.startOfDay(for: $0) }
+    }
+
+    /// "4:50–5:10 /km" in a C8.2 summary.
+    static func paceRange(in text: String) -> (from: Int, to: Int)? {
+        guard let match = text.firstMatch(of: /(\d{1,2}):(\d{2})–(\d{1,2}):(\d{2}) \/km/),
+              let m1 = Int(match.1), let s1 = Int(match.2), let m2 = Int(match.3), let s2 = Int(match.4) else { return nil }
+        return (m1 * 60 + s1, m2 * 60 + s2)
+    }
+
+    static func nearestOption(_ seconds: Int) -> Int {
+        CoachWorkoutFormat.paceOptions.min { abs($0 - seconds) < abs($1 - seconds) } ?? seconds
+    }
 
     var distanceKm: Double? {
         let text = distanceText.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ",", with: ".")
@@ -211,6 +394,27 @@ nonisolated struct CoachWorkoutDraft: Equatable, Codable, Sendable {
             p_notes: notesText, p_workout_structure: nil, p_intensity: nil
         )
     }
+}
+
+nonisolated extension CoachWorkoutDraft {
+    /// C8.4: `coach_update_workout` for the loaded row, with the same field rules as create.
+    func updateParams(workoutID: UUID, revision: Int, calendar: Calendar) -> CoachUpdateWorkoutParams {
+        let create = params(athleteID: workoutID, workoutID: workoutID, calendar: calendar)
+        let keeps = loadedPlan != nil && loadedPlan == planKey
+        return CoachUpdateWorkoutParams(
+            p_id: workoutID, p_revision: revision, p_type: create.p_type, p_distance: create.p_distance,
+            p_duration: create.p_duration, p_pace: create.p_pace, p_notes: create.p_notes,
+            p_workout_structure: keeps ? keptStructure : nil, p_intensity: keeps ? keptIntensity : nil
+        )
+    }
+}
+
+nonisolated struct CoachWorkoutPlanKey: Equatable, Codable, Sendable {
+    let kind: CoachWorkoutKind
+    let target: CoachWorkoutTarget?
+    let distance: Double?
+    let minutes: Int?
+    let pace: Int?
 }
 
 nonisolated enum CoachWorkoutField: String, Hashable, Sendable {
@@ -303,6 +507,13 @@ nonisolated enum CoachWorkoutError: Error, Equatable, Sendable {
     case rejected
     /// PGRST202: the RPC is not deployed on this server.
     case unavailable
+    /// C8.4 `edit_conflict`: the row changed since the coach loaded it (B11).
+    case editConflict
+    /// C8.4: `workout_not_editable` on an existing workout: the athlete ran it meanwhile (AC6),
+    /// or its day has passed. The editor maps `.pastDay` to this for edit, move and delete.
+    case alreadyRan
+    /// `workout_not_found`: deleted, or its plan was replaced.
+    case notFound
 
     static func map(_ error: Error) -> CoachWorkoutError {
         if let known = error as? CoachWorkoutError { return known }
@@ -319,6 +530,8 @@ nonisolated enum CoachWorkoutError: Error, Equatable, Sendable {
         case "no_active_plan": return .noActivePlan
         case "invalid_workout":
             return postgrest.detail == "date" ? .pastDay : .rejected
+        case "edit_conflict": return .editConflict
+        case "workout_not_found": return .notFound
         case "invalid_structure", "bad_workout_id": return .rejected
         // The session dropped mid-save: keep it for the coach to send once signed in again.
         case "not authenticated": return .notSent
@@ -339,14 +552,26 @@ nonisolated enum CoachWorkoutError: Error, Equatable, Sendable {
         case .dateTaken: CoachWorkoutCopy.dateTaken
         case .pastDay: CoachWorkoutCopy.pickLaterDay
         case .noActivePlan: CoachWorkoutCopy.noPlan(athlete: athlete)
-        case .rejected, .unavailable: CoachWorkoutCopy.couldNotSave
+        case .rejected, .unavailable, .notFound: CoachWorkoutCopy.couldNotSave
+        case .editConflict: CoachWorkoutCopy.changedElsewhere
+        case .alreadyRan: CoachWorkoutCopy.alreadyRan(athlete: athlete)
         }
+    }
+
+    /// C8.4: a write on an existing row. A past-or-completed refusal means the athlete ran it
+    /// (the coach only gets these actions on today-or-later rows), unless the new date itself is past.
+    func forExistingWorkout(newDateIsPast: Bool = false) -> CoachWorkoutError {
+        self == .pastDay && !newDateIsPast ? .alreadyRan : self
     }
 }
 
 nonisolated protocol CoachWorkoutServing: Sendable {
     /// Returns the row's coach revision (1). A retry with the same `p_id` returns it again, never a second row.
     func create(_ params: CoachCreateWorkoutParams) async throws -> Int
+    /// C8.4. Each returns the row's new `coach_revision`.
+    func update(_ params: CoachUpdateWorkoutParams) async throws -> Int
+    func move(_ params: CoachMoveWorkoutParams) async throws -> Int
+    func delete(_ params: CoachDeleteWorkoutParams) async throws -> Int
 }
 
 nonisolated struct SupabaseCoachWorkoutService: CoachWorkoutServing {
@@ -356,14 +581,96 @@ nonisolated struct SupabaseCoachWorkoutService: CoachWorkoutServing {
             .execute()
             .value
     }
+
+    func update(_ params: CoachUpdateWorkoutParams) async throws -> Int {
+        try await SupabaseManager.client.rpc(CoachWorkoutRPC.update, params: params).execute().value
+    }
+
+    func move(_ params: CoachMoveWorkoutParams) async throws -> Int {
+        try await SupabaseManager.client.rpc(CoachWorkoutRPC.move, params: params).execute().value
+    }
+
+    func delete(_ params: CoachDeleteWorkoutParams) async throws -> Int {
+        try await SupabaseManager.client.rpc(CoachWorkoutRPC.delete, params: params).execute().value
+    }
+}
+
+/// `coach_update_workout`: every planned field is sent, nulls included (the RPC replaces them all).
+nonisolated struct CoachUpdateWorkoutParams: Encodable, Equatable, Sendable {
+    let p_id: UUID
+    let p_revision: Int
+    let p_type: String
+    let p_distance: Double
+    let p_duration: Int?
+    let p_pace: Int?
+    let p_notes: String?
+    /// Raw JSON text of the steps to keep, or nil for none. Sent as a JSON object, never a string.
+    let p_workout_structure: String?
+    let p_intensity: String?
+
+    enum CodingKeys: String, CodingKey {
+        case p_id, p_revision, p_type, p_distance, p_duration, p_pace, p_notes, p_workout_structure, p_intensity
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(p_id, forKey: .p_id)
+        try c.encode(p_revision, forKey: .p_revision)
+        try c.encode(p_type, forKey: .p_type)
+        try c.encode(p_distance, forKey: .p_distance)
+        try c.encode(p_duration, forKey: .p_duration)
+        try c.encode(p_pace, forKey: .p_pace)
+        try c.encode(p_notes, forKey: .p_notes)
+        if let raw = p_workout_structure?.data(using: .utf8),
+           let json = try? JSONDecoder().decode(AnyJSON.self, from: raw), json != .null {
+            try c.encode(json, forKey: .p_workout_structure)
+        } else {
+            try c.encodeNil(forKey: .p_workout_structure)
+        }
+        try c.encode(p_intensity, forKey: .p_intensity)
+    }
+
+    /// The same fields with another revision: "Keep mine" re-saves against the latest one (B11).
+    func with(revision: Int) -> CoachUpdateWorkoutParams {
+        CoachUpdateWorkoutParams(p_id: p_id, p_revision: revision, p_type: p_type, p_distance: p_distance,
+                                 p_duration: p_duration, p_pace: p_pace, p_notes: p_notes,
+                                 p_workout_structure: p_workout_structure, p_intensity: p_intensity)
+    }
+
+    /// Another row's planned fields on this row: Replace and Swap copy a workout onto the other day.
+    static func copying(_ workout: CoachWorkoutSummary, onto target: CoachWorkoutSummary) -> CoachUpdateWorkoutParams? {
+        guard let revision = target.coachRevision else { return nil }
+        return CoachUpdateWorkoutParams(
+            p_id: target.id, p_revision: revision, p_type: workout.type, p_distance: workout.plannedDistance,
+            p_duration: workout.plannedDurationMinutes, p_pace: workout.targetPace, p_notes: workout.notes,
+            p_workout_structure: workout.workoutStructure, p_intensity: workout.intensity
+        )
+    }
+}
+
+nonisolated struct CoachMoveWorkoutParams: Encodable, Equatable, Sendable {
+    let p_id: UUID
+    /// `yyyy-MM-dd`.
+    let p_new_date: String
+    let p_revision: Int
+}
+
+nonisolated struct CoachDeleteWorkoutParams: Encodable, Equatable, Sendable {
+    let p_id: UUID
+    let p_revision: Int
 }
 
 /// In-memory stand-in for tests and previews. Behaves like the RPC's retry rule.
 nonisolated final class MockCoachWorkoutService: CoachWorkoutServing, @unchecked Sendable {
     private let lock = NSLock()
     private(set) var created: [UUID: CoachCreateWorkoutParams] = [:]
+    private(set) var updates: [CoachUpdateWorkoutParams] = []
+    private(set) var moves: [CoachMoveWorkoutParams] = []
+    private(set) var deletes: [CoachDeleteWorkoutParams] = []
     private(set) var calls = 0
     var failure: Error?
+    /// Failures for the next C8.4 calls, in order. Empty: they succeed.
+    var writeFailures: [Error?] = []
 
     init(failure: Error? = nil) { self.failure = failure }
 
@@ -378,6 +685,38 @@ nonisolated final class MockCoachWorkoutService: CoachWorkoutServing, @unchecked
             created[params.p_id] = params
             return 1
         }
+    }
+
+    func update(_ params: CoachUpdateWorkoutParams) async throws -> Int {
+        try lock.withLock {
+            calls += 1
+            if let error = nextWriteFailure() { throw error }
+            updates.append(params)
+            return params.p_revision + 1
+        }
+    }
+
+    func move(_ params: CoachMoveWorkoutParams) async throws -> Int {
+        try lock.withLock {
+            calls += 1
+            if let error = nextWriteFailure() { throw error }
+            moves.append(params)
+            return params.p_revision + 1
+        }
+    }
+
+    func delete(_ params: CoachDeleteWorkoutParams) async throws -> Int {
+        try lock.withLock {
+            calls += 1
+            if let error = nextWriteFailure() { throw error }
+            deletes.append(params)
+            return params.p_revision + 1
+        }
+    }
+
+    private func nextWriteFailure() -> Error? {
+        if let failure { return failure }
+        return writeFailures.isEmpty ? nil : writeFailures.removeFirst()
     }
 }
 

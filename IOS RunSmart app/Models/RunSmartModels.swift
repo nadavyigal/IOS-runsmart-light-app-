@@ -95,6 +95,19 @@ struct WorkoutSummary: Identifiable, Hashable {
     var coachLocked: Bool = false
     /// C8.2: the coach created this row (`source = 'coach'`, not edited from an AI workout). Shows "From {Coach}".
     var coachCreated: Bool = false
+    /// C8.4: a RunSmart workout the coach changed. Shows "Edited by {Coach}" (permanent, G7).
+    var coachEdited: Bool = false
+    /// C8.4 AC3: the coach deleted this day's workout. Shows "Rest (from {Coach})".
+    var coachRest: Bool = false
+    /// C8.4 AC7: when the coach row last changed (`workouts.updated_at`), for the 48 h "Updated" pill.
+    var coachUpdatedAt: Date?
+
+    /// C8.4 AC7: the pill shows for 48 h after a change, on a row not yet run.
+    func showsCoachUpdatedPill(now: Date = .now) -> Bool {
+        guard coachLocked, !isComplete, let coachUpdatedAt else { return false }
+        let age = now.timeIntervalSince(coachUpdatedAt)
+        return age >= -300 && age < 48 * 3600
+    }
 }
 
 struct TrainingGoalRequest: Hashable {
