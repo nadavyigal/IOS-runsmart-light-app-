@@ -1,3 +1,12 @@
+# 2026-12-03: Redesign step 0, freeze (docs only)
+
+Current Phase: CoachRunner light redesign, step 0 of 6; shared branch redesign/coachrunner-v1 cut from main 468da58.
+Active Story: DESIGN.md tokens mapped to Swift names; rollout plan maps 69 boards; draft PR into redesign/coachrunner-v1.
+Next Recommended Story: Step 1 foundation: palette swap, remove 11 live dark locks, fix 203 white/black, type, tab bar.
+Blockers: Founder OK on step 0; font choice (SF Pro vs rounded); destructive button style; share poster look.
+Last Validation: Docs only, no build needed; token counts measured by grep on 468da58; contrast ratios computed.
+Last Updated: 2026-12-03
+
 # 2026-12-02: Coach v2 Batch C applied to production (M6a, M6b)
 
 Current Phase: Coach Experience v2 R3; Batch C applied 15:08-15:10 Israel time; digest function not deployed, no digest cron.
