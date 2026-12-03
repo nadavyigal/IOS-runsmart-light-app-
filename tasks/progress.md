@@ -1,3 +1,12 @@
+# 2026-12-03: Coach v2 C8.4 planned, v2 read RPC decided
+
+Current Phase: Coach Experience v2 R3; C8.2 in draft PR #273; C8.4 plan on branch claude/c84-coach-edit-workouts.
+Active Story: C8.4 not started; founder approved an unapplied coach_get_athletes_workouts_v2 migration in its PR.
+Next Recommended Story: Fresh session builds C8.4 from tasks/todo.md; ask the founder about Swap before coding it.
+Blockers: Coach can't read coach_revision until v2 RPC is applied (separate founder yes); no swap RPC exists.
+Last Validation: 2026-12-03 read-only prod SQL: workouts RLS owner-only, v1 read RPC lacks revision/source/locked.
+Last Updated: 2026-12-03
+
 # 2026-12-03: Coach v2 C8.2, coach creates a simple workout (iOS)
 
 Current Phase: Coach Experience v2 R3; Batch C live since 2026-12-02; C8.2 editor on draft PR, not merged.
