@@ -248,6 +248,11 @@ struct DBWorkout: Codable, Sendable {
     let locked: Bool
     /// M6a `source` ('ai' or 'coach'); nil before Batch C.
     let source: String?
+    /// M6a: an AI workout the coach changed ("Edited by {Coach}"). False when missing.
+    let coachEdited: Bool
+
+    /// C8.2: a workout the coach created ("From {Coach}"), not an edited AI one.
+    var isCoachCreated: Bool { source == "coach" && !coachEdited }
 
     enum CodingKeys: String, CodingKey {
         case id
@@ -268,6 +273,7 @@ struct DBWorkout: Codable, Sendable {
         case adjustedReason = "adjusted_reason"
         case locked
         case source
+        case coachEdited = "coach_edited"
     }
 
     init(from decoder: Decoder) throws {
@@ -290,6 +296,7 @@ struct DBWorkout: Codable, Sendable {
         adjustedReason = try? c.decodeIfPresent(String.self, forKey: .adjustedReason)
         locked = ((try? c.decodeIfPresent(Bool.self, forKey: .locked)) ?? nil) ?? false
         source = try? c.decodeIfPresent(String.self, forKey: .source)
+        coachEdited = ((try? c.decodeIfPresent(Bool.self, forKey: .coachEdited)) ?? nil) ?? false
     }
 }
 

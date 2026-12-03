@@ -2,12 +2,14 @@ import SwiftUI
 
 // C8.5: what the athlete sees when a coach lock blocks a change (spec §C.5 P3–P5).
 
-/// P3 lock glyph with "Set by {Coach}".
+/// P3 lock glyph with "Set by {Coach}", or "From {Coach}" for a workout the coach created (C8.2 AC4).
 struct CoachLockTag: View {
     var coachName: String
+    var fromCoach = false
 
     var body: some View {
-        Label(CoachLockCopy.setBy(coach: coachName), systemImage: "lock.fill")
+        Label(fromCoach ? CoachWorkoutCopy.fromCoach(coachName) : CoachLockCopy.setBy(coach: coachName),
+              systemImage: "lock.fill")
             .font(.caption.weight(.semibold))
             .foregroundStyle(Color.textSecondary)
             .accessibilityIdentifier("coachLock.tag")

@@ -154,6 +154,11 @@ struct CoachAthleteDetailView: View {
     /// C7.11: "Remove {Athlete}". v2 only (flag-off AC); the server does not need the athlete on v2.
     @StateObject private var removeModel = RemoveAthleteModel()
     @State private var showsRemoveSheet = false
+    /// C8.2: the workout editor, and the toast after a save.
+    @State private var editorRequest: CoachWorkoutEditorRequest?
+    @State private var workoutToast: String?
+    private let workoutOutbox = CoachWorkoutOutbox.shared
+    private let workoutService: any CoachWorkoutServing = SupabaseCoachWorkoutService()
     /// Called after the link ended, before the detail closes, so the roster reloads.
     private let onRemoved: () -> Void
 
@@ -226,12 +231,16 @@ struct CoachAthleteDetailView: View {
                 dismiss()
             }
         }
-        .task { await model.load() }
+        .task {
+            await flushWorkouts()
+            await model.load()
+        }
         .task {
             await feedback.load()
             await feedback.loadReplies()
         }
         .refreshable {
+            await flushWorkouts()
             await model.load()
             await feedback.load()
             await feedback.loadReplies()
@@ -242,6 +251,18 @@ struct CoachAthleteDetailView: View {
             CoachFeedbackComposer(request: request, store: feedback,
                                   onSaved: { feedback.upsert($0) }, onRevoked: { feedback.markRevoked() })
         }
+        .sheet(item: $editorRequest) { request in
+            if let context = addWorkoutContext {
+                CoachWorkoutEditorView(
+                    model: CoachWorkoutEditorModel(
+                        athleteID: destination.athleteID, athleteName: destination.name, date: request.date,
+                        calendar: model.calendar, takenDates: context.takenDates
+                    ),
+                    onFinish: context.onFinish
+                )
+            }
+        }
+        .overlay(alignment: .bottom) { toast }
         .onChange(of: feedback.revoked) { _, revoked in
             if revoked { Task { await model.load() } }
         }
@@ -250,7 +271,8 @@ struct CoachAthleteDetailView: View {
             if let day = dayFor(iso), let strip = weekContaining(iso) {
                 CoachDayDetailView(
                     day: day, calendar: model.calendar, name: destination.name, feedback: feedback,
-                    weekStart: CoachReadDay.iso(strip.start, calendar: model.calendar), sharing: sharing
+                    weekStart: CoachReadDay.iso(strip.start, calendar: model.calendar), sharing: sharing,
+                    addWorkout: addWorkoutContext
                 )
             }
         }
@@ -266,6 +288,70 @@ struct CoachAthleteDetailView: View {
     /// C7.3 AC4: effort and notes reach the day detail only while Coach v2 is on.
     private var sharing: CoachDaySharing? {
         destination.coachV2 ? CoachDaySharing(athleteName: destination.name, notes: model.runNotes) : nil
+    }
+
+    /// C8.2: adding workouts needs Coach v2, a live link and an active plan (the RPC adds to that plan).
+    private var addWorkoutContext: CoachAddWorkoutContext? {
+        guard destination.coachV2, !model.revoked, !feedback.revoked, model.hasPlan, model.updatedAt != nil else { return nil }
+        return CoachAddWorkoutContext(
+            athleteID: destination.athleteID, athleteName: destination.name, calendar: model.calendar,
+            takenDates: takenDates, needsLatestApp: destination.needsLatestApp,
+            onFinish: { result in
+                workoutToast = result == .queued
+                    ? CoachWorkoutCopy.savedOffline(athlete: destination.name)
+                    : CoachWorkoutCopy.added(athlete: destination.name)
+                Task { await model.load() }
+            }
+        )
+    }
+
+    private var pendingWorkouts: [PendingCoachWorkout] {
+        guard let coachID = CoachFeedbackSession.currentCoachID() else { return [] }
+        return workoutOutbox.pending(coachID: coachID, athleteID: destination.athleteID)
+    }
+
+    /// Loaded days with a workout, plus queued ones: one workout per day (spec B.6).
+    private var takenDates: Set<String> {
+        let loaded = [model.current, model.previous].compactMap { $0 }.flatMap(\.days)
+            .filter { !$0.workouts.isEmpty }.map(\.iso)
+        return Set(loaded).union(pendingWorkouts.map(\.dateISO))
+    }
+
+    private func flushWorkouts() async {
+        guard destination.coachV2, let coachID = CoachFeedbackSession.currentCoachID(),
+              workoutOutbox.pending.contains(where: { $0.coachID == coachID && $0.status == .waiting }) else { return }
+        await workoutOutbox.flush(using: workoutService, coachID: coachID)
+    }
+
+    @ViewBuilder
+    private var addWorkoutSection: some View {
+        if let context = addWorkoutContext {
+            CoachPendingWorkoutsList(items: pendingWorkouts, athleteName: destination.name,
+                                     calendar: model.calendar, onDiscard: { workoutOutbox.discard(id: $0) })
+            CoachAddWorkoutButton(context: context) {
+                editorRequest = CoachWorkoutEditorRequest(date: context.firstFreeDay())
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var toast: some View {
+        if let workoutToast {
+            Text(verbatim: workoutToast)
+                .font(.bodyMD)
+                .foregroundStyle(Color.textPrimary)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
+                .background(Color.surfaceElevated, in: Capsule())
+                .padding(.bottom, 100)
+                .padding(.horizontal, 18)
+                .accessibilityIdentifier("coachWorkout.toast")
+                .task(id: workoutToast) {
+                    UIAccessibility.post(notification: .announcement, argument: workoutToast)
+                    try? await Task.sleep(for: .seconds(5))
+                    self.workoutToast = nil
+                }
+        }
     }
 
     private func weekContaining(_ iso: String) -> CoachAthleteWeekDays? {
@@ -355,7 +441,8 @@ struct CoachAthleteDetailView: View {
             }
             Text("This week").font(.headingMD).accessibilityAddTraits(.isHeader)
             CoachWeekStrip(week: current, calendar: model.calendar, name: destination.name, feedback: feedback,
-                           sharing: sharing)
+                           sharing: sharing, addWorkout: addWorkoutContext)
+            addWorkoutSection
             weekNote(current)
             if let previous = model.previous {
                 DisclosureGroup(isExpanded: $showsPreviousWeek) {
@@ -407,6 +494,8 @@ struct CoachWeekStrip: View {
     let name: String
     var feedback: CoachFeedbackStore?
     var sharing: CoachDaySharing?
+    /// C8.2: lets an empty future day open the workout editor. Nil offers no Add.
+    var addWorkout: CoachAddWorkoutContext?
     @Environment(\.dynamicTypeSize) private var size
 
     var body: some View {
@@ -425,7 +514,8 @@ struct CoachWeekStrip: View {
     private func link<Label: View>(_ day: CoachDay, @ViewBuilder label: () -> Label) -> some View {
         NavigationLink {
             CoachDayDetailView(day: day, calendar: calendar, name: name, feedback: feedback,
-                               weekStart: CoachReadDay.iso(week.start, calendar: calendar), sharing: sharing)
+                               weekStart: CoachReadDay.iso(week.start, calendar: calendar), sharing: sharing,
+                               addWorkout: addWorkout)
         } label: {
             label()
         }
@@ -503,13 +593,25 @@ struct CoachDayDetailView: View {
     var feedback: CoachFeedbackStore?
     var weekStart = ""
     var sharing: CoachDaySharing?
+    /// C8.2 AC1: an empty day from today on offers "Add workout".
+    var addWorkout: CoachAddWorkoutContext?
     @State private var composer: CoachFeedbackRequest?
+    @State private var editorRequest: CoachWorkoutEditorRequest?
+    /// Set by a save. The day detail pops back only after the editor sheet has finished closing.
+    @State private var popsAfterSave = false
     /// Several runs on one day each load a map; a revoked link is handled once.
     @State private var handledRevoke = false
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         ScrollView(showsIndicators: false) {
+            if let addWorkout, addWorkout.offersAdd(on: day.date, isEmpty: day.workouts.isEmpty) {
+                CoachAddWorkoutButton(context: addWorkout) {
+                    editorRequest = CoachWorkoutEditorRequest(date: day.date)
+                }
+                .padding(.horizontal, 18)
+                .padding(.top, 14)
+            }
             CoachDayDetailContent(day: day, calendar: calendar, feedback: feedback, weekStart: weekStart,
                                   sharing: sharing, open: { composer = $0 },
                                   onRunRevoked: {
@@ -525,6 +627,25 @@ struct CoachDayDetailView: View {
         }
         .navigationTitle(Text(day.date, format: Date.FormatStyle(calendar: calendar).weekday(.wide).day().month(.abbreviated)))
         .navigationBarTitleDisplayMode(.inline)
+        .sheet(item: $editorRequest, onDismiss: {
+            guard popsAfterSave else { return }
+            popsAfterSave = false
+            // Back to the athlete, where the toast and the reloaded week show the change.
+            dismiss()
+        }) { request in
+            if let addWorkout {
+                CoachWorkoutEditorView(
+                    model: CoachWorkoutEditorModel(
+                        athleteID: addWorkout.athleteID, athleteName: addWorkout.athleteName, date: request.date,
+                        calendar: calendar, takenDates: addWorkout.takenDates
+                    ),
+                    onFinish: { result in
+                        addWorkout.onFinish(result)
+                        popsAfterSave = true
+                    }
+                )
+            }
+        }
         .sheet(item: $composer) { request in
             if let feedback {
                 CoachFeedbackComposer(request: request, store: feedback, onSaved: { feedback.upsert($0) }) {

@@ -1,3 +1,12 @@
+# 2026-12-03: Coach v2 C8.2, coach creates a simple workout (iOS)
+
+Current Phase: Coach Experience v2 R3; Batch C live since 2026-12-02; C8.2 editor on draft PR, not merged.
+Active Story: C8.2: B2 editor, coach_create_workout through an offline queue, "From {Coach}" on athlete rows.
+Next Recommended Story: Founder hand test of C8.2 on real phones, then C8.4 (edit, move, delete) after a yes.
+Blockers: Coach-side lock glyph needs coach_get_athletes_workouts to return source/locked (migration, later C8.9).
+Last Validation: 2026-12-03 iPhone 17 sim: full suite passed, 26 new C8.2 tests; editor screenshots checked.
+Last Updated: 2026-12-03
+
 # 2026-12-02: Coach v2 Batch C applied to production (M6a, M6b)
 
 Current Phase: Coach Experience v2 R3; Batch C applied 15:08-15:10 Israel time; digest function not deployed, no digest cron.

@@ -1632,7 +1632,8 @@ extension DBWorkout {
             workoutStructure: workoutStructure,
             adjustedAt: adjustedAt.flatMap { Self.parseAdjustedDate($0) },
             adjustedReason: adjustedReason,
-            coachLocked: locked
+            coachLocked: locked,
+            coachCreated: isCoachCreated
         )
     }
 

@@ -32,6 +32,8 @@ final class CoachAthleteListModel: ObservableObject {
     private let feedbackOutbox: CoachFeedbackOutbox
     private let reactionStore: CoachMilestoneReactionStore
     private let reactionReader: any CoachMilestoneReactionReading
+    /// C8.2: sends the coach-workout queue on each refresh.
+    private let workoutService: any CoachWorkoutServing = SupabaseCoachWorkoutService()
     /// C7.4: the coach's open flags and the "Mark handled" queue. Coach Today shows its toast.
     let flagStore: CoachFlagStore
     /// C7.2: athletes opened on this phone, and when. Their markers stay cleared until the server's
@@ -416,6 +418,10 @@ final class CoachAthleteListModel: ObservableObject {
     }
 
     func refresh(owner: UUID, now: Date = .now, style: RefreshStyle = .replace) async {
+        // C8.2: queued coach workouts go out first, so the reads below already include them.
+        if CoachWorkoutOutbox.shared.pending.contains(where: { $0.coachID == owner && $0.status == .waiting }) {
+            await CoachWorkoutOutbox.shared.flush(using: workoutService, coachID: owner)
+        }
         await performRefresh(owner: owner, now: now, style: style)
         // The gate turned v2 on while the 1.2.6-window load was running.
         if needsV2Reload, coachV2 == .on, today == nil, !failure, ownerID == owner {
@@ -580,6 +586,8 @@ struct CoachAthleteDestination: Hashable {
     var focusDayISO: String?
     /// C7.1: opened from the v2 Coach tab, so the detail uses the v2 copy for a revoked link.
     var coachV2 = false
+    /// C8.2 AC7: the roster says this athlete's app isn't v2 yet, so "Add workout" is disabled.
+    var needsLatestApp = false
 }
 
 struct CoachAthleteList: View {
@@ -608,7 +616,8 @@ struct CoachAthleteList: View {
             CoachTodayView(model: model, onShareInvite: onShareInvite, open: { row in
                 open(
                     CoachAthleteDestination(
-                        athleteID: row.id, name: row.name, focusDayISO: row.focusDayISO, coachV2: true
+                        athleteID: row.id, name: row.name, focusDayISO: row.focusDayISO, coachV2: true,
+                        needsLatestApp: model.athletesNeedingUpdate.contains(row.id)
                     ),
                     row
                 )
@@ -723,7 +732,8 @@ struct CoachAthleteList: View {
                 .accessibilityAddTraits(.isHeader)
             ForEach(rows) { row in
                 NavigationLink(value: CoachAthleteDestination(
-                    athleteID: row.id, name: row.athlete.displayName, coachV2: model.coachV2 == .on
+                    athleteID: row.id, name: row.athlete.displayName, coachV2: model.coachV2 == .on,
+                    needsLatestApp: model.athletesNeedingUpdate.contains(row.id)
                 )) {
                     CoachAthleteListRow(row: row, needsLatestApp: model.athletesNeedingUpdate.contains(row.id))
                 }

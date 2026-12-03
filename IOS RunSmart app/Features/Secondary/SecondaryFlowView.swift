@@ -426,7 +426,7 @@ private struct WorkoutDetailScaffold: View {
                     Text(workout.title)
                         .font(.title2.bold())
                     if workout.coachLocked {
-                        CoachLockTag(coachName: lockCoachName)
+                        CoachLockTag(coachName: lockCoachName, fromCoach: workout.coachCreated)
                     }
                     if !workout.detail.isEmpty {
                         Text(workout.detail)

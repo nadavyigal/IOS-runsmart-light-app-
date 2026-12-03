@@ -119,7 +119,8 @@ struct TodayTabView: View {
                     onCoach: openTodayCoach,
                     onModify: openPlanAdjustment,
                     onSkip: { reschedule(primaryWorkout) },
-                    onRoute: openRouteSelector
+                    onRoute: openRouteSelector,
+                    coachName: CoachLockCopy.coachName(coachPresence.coach)
                 )
                 .runSmartStaggeredAppear(index: 1)
                 .onAppear {
@@ -907,6 +908,8 @@ private struct TodayWorkoutRecommendationCard: View {
     var onModify: () -> Void
     var onSkip: () -> Void
     var onRoute: () -> Void
+    /// C8.2 AC4: shown on a coach-set workout as "From {Coach}" / "Set by {Coach}".
+    var coachName: String = CoachLockCopy.fallbackCoachName
 
     @State private var isExpanded = false
 
@@ -944,6 +947,9 @@ private struct TodayWorkoutRecommendationCard: View {
                                 .foregroundStyle(Color.textPrimary)
                                 .lineLimit(2)
                                 .minimumScaleFactor(0.72)
+                            if workout.coachLocked {
+                                CoachLockTag(coachName: coachName, fromCoach: workout.coachCreated)
+                            }
                         }
 
                         Spacer(minLength: 0)

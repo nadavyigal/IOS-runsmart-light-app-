@@ -93,6 +93,8 @@ struct WorkoutSummary: Identifiable, Hashable {
     var adjustedReason: String?
     /// C8.5: a coach-set row (`workouts.locked`). The athlete can't amend, move, remove or swap it here.
     var coachLocked: Bool = false
+    /// C8.2: the coach created this row (`source = 'coach'`, not edited from an AI workout). Shows "From {Coach}".
+    var coachCreated: Bool = false
 }
 
 struct TrainingGoalRequest: Hashable {

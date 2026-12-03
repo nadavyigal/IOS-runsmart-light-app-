@@ -612,6 +612,8 @@ private struct PlanWeekSummaryCard: View {
 
 private struct PlanWeekWorkoutRow: View {
     var workout: WorkoutSummary
+    /// C8.2 AC4: the coach's name for the "From {Coach}" / "Set by {Coach}" line on a coach row.
+    @EnvironmentObject private var coachPresence: CoachPresence
 
     private var tint: Color {
         switch workout.kind {
@@ -639,11 +641,16 @@ private struct PlanWeekWorkoutRow: View {
                 .foregroundStyle(Color.textSecondary)
                 .frame(width: 44, alignment: .leading)
 
-            Text("\(workout.title) · \(workout.distance)")
-                .font(.bodyLG.weight(.medium))
-                .foregroundStyle(Color.textPrimary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.72)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("\(workout.title) · \(workout.distance)")
+                    .font(.bodyLG.weight(.medium))
+                    .foregroundStyle(Color.textPrimary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.72)
+                if workout.coachLocked {
+                    CoachLockTag(coachName: CoachLockCopy.coachName(coachPresence.coach), fromCoach: workout.coachCreated)
+                }
+            }
 
             Spacer(minLength: 0)
 

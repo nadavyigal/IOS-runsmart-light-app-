@@ -81,6 +81,9 @@ nonisolated enum CoachV2Analytics {
         case pushPermissionResult(role: RemotePushRole, granted: Bool)
         /// C7.10: a remote push was tapped.
         case pushOpened(kind: RemotePushKind)
+        /// C8.2: a coach saved a workout. `action` is "create" (C8.4 adds update/move/delete), `sourceBefore`
+        /// is "none", "ai" or "coach". Never the athlete, date or note.
+        case coachWorkoutSaved(action: String, sourceBefore: String, hasSteps: Bool)
 
         var name: String {
             switch self {
@@ -107,6 +110,7 @@ nonisolated enum CoachV2Analytics {
             case .pushPermissionPrompted: "push_permission_prompted"
             case .pushPermissionResult: "push_permission_result"
             case .pushOpened: "push_opened"
+            case .coachWorkoutSaved: "coach_workout_saved"
             }
         }
 
@@ -146,6 +150,8 @@ nonisolated enum CoachV2Analytics {
                 ["role": .kind(role.rawValue), "granted": .flag(granted)]
             case .pushOpened(let kind):
                 ["kind": .kind(kind.rawValue)]
+            case .coachWorkoutSaved(let action, let sourceBefore, let hasSteps):
+                ["action": .kind(action), "source_before": .kind(sourceBefore), "has_steps": .flag(hasSteps)]
             }
         }
     }
