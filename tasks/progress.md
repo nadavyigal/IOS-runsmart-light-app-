@@ -1,3 +1,12 @@
+# 2026-12-03: Redesign step 2, core screens restyle (look only)
+
+Current Phase: CoachRunner light redesign, step 2 of 6, stacked on step 1 (#278); shared branch redesign/coachrunner-v1.
+Active Story: Today restyled to TodayAthlete/TodayCoach boards: header, week dots, hero card, nudge rows, last run, stat tiles.
+Next Recommended Story: Plan and Workout detail restyle to PlanAthlete and WorkoutAthlete boards.
+Blockers: No demo switch for a coach-linked athlete; blue-pin variants need the founder hand test.
+Last Validation: xcodebuild build OK on iPhone 17 iOS 26.5; Today screenshots and AX5 Dynamic Type in docs/qa/redesign-step2.
+Last Updated: 2026-12-03
+
 # 2026-12-03: Redesign step 1, foundation (light theme)
 
 Current Phase: CoachRunner light redesign, step 1 of 6 in draft PR stacked on #277; shared branch redesign/coachrunner-v1.

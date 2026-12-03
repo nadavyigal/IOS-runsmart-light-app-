@@ -11,10 +11,10 @@ struct CoachMonogram: View {
 
     var body: some View {
         Text(LeaveCoachCopy.monogram(for: name))
-            .font(.labelLG)
-            .foregroundStyle(Color.accentPrimary)
+            .font(.labelLG.weight(.heavy))
+            .foregroundStyle(Color.accentRecoveryText)
             .frame(width: size, height: size)
-            .background(Color.surfaceElevated, in: Circle())
+            .background(Color.accentRecoverySoft, in: Circle())
             .accessibilityHidden(true)
     }
 }
@@ -111,8 +111,9 @@ struct TodayCoachCardView: View {
                     .font(.bodyMD.weight(.semibold))
                     .frame(minWidth: 88, minHeight: 44)
             }
-            .buttonStyle(.borderedProminent)
-            .tint(Color.accentPrimary)
+            .buttonStyle(.plain)
+            .font(.bodySM.weight(.bold))
+            .foregroundStyle(Color.accentRecoveryText)
             .accessibilityHint(readHint)
         }
         .accessibilityIdentifier("today-coach-card")
@@ -149,8 +150,9 @@ struct CoachSignedCard<Footer: View>: View {
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.surfaceElevated.opacity(0.6), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Color.accentPrimary.opacity(0.35), lineWidth: 1))
+        // Human coach identity is blue (DESIGN.md, TodayCoach pin 3).
+        .background(Color.accentRecovery.opacity(0.08), in: RoundedRectangle(cornerRadius: RunSmartRadius.tile, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: RunSmartRadius.tile, style: .continuous).stroke(Color.accentRecovery.opacity(0.25), lineWidth: 1))
     }
 }
 

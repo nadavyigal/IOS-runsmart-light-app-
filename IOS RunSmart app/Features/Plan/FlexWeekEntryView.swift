@@ -154,21 +154,12 @@ struct FlexWeekTodayLink: View {
     var onTap: () -> Void
 
     var body: some View {
-        Button(action: onTap) {
-            HStack(spacing: 8) {
-                Image(systemName: "figure.run.circle")
-                    .font(.bodyMD.weight(.semibold))
-                Text("Not feeling 100%?")
-                    .font(.bodyMD.weight(.semibold))
-                Spacer(minLength: 0)
-                Image(systemName: "chevron.right")
-                    .font(.caption.weight(.bold))
-            }
-            .foregroundStyle(Color.accentRecovery)
-            .padding(.horizontal, 4)
-            .frame(minHeight: 44)
+        NudgeRow(text: "Not feeling 100%? Reshape the rest of this week.", actionTitle: "Adjust", action: onTap) {
+            Image(systemName: "calendar")
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(Color.accentPrimary)
+                .accessibilityHidden(true)
         }
-        .buttonStyle(.plain)
         .accessibilityLabel("Not feeling 100 percent? Adjust your week")
     }
 }
