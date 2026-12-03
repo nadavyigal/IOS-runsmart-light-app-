@@ -57,15 +57,44 @@ enum PlanPersistOutcome: Equatable, Sendable {
     case countChanged(Int)
 }
 
+/// The goal saved on the profile before a change. It tells a runs-per-week-only change
+/// apart (AC 4), and it is what gets written back when the athlete cancels the
+/// `count_changed` re-warn after the new goal was already saved (AC 3).
+struct GoalSnapshot: Equatable, Sendable {
+    var name: String
+    var goal: String
+    var experience: String
+    var age: Int?
+    var averageWeeklyDistanceKm: Double?
+    var trainingDataSource: String?
+    var trainingDataUpdatedAt: String?
+    var preferredTimes: [String]
+    var daysPerWeek: Int
+    var coachingStyle: String
+}
+
 enum GoalChangeFlow {
+    /// AC 4 (PRD FR-2e): the goal stays the same and only runs per week changes.
+    /// Without a saved goal to compare with, it counts as a goal change.
+    static func isRunsPerWeekOnly(previous: GoalSnapshot?, goal: String, weeklyRunDays: Int) -> Bool {
+        guard let previous else { return false }
+        let normalize = { (value: String) in value.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
+        return normalize(previous.goal) == normalize(goal) && previous.daysPerWeek != weeklyRunDays
+    }
+
     /// AC 1, AC 4, AC 6. A solo athlete keeps today's path untouched. A linked athlete
-    /// needs a connection; with k = 0 the save goes through the RPC with no warning.
+    /// needs a connection. On an Individual plan, k = 0 saves through the RPC with no
+    /// warning. A Group Plan athlete is warned with the group wording even at k = 0,
+    /// because a goal change gives them their own plan; a runs-per-week-only change
+    /// keeps them on the group plan with no warning, unless coach workouts would go.
     static func preflight(
         linked: Bool,
         isOnline: () async -> Bool,
         lockedCount: () async -> Int,
         confirm: (Int) async -> Bool,
-        notifyOffline: () async -> Void
+        notifyOffline: () async -> Void,
+        isGroupPlan: () async -> Bool = { false },
+        runsPerWeekOnly: Bool = false
     ) async -> GoalChangePreflight {
         guard linked else { return .proceed(acknowledgedCount: nil) }
         guard await isOnline() else {
@@ -73,18 +102,25 @@ enum GoalChangeFlow {
             return .offline
         }
         let count = await lockedCount()
-        guard count > 0 else { return .proceed(acknowledgedCount: 0) }
+        var warns = count > 0
+        if !warns, !runsPerWeekOnly {
+            warns = await isGroupPlan()
+        }
+        guard warns else { return .proceed(acknowledgedCount: count) }
         return await confirm(count) ? .proceed(acknowledgedCount: count) : .cancelled
     }
 
     /// AC 2, AC 3. Writes the plan with the acknowledged count. On `count_changed` the
     /// warning shows again with the server's number; "Change anyway" retries with it.
     /// Gives up after `maxAttempts` writes so a coach editing nonstop can't loop it.
+    /// `onDeclined` runs when the athlete cancels that re-warn, so the caller can put
+    /// the old goal back: the new goal was saved before the plan write started.
     static func persist(
         acknowledgedCount: Int?,
         maxAttempts: Int = 3,
         write: (Int?) async -> PlanPersistOutcome,
-        confirm: (Int) async -> Bool
+        confirm: (Int) async -> Bool,
+        onDeclined: () async -> Void = {}
     ) async -> PlanGenerationFailureReason? {
         var count = acknowledgedCount
         for _ in 0..<max(1, maxAttempts) {
@@ -94,7 +130,10 @@ enum GoalChangeFlow {
             case .failed(let reason):
                 return reason
             case .countChanged(let current):
-                guard await confirm(current) else { return .cancelled }
+                guard await confirm(current) else {
+                    await onDeclined()
+                    return .cancelled
+                }
                 count = current
             }
         }
@@ -169,6 +208,12 @@ final class GoalChangeWarningCenter: ObservableObject {
     func dismissOfflineNotice() {
         showsOfflineNotice = false
     }
+}
+
+extension Notification.Name {
+    /// C7.9 AC 3: the old goal was written back after a cancelled re-warn. The session
+    /// reloads the profile so the screens show the goal that is saved.
+    static let runSmartGoalChangeReverted = Notification.Name("RunSmartGoalChangeReverted")
 }
 
 /// One-shot reachability read for the AC 6 check.

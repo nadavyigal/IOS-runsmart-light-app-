@@ -173,8 +173,11 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
         // C7.9: a linked athlete is warned with the count of coach workouts the change
         // replaces, before the goal is saved. Cancel or offline: nothing changes.
         var acknowledgedCount: Int?
+        var previousGoal: GoalSnapshot?
         if request.groupPlanAthleteID == nil {
-            switch await goalChangePreflight(userID) {
+            let preflight = await goalChangePreflight(userID, request: request)
+            previousGoal = preflight.previous
+            switch preflight.result {
             case .proceed(let count): acknowledgedCount = count
             case .cancelled, .offline: return false
             }
@@ -188,9 +191,13 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
             NotificationCenter.default.post(name: .runSmartPlanDidChange, object: nil)
         }
 
-        Task(priority: .userInitiated) { [weak self, acknowledgedCount] in
+        Task(priority: .userInitiated) { [weak self, acknowledgedCount, previousGoal] in
             guard let self else { return }
-            let failure = await self.generateTrainingPlan(request, acknowledgedCount: acknowledgedCount)
+            let failure = await self.generateTrainingPlan(
+                request,
+                acknowledgedCount: acknowledgedCount,
+                previousGoal: previousGoal
+            )
             await MainActor.run {
                 NotificationCenter.default.post(
                     name: .runSmartPlanGenerationStatusDidChange,
@@ -207,22 +214,41 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
         await generateTrainingPlan(request) == nil
     }
 
-    private func goalChangePreflight(_ userID: UUID) async -> GoalChangePreflight {
+    /// C7.9 preflight. For a linked athlete it also returns the goal saved before this
+    /// change: AC 4 compares with it, and AC 3 writes it back if the re-warn is cancelled.
+    private func goalChangePreflight(
+        _ userID: UUID,
+        request: TrainingGoalRequest
+    ) async -> (result: GoalChangePreflight, previous: GoalSnapshot?) {
         let linked = CoachContextSource.shared.context(for: userID).linkActive
         let repo = planRepo
-        return await GoalChangeFlow.preflight(
+        let previous = linked ? await repo.goalSnapshot(authUserID: userID) : nil
+        let runsPerWeekOnly = GoalChangeFlow.isRunsPerWeekOnly(
+            previous: previous,
+            goal: request.supabaseGoal,
+            weeklyRunDays: request.weeklyRunDays
+        )
+        let result = await GoalChangeFlow.preflight(
             linked: linked,
             isOnline: { await GoalChangeConnectivity.isOnline() },
             lockedCount: { await repo.lockedFutureCount(authUserID: userID) },
             confirm: { count in await Self.confirmGoalChange(count: count) },
-            notifyOffline: { await MainActor.run { GoalChangeWarningCenter.shared.notifyOffline() } }
+            notifyOffline: { await MainActor.run { GoalChangeWarningCenter.shared.notifyOffline() } },
+            isGroupPlan: { await Self.isGroupPlan() },
+            runsPerWeekOnly: runsPerWeekOnly
         )
+        return (result, previous)
+    }
+
+    private static func isGroupPlan() async -> Bool {
+        let mode = try? await SupabaseMyCoachService().myCoach()?.planMode
+        return mode == .group
     }
 
     /// The P5 Phase 1 warning, with the group wording for a Group Plan athlete.
     private static func confirmGoalChange(count: Int) async -> Bool {
-        let mode = try? await SupabaseMyCoachService().myCoach()?.planMode
-        return await GoalChangeWarningCenter.shared.confirm(count: count, isGroupPlan: mode == .group)
+        let group = await isGroupPlan()
+        return await GoalChangeWarningCenter.shared.confirm(count: count, isGroupPlan: group)
     }
 
     /// Read fresh: the 30 s plan cache could predate the coach's publish.
@@ -234,7 +260,8 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
     /// Builds and saves a plan. Returns nil on success, otherwise why it failed.
     private func generateTrainingPlan(
         _ request: TrainingGoalRequest,
-        acknowledgedCount: Int? = nil
+        acknowledgedCount: Int? = nil,
+        previousGoal: GoalSnapshot? = nil
     ) async -> PlanGenerationFailureReason? {
         guard let userID = currentUserID,
               request.groupPlanAthleteID == nil || request.groupPlanAthleteID == userID,
@@ -335,7 +362,21 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
                         acknowledgedReplacedCount: count
                     )
                 },
-                confirm: { count in await Self.confirmGoalChange(count: count) }
+                confirm: { count in await Self.confirmGoalChange(count: count) },
+                onDeclined: {
+                    // C7.9 AC 3: Cancel on the re-warn keeps the old plan, so the old goal goes back too.
+                    guard let previousGoal else { return }
+                    // Put it back only while this change is still the saved goal, so a newer
+                    // save made meanwhile is never overwritten.
+                    guard let current = await repo.goalSnapshot(authUserID: userID),
+                          current.goal == request.supabaseGoal,
+                          current.daysPerWeek == request.weeklyRunDays else { return }
+                    if await repo.restoreGoal(authUserID: userID, snapshot: previousGoal) {
+                        await MainActor.run {
+                            NotificationCenter.default.post(name: .runSmartGoalChangeReverted, object: nil)
+                        }
+                    }
+                }
             )
             if persistFailure == nil {
                 await refreshAppleWorkoutExports()

@@ -1,3 +1,12 @@
+# 2026-12-03: C7.9 edge cases (group k=0, runs/week only, re-warn Cancel, hook test)
+
+Current Phase: Coach v2 Batch C live; C7.9 draft PR #272 updated with the four open edge cases.
+Active Story: C7.9 edge cases: group warning at k=0, runs-per-week-only skip, goal restore on re-warn Cancel, profile saved after the warning.
+Next Recommended Story: Hand smoke test of #272 on a linked athlete, then merge; then C8.15, C8.2, C8.7.
+Blockers: Mac disk nearly full (1.7 GB free): simulator app hangs at launch; no linked test athlete for the warning.
+Last Validation: 2026-12-03 iOS unit suite 1582 passed, 0 failed (22 GoalChangeWarningTests, 8 new); simulator smoke not run.
+Last Updated: 2026-12-03
+
 # 2026-12-02: Coach v2 C7.9, counted goal-change warning
 
 Current Phase: Coach v2 Batch C live in production; C7.9 iOS draft PR #272 open.

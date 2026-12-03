@@ -241,7 +241,6 @@ struct GoalWizardView: View {
         profile.goal = selectedGoal.planGoal
         profile.weeklyRunDays = Int(weeklyRuns)
         profile.preferredDays = preferredDays
-        await session.completeOnboarding(profile)
 
         let request = TrainingGoalRequest(
             displayName: profile.displayName,
@@ -256,7 +255,12 @@ struct GoalWizardView: View {
             targetDate: targetDate
         )
 
+        // C7.9: the profile is saved only after the goal change goes through, so Cancel on
+        // the warning, or the offline line, leaves the old goal in place.
         let saved = await services.saveTrainingGoal(request)
+        if saved {
+            await session.completeOnboarding(profile)
+        }
         isSaving = false
         if saved {
             RunSmartHaptics.success()

@@ -151,7 +151,6 @@ struct ChallengeDetailView: View {
             let fallbackDays = ["Mon", "Wed", "Fri", "Sun"]
             profile.preferredDays = Array(fallbackDays.prefix(profile.weeklyRunDays))
         }
-        await session.completeOnboarding(profile)
 
         let request = TrainingGoalRequest(
             displayName: profile.displayName,
@@ -176,7 +175,13 @@ struct ChallengeDetailView: View {
                 promise: challenge.description
             )
         )
-        return await services.saveTrainingGoal(request)
+        // C7.9: save the profile only after the goal change goes through, so Cancel on
+        // the warning, or the offline line, leaves the old goal in place.
+        let saved = await services.saveTrainingGoal(request)
+        if saved {
+            await session.completeOnboarding(profile)
+        }
+        return saved
     }
 }
 

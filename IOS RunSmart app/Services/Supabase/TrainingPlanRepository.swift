@@ -218,6 +218,84 @@ final class TrainingPlanRepository {
         }
     }
 
+    /// C7.9: the goal on the profile right now, read before a goal change is saved.
+    /// Nil when it can't be read; the change then counts as a goal change.
+    func goalSnapshot(authUserID: UUID) async -> GoalSnapshot? {
+        do {
+            let rows: [DBProfile] = try await supabase
+                .from("profiles")
+                .select()
+                .eq("auth_user_id", value: authUserID.uuidString)
+                .limit(1)
+                .execute()
+                .value
+            guard let row = rows.first else { return nil }
+            return GoalSnapshot(
+                name: row.name ?? "",
+                goal: row.goal,
+                experience: row.experience,
+                age: row.age,
+                averageWeeklyDistanceKm: row.averageWeeklyDistanceKm,
+                trainingDataSource: row.trainingDataSource,
+                trainingDataUpdatedAt: row.trainingDataUpdatedAt,
+                preferredTimes: row.preferredTimes,
+                daysPerWeek: row.daysPerWeek,
+                coachingStyle: row.coachingStyle ?? ""
+            )
+        } catch {
+            if !(error is CancellationError) {
+                print("[TrainingPlanRepo] goalSnapshot error:", error)
+            }
+            return nil
+        }
+    }
+
+    /// C7.9 AC 3: writes the old goal back after the athlete cancelled the re-warn.
+    func restoreGoal(authUserID: UUID, snapshot: GoalSnapshot) async -> Bool {
+        do {
+            try await supabase
+                .from("profiles")
+                .update(DBProfileGoalUpdate(
+                    name: snapshot.name,
+                    goal: snapshot.goal,
+                    experience: snapshot.experience,
+                    age: snapshot.age,
+                    averageWeeklyDistanceKm: snapshot.averageWeeklyDistanceKm,
+                    trainingDataSource: snapshot.trainingDataSource,
+                    trainingDataUpdatedAt: snapshot.trainingDataUpdatedAt,
+                    preferredTimes: snapshot.preferredTimes,
+                    daysPerWeek: snapshot.daysPerWeek,
+                    coachingStyle: snapshot.coachingStyle,
+                    onboardingComplete: true
+                ))
+                .eq("auth_user_id", value: authUserID.uuidString)
+                .execute()
+            return true
+        } catch {
+            print("[TrainingPlanRepo] restoreGoal rich update error:", error)
+            // Same fallback as saveTrainingGoal, for a schema without the training-data columns.
+            do {
+                try await supabase
+                    .from("profiles")
+                    .update(DBProfileGoalUpdateLegacy(
+                        name: snapshot.name,
+                        goal: snapshot.goal,
+                        experience: snapshot.experience,
+                        preferredTimes: snapshot.preferredTimes,
+                        daysPerWeek: snapshot.daysPerWeek,
+                        coachingStyle: snapshot.coachingStyle,
+                        onboardingComplete: true
+                    ))
+                    .eq("auth_user_id", value: authUserID.uuidString)
+                    .execute()
+                return true
+            } catch {
+                print("[TrainingPlanRepo] restoreGoal legacy update error:", error)
+                return false
+            }
+        }
+    }
+
     func activePlan(authUserID: UUID) async -> ActivePlan? {
         if let cached = activePlanCache[authUserID], Date() < cached.expiry {
             return cached.plan

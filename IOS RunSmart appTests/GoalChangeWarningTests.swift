@@ -72,6 +72,91 @@ final class GoalChangeWarningTests: XCTestCase {
         XCTAssertEqual(offlineShown, 1)
     }
 
+    // MARK: group plan and runs per week (AC 1, AC 4)
+
+    func testGroupPlanAthleteIsWarnedEvenWithZeroLockedWorkouts() async {
+        var shown: [Int] = []
+        let accepted = await GoalChangeFlow.preflight(
+            linked: true,
+            isOnline: { true },
+            lockedCount: { 0 },
+            confirm: { shown.append($0); return true },
+            notifyOffline: {},
+            isGroupPlan: { true }
+        )
+        XCTAssertEqual(accepted, .proceed(acknowledgedCount: 0))
+        XCTAssertEqual(shown, [0])
+
+        let cancelled = await GoalChangeFlow.preflight(
+            linked: true,
+            isOnline: { true },
+            lockedCount: { 0 },
+            confirm: { _ in false },
+            notifyOffline: {},
+            isGroupPlan: { true }
+        )
+        XCTAssertEqual(cancelled, .cancelled)
+    }
+
+    func testGroupPlanRunsPerWeekOnlyStaysWithoutWarning() async {
+        var confirms = 0
+        let result = await GoalChangeFlow.preflight(
+            linked: true,
+            isOnline: { true },
+            lockedCount: { 0 },
+            confirm: { _ in confirms += 1; return true },
+            notifyOffline: {},
+            isGroupPlan: { true },
+            runsPerWeekOnly: true
+        )
+        XCTAssertEqual(result, .proceed(acknowledgedCount: 0))
+        XCTAssertEqual(confirms, 0)
+    }
+
+    func testRunsPerWeekOnlyStillWarnsWhenCoachWorkoutsWouldBeReplaced() async {
+        for group in [true, false] {
+            var shown: [Int] = []
+            let result = await GoalChangeFlow.preflight(
+                linked: true,
+                isOnline: { true },
+                lockedCount: { 2 },
+                confirm: { shown.append($0); return true },
+                notifyOffline: {},
+                isGroupPlan: { group },
+                runsPerWeekOnly: true
+            )
+            XCTAssertEqual(result, .proceed(acknowledgedCount: 2), "group=\(group)")
+            XCTAssertEqual(shown, [2], "group=\(group)")
+        }
+    }
+
+    func testIndividualPlanSkipsGroupLookupWhenWorkoutsAreLocked() async {
+        var groupReads = 0
+        _ = await GoalChangeFlow.preflight(
+            linked: true,
+            isOnline: { true },
+            lockedCount: { 1 },
+            confirm: { _ in true },
+            notifyOffline: {},
+            isGroupPlan: { groupReads += 1; return false }
+        )
+        XCTAssertEqual(groupReads, 0)
+    }
+
+    func testRunsPerWeekOnlyDetection() {
+        let saved = GoalSnapshot(
+            name: "Yoni", goal: "10K Improvement", experience: "intermediate",
+            age: nil, averageWeeklyDistanceKm: nil, trainingDataSource: nil,
+            trainingDataUpdatedAt: nil, preferredTimes: ["Mon", "Wed", "Sat"],
+            daysPerWeek: 3, coachingStyle: "motivating"
+        )
+        XCTAssertTrue(GoalChangeFlow.isRunsPerWeekOnly(previous: saved, goal: "10K Improvement", weeklyRunDays: 4))
+        XCTAssertTrue(GoalChangeFlow.isRunsPerWeekOnly(previous: saved, goal: " 10k improvement ", weeklyRunDays: 5))
+        XCTAssertFalse(GoalChangeFlow.isRunsPerWeekOnly(previous: saved, goal: "Half Marathon", weeklyRunDays: 4))
+        XCTAssertFalse(GoalChangeFlow.isRunsPerWeekOnly(previous: saved, goal: "10K Improvement", weeklyRunDays: 3))
+        XCTAssertFalse(GoalChangeFlow.isRunsPerWeekOnly(previous: nil, goal: "10K Improvement", weeklyRunDays: 4))
+    }
+
     // MARK: persist (count_changed)
 
     func testCountChangedRewarnsAndRetriesWithServerCount() async {
@@ -99,6 +184,53 @@ final class GoalChangeWarningTests: XCTestCase {
         )
         XCTAssertEqual(failure, .cancelled)
         XCTAssertEqual(writes, 1)
+    }
+
+    func testCancelOnRewarnRestoresTheOldGoal() async {
+        var declined = 0
+        let failure = await GoalChangeFlow.persist(
+            acknowledgedCount: 2,
+            write: { _ in .countChanged(4) },
+            confirm: { _ in false },
+            onDeclined: { declined += 1 }
+        )
+        XCTAssertEqual(failure, .cancelled)
+        XCTAssertEqual(declined, 1)
+    }
+
+    func testAcceptedRewarnOrOtherFailureKeepsTheNewGoal() async {
+        var declined = 0
+        var writes = 0
+        let saved = await GoalChangeFlow.persist(
+            acknowledgedCount: 2,
+            write: { _ in writes += 1; return writes == 1 ? .countChanged(4) : .saved },
+            confirm: { _ in true },
+            onDeclined: { declined += 1 }
+        )
+        XCTAssertNil(saved)
+
+        let failed = await GoalChangeFlow.persist(
+            acknowledgedCount: 0,
+            write: { _ in .failed(.persistFailed) },
+            confirm: { _ in true },
+            onDeclined: { declined += 1 }
+        )
+        XCTAssertEqual(failed, .persistFailed)
+        XCTAssertEqual(declined, 0)
+    }
+
+    // MARK: no double event (AC 2)
+
+    /// The C7.2 client hook in the app shell is gone; the RPC logs "Changed goal" itself.
+    /// The hook lives in a SwiftUI view, so this guards the source instead.
+    func testAppShellNoLongerLogsGoalChangeFromTheClient() throws {
+        let shell = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("IOS RunSmart app/App/RunSmartLiteAppShell.swift")
+        try XCTSkipUnless(FileManager.default.fileExists(atPath: shell.path), "app source not reachable from the test host")
+        let source = try String(contentsOf: shell, encoding: .utf8)
+        XCTAssertFalse(source.contains(".logGoalChange("), "the app shell must not call athlete_log_goal_change")
     }
 
     func testCountChangedLoopGivesUpAfterMaxAttempts() async {
