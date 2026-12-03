@@ -1,3 +1,12 @@
+# 2026-12-03: Coach v2 C8.15, athlete skips or moves a coach-set workout (iOS, draft PR)
+
+Current Phase: Coach Experience v2 R3; C8.2 (#273) and C8.4 (#275) draft; C8.15 stacked on C8.4, draft PR.
+Active Story: C8.15 built: Skip/Move on coach rows, confirm, 5 s undo, outbox, revision check, "Changed by" tags.
+Next Recommended Story: Founder hand test of C8.2, C8.4 and C8.15 on two real phones after the v2 read is applied.
+Blockers: Coach "Changed by {Athlete}" tag needs coach_get_athletes_workouts_v2 applied (separate founder yes).
+Last Validation: 2026-12-03 iPhone 17 sim: 17 new C8.15 tests pass; full suite 1639 passed, 0 failed, 12 skipped; confirm screenshots checked.
+Last Updated: 2026-12-03
+
 # 2026-12-03: Coach v2 C8.4, coach edits, moves and deletes workouts (iOS, draft PR)
 
 Current Phase: Coach Experience v2 R3; C8.2 draft PR #273; C8.4 built on top, draft PR, not merged.

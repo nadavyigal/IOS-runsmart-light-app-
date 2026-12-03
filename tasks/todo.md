@@ -1,3 +1,37 @@
+## 2026-12-03: C8.15 Athlete skips or moves a coach-set workout (D1)
+
+Stacked on C8.4 (PR #275, branch `claude/c84-coach-edit-workouts`). Draft PR with that base.
+Spec: v1.3 C8.15 AC1-7, UX spec §C.5 P3, G2. Canvas: WorkoutCoach and AthleteConfirm boards.
+RPC (live since Batch C, 2026-12-02): `athlete_change_coach_workout(p_id uuid, p_action text, p_new_date date default null, p_request_id uuid default null) → text` ('changed' / 'duplicate'), `supabase/migrations/20261127110000_coach_plan_locks.sql:454`. Errors: `invalid_action`, `bad_request_id` (22023), `link_inactive`, `workout_not_locked`, `v2_unavailable` (P0001), `workout_not_found` (P0002), `workout_not_editable` (past or completed row, or a past new date), `invalid_workout` detail `date` (same day or > today + 366), `date_taken`. No migration, no deploy.
+
+Revision: the RPC takes no `p_revision` and athlete changes don't bump `coach_revision`. So the app checks it itself, the C8.4 way: the row's `coach_revision` and day as the athlete saw them travel with the change; right before the RPC the app reads the row (owner RLS). Changed revision, day or a missing row → "{Coach} just changed this workout." and a reload, nothing sent. A small window between that read and the RPC stays (documented).
+
+Copy (spec AC2 wins over the canvas "Move it anyway?" title; canvas wins for button labels, it is newer):
+- Buttons "Skip this one" / "Move to a day"; caption "{Coach} sees any change. Distance and pace are {Coach}'s call."
+- Confirm "Change it anyway?" / "{Coach} set this workout. {Coach} will see the change." / "Skip it" or "Move to {Friday}" / "Keep it".
+- Toast "Skipped · {Coach} will see it" or "Moved to {Fri} · {Coach} will see it" + Undo, 5 s. Athlete tag "Changed by you". Coach tag "Changed by {Athlete}" (+ " · moved from {Tue}" or " · skipped").
+
+Files:
+- [x] NEW `Services/Coach/AthleteCoachWorkoutChange.swift`: params (all keys encoded), `AthleteCoachWorkoutServing` (+ Supabase, revision read), error map, copy, `AthleteCoachWorkoutChanges` (`@Observable @MainActor`): 5 s hold with Undo, then send; a network failure stays in a UserDefaults outbox with the same `p_request_id` (the RPC answers 'duplicate' on a retry). Flushed on foreground.
+- [x] NEW `Features/V2/AthleteCoachWorkoutChangeViews.swift`: actions block, free-day picker (today to +27, days with any workout not offered, AC7), confirm alert, undo toast.
+- [x] EDIT `Features/Shared/WorkoutPlanActions.swift`: `athleteCoachSet(…)` items on the same component (founder decision C8.4: no second menu).
+- [x] EDIT `Features/Secondary/SecondaryFlowView.swift` (`WorkoutDetailScaffold`): coach-set future row on a v2 gate shows the block under the lock reply. Solo athletes: no change.
+- [x] EDIT `Models/RunSmartModels.swift`, `RunSmartSupabaseClient.swift` (`DBWorkout`), `TrainingPlanRepository.swift`: `coach_revision`, `athlete_change`, `original_date`.
+- [x] EDIT `Features/V2/CoachLockViews.swift`: "Changed by you".
+- [x] EDIT `Features/CoachMode/CoachAthleteDetail.swift`: "Changed by {Athlete}" on the coach's workout card (v2 read already returns both columns).
+- [x] EDIT `Services/Analytics/CoachV2Analytics.swift`: `athlete_changed_coach_workout(action)`.
+- [x] EDIT `Services/Supabase/SupabaseRunSmartServices.swift`: refresh after a change (cache, Watch export, plan notice). `App/RunSmartLiteAppShell.swift`: flush on foreground.
+
+Verify:
+- [x] Unit tests: params encoding, error map, revision check (stale revision, moved day, missing row → nothing sent), hold/undo/fire, outbox keeps request id, duplicate = saved, free-day list, copy, tags.
+- [x] Full suite on iPhone 17 sim; screenshot test of the confirm flow.
+- [x] One `code-reviewer` agent (Tier 1). Draft PR.
+
+- Review fixes (code-reviewer, 2026-12-03): picker closes before the confirm opens (400 ms, as C8.4); a "row changed" failure hides the stale actions and keeps the message.
+- [ ] Hand test with real phones (athlete skips and moves, coach sees "Changed by {Athlete}").
+
+What could break: `DBWorkout` decode (new columns read with `try?`); a skipped workout still shows as today's run (the athlete may still run it; not changed here). Today's card keeps hiding "Skip" on coach rows; the actions live on the workout detail.
+
 ## 2026-12-03 — C8.4 Coach edits, moves and deletes upcoming workouts (built, draft PR, not merged)
 
 Founder yes to start C8.4 (relayed 2026-12-03). Founder yes 2026-12-03: add a NEW read RPC as an unapplied migration file in this PR. Do not change v1. Applying it to production needs a separate yes.

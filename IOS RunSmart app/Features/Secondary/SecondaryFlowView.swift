@@ -410,6 +410,8 @@ private struct WorkoutDetailScaffold: View {
     @Environment(\.coachAssistantActive) private var coachAssistantActive
     @EnvironmentObject private var router: AppRouter
     @EnvironmentObject private var coachLinks: CoachLinkStore
+    @EnvironmentObject private var coachV2Gate: CoachV2Gate
+    @EnvironmentObject private var session: SupabaseSession
     @Environment(\.dismiss) private var dismiss
 
     var workout: WorkoutSummary
@@ -563,6 +565,11 @@ private struct WorkoutDetailScaffold: View {
                     if let lockReply {
                         // C8.5 AC 3 / AC 5 (P4): RunSmart can't move, amend or reshuffle a coach-set row.
                         CoachLockReplyView(reply: lockReply)
+                        // C8.15: the athlete may still skip or move it, after a confirm. v2 links only.
+                        if AthleteCoachWorkoutRules.offersChange(workout, v2Enabled: coachV2Gate.isEnabled) {
+                            AthleteCoachWorkoutChangeSection(workout: workout, coachName: lockCoachName,
+                                                             ownerID: session.currentUserID)
+                        }
                     } else {
                         // C8.4: the same component carries the coach's Edit / Move to… / Delete.
                         WorkoutPlanActions.athlete(onReschedule: { router.open(.reschedule(workout)) },

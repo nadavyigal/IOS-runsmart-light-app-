@@ -738,7 +738,7 @@ struct CoachDayDetailView: View {
                 .padding(.horizontal, 18)
                 .padding(.top, 14)
             }
-            CoachDayDetailContent(day: day, calendar: calendar, feedback: feedback, weekStart: weekStart,
+            CoachDayDetailContent(day: day, calendar: calendar, athleteName: name, feedback: feedback, weekStart: weekStart,
                                   sharing: sharing, actions: actions,
                                   onEdit: { editing = $0 }, onMove: { moving = $0 }, onDelete: { deleting = $0 },
                                   open: { composer = $0 },
@@ -896,6 +896,8 @@ extension CoachDayDetailView {
 struct CoachDayDetailContent: View {
     let day: CoachDay
     let calendar: Calendar
+    /// C8.15: names the athlete in "Changed by {Athlete}".
+    var athleteName = ""
     var feedback: CoachFeedbackStore?
     var weekStart = ""
     /// C7.3 AC4: shared effort and notes. Nil (Coach v2 off) shows neither.
@@ -952,6 +954,13 @@ struct CoachDayDetailContent: View {
                         .foregroundStyle(marker.color)
                 }
                 if workout.isCoachSet { CoachSetByYouTag() }
+                if let changed = AthleteCoachWorkoutRules.coachTag(for: workout, athlete: athleteName, calendar: calendar) {
+                    // C8.15 AC3: the athlete skipped or moved this workout.
+                    Label(changed, systemImage: "arrow.triangle.swap")
+                        .font(.labelLG)
+                        .foregroundStyle(Color.accentEnergy)
+                        .accessibilityIdentifier("coachWorkout.changedByAthlete")
+                }
                 if item.matchedByDate {
                     Text("Matched by date").font(.labelLG).foregroundStyle(Color.textSecondary)
                 }

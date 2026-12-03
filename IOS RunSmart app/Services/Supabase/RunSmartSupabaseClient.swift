@@ -253,6 +253,10 @@ struct DBWorkout: Codable, Sendable {
 
     /// C8.4: `workouts.updated_at`, for the athlete's 48 h "Updated" pill on a coach row.
     let updatedAt: String?
+    /// C8.15: M6a `coach_revision`, `athlete_change`, `original_date`. Nil when missing.
+    let coachRevision: Int?
+    let athleteChange: String?
+    let originalDate: String?
 
     /// C8.2: a workout the coach created ("From {Coach}"), not an edited AI one.
     var isCoachCreated: Bool { source == "coach" && !coachEdited }
@@ -280,6 +284,9 @@ struct DBWorkout: Codable, Sendable {
         case source
         case coachEdited = "coach_edited"
         case updatedAt = "updated_at"
+        case coachRevision = "coach_revision"
+        case athleteChange = "athlete_change"
+        case originalDate = "original_date"
     }
 
     init(from decoder: Decoder) throws {
@@ -304,6 +311,9 @@ struct DBWorkout: Codable, Sendable {
         source = try? c.decodeIfPresent(String.self, forKey: .source)
         coachEdited = ((try? c.decodeIfPresent(Bool.self, forKey: .coachEdited)) ?? nil) ?? false
         updatedAt = try? c.decodeIfPresent(String.self, forKey: .updatedAt)
+        coachRevision = (try? c.decodeIfPresent(Int.self, forKey: .coachRevision)) ?? nil
+        athleteChange = (try? c.decodeIfPresent(String.self, forKey: .athleteChange)) ?? nil
+        originalDate = (try? c.decodeIfPresent(String.self, forKey: .originalDate)) ?? nil
     }
 }
 

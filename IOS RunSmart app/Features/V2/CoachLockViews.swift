@@ -11,17 +11,27 @@ struct CoachLockTag: View {
     var edited = false
     var rest = false
     var recentlyUpdated = false
+    /// C8.15 AC3: the athlete skipped or moved this coach-set row.
+    var changedByYou = false
 
-    static func text(coachName: String, fromCoach: Bool, edited: Bool, rest: Bool) -> String {
-        if rest { return CoachWorkoutCopy.restFrom(coachName) }
-        if fromCoach { return CoachWorkoutCopy.fromCoach(coachName) }
-        if edited { return CoachWorkoutCopy.editedBy(coachName) }
-        return CoachLockCopy.setBy(coach: coachName)
+    static func text(coachName: String, fromCoach: Bool, edited: Bool, rest: Bool, changedByYou: Bool = false) -> String {
+        let base: String
+        if rest {
+            base = CoachWorkoutCopy.restFrom(coachName)
+        } else if fromCoach {
+            base = CoachWorkoutCopy.fromCoach(coachName)
+        } else if edited {
+            base = CoachWorkoutCopy.editedBy(coachName)
+        } else {
+            base = CoachLockCopy.setBy(coach: coachName)
+        }
+        return changedByYou && !rest ? "\(base) · \(AthleteCoachWorkoutCopy.changedByYou)" : base
     }
 
     var body: some View {
         HStack(spacing: 6) {
-            Label(Self.text(coachName: coachName, fromCoach: fromCoach, edited: edited, rest: rest),
+            Label(Self.text(coachName: coachName, fromCoach: fromCoach, edited: edited, rest: rest,
+                            changedByYou: changedByYou),
                   systemImage: "lock.fill")
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(Color.textSecondary)
@@ -43,7 +53,8 @@ extension CoachLockTag {
     /// The tag for one athlete row.
     init(coachName: String, workout: WorkoutSummary) {
         self.init(coachName: coachName, fromCoach: workout.coachCreated, edited: workout.coachEdited,
-                  rest: workout.coachRest, recentlyUpdated: workout.showsCoachUpdatedPill())
+                  rest: workout.coachRest, recentlyUpdated: workout.showsCoachUpdatedPill(),
+                  changedByYou: workout.athleteChange != nil)
     }
 }
 

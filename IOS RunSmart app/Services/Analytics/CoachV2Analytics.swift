@@ -84,6 +84,9 @@ nonisolated enum CoachV2Analytics {
         /// C8.2: a coach saved a workout. `action` is "create" (C8.4 adds update/move/delete), `sourceBefore`
         /// is "none", "ai" or "coach". Never the athlete, date or note.
         case coachWorkoutSaved(action: String, sourceBefore: String, hasSteps: Bool)
+        /// C8.15: the athlete's skip or move of a coach-set workout reached the server. `action` is "skip"
+        /// or "move". Never the workout, date or coach.
+        case athleteChangedCoachWorkout(action: String)
 
         var name: String {
             switch self {
@@ -111,6 +114,7 @@ nonisolated enum CoachV2Analytics {
             case .pushPermissionResult: "push_permission_result"
             case .pushOpened: "push_opened"
             case .coachWorkoutSaved: "coach_workout_saved"
+            case .athleteChangedCoachWorkout: "athlete_changed_coach_workout"
             }
         }
 
@@ -152,6 +156,8 @@ nonisolated enum CoachV2Analytics {
                 ["kind": .kind(kind.rawValue)]
             case .coachWorkoutSaved(let action, let sourceBefore, let hasSteps):
                 ["action": .kind(action), "source_before": .kind(sourceBefore), "has_steps": .flag(hasSteps)]
+            case .athleteChangedCoachWorkout(let action):
+                ["action": .kind(action)]
             }
         }
     }

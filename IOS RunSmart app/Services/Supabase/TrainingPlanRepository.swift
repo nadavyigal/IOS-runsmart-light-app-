@@ -1636,7 +1636,9 @@ extension DBWorkout {
             coachCreated: isCoachCreated && !isCoachRest,
             coachEdited: coachEdited,
             coachRest: isCoachRest,
-            coachUpdatedAt: source == "coach" ? updatedAt.flatMap(Self.parseUpdatedAt) : nil
+            coachUpdatedAt: source == "coach" ? updatedAt.flatMap(Self.parseUpdatedAt) : nil,
+            coachRevision: locked ? coachRevision : nil,
+            athleteChange: locked ? athleteChange : nil
         )
     }
 

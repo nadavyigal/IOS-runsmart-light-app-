@@ -4,7 +4,9 @@ import SwiftUI
 // (founder decision 2026-12-03, C8.4: "reuse it"):
 //   - athlete: the workout detail's "Reschedule Workout" and "Amend Workout" rows, as before;
 //   - coach:   the day detail's Edit / Move to… / Delete, backed by coach_update_workout,
-//              coach_move_workout and coach_delete_workout (each with p_revision).
+//              coach_move_workout and coach_delete_workout (each with p_revision);
+//   - athlete on a coach-set workout (C8.15): Skip this one / Move to a day, backed by
+//              athlete_change_coach_workout after a confirm.
 
 /// One row of the actions list. Was private to SecondaryFlowView; shared now.
 struct ActionRow: View {
@@ -84,5 +86,21 @@ struct WorkoutPlanActions: View {
                  detail: CoachWorkoutCopy.deleteBody(athlete: athleteName),
                  symbol: "trash", isDestructive: true, action: onDelete),
         ])
+    }
+
+    /// C8.15: the athlete's own Skip and Move on a workout their coach set (canvas WorkoutCoach).
+    /// Both open the confirm first. Distance, steps and pace stay the coach's (AC5): no Amend here.
+    static func athleteCoachSet(offersSkip: Bool, coachName: String, onSkip: @escaping () -> Void,
+                                onMove: @escaping () -> Void) -> WorkoutPlanActions {
+        var items: [Item] = []
+        if offersSkip {
+            items.append(Item(id: "skip", title: AthleteCoachWorkoutCopy.skipThisOne,
+                              detail: AthleteCoachWorkoutCopy.skipDetail(coachName),
+                              symbol: "forward.end", action: onSkip))
+        }
+        items.append(Item(id: "moveDay", title: AthleteCoachWorkoutCopy.moveToADay,
+                          detail: AthleteCoachWorkoutCopy.moveDetail,
+                          symbol: "calendar.badge.clock", action: onMove))
+        return WorkoutPlanActions(items: items)
     }
 }

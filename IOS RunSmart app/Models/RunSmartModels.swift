@@ -101,10 +101,15 @@ struct WorkoutSummary: Identifiable, Hashable {
     var coachRest: Bool = false
     /// C8.4 AC7: when the coach row last changed (`workouts.updated_at`), for the 48 h "Updated" pill.
     var coachUpdatedAt: Date?
+    /// C8.15: `workouts.coach_revision`, sent back as the revision the athlete saw. Nil before Batch C.
+    var coachRevision: Int?
+    /// C8.15: "skipped" or "moved" when the athlete changed a coach-set row ("Changed by you").
+    var athleteChange: String?
 
     /// C8.4 AC7: the pill shows for 48 h after a change, on a row not yet run.
     func showsCoachUpdatedPill(now: Date = .now) -> Bool {
-        guard coachLocked, !isComplete, let coachUpdatedAt else { return false }
+        // C8.15: the athlete's own skip or move also bumps updated_at; that is not a coach update.
+        guard coachLocked, !isComplete, athleteChange == nil, let coachUpdatedAt else { return false }
         let age = now.timeIntervalSince(coachUpdatedAt)
         return age >= -300 && age < 48 * 3600
     }

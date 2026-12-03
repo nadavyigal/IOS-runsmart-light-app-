@@ -359,6 +359,15 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
         return amended
     }
 
+    /// C8.15: the athlete skipped or moved a coach-set workout (or the server row turned out to
+    /// differ). Reload the plan, the Watch schedule and the tabs.
+    func refreshAfterAthleteCoachChange() async {
+        await refreshAppleWorkoutExports()
+        await MainActor.run {
+            NotificationCenter.default.post(name: .runSmartPlanDidChange, object: nil)
+        }
+    }
+
     func removeWorkout(workoutID: UUID) async -> Bool {
         let removed = await planRepo.removeWorkout(workoutID: workoutID)
         if removed {
