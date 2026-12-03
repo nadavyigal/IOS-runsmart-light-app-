@@ -108,10 +108,10 @@ Last Validation: Docs only, no build needed; token counts measured by grep on 46
 # 2026-12-03: RunSmart iOS redesign, design only (canvas + PRODUCT.md)
 
 Current Phase: Coach Experience v2 R3; redesign canvas in progress; design only, no app code changed.
-Active Story: PRODUCT.md (draft PR #274); canvas: coach boards restyled, Coach now board from iPhone 17, "One Add sheet" row.
+Active Story: Canvas coach row redesigned to fix the 10 pins (Coach Today, athlete page, new athlete day board); PRODUCT.md in PR #274.
 Next Recommended Story: Founder review of the canvas; then pick which redesign screen to build first.
 Blockers: None for design. Build work waits on founder review of the canvas.
-Last Validation: Docs only; canvas published at version 1796299537-b691; no build or tests needed.
+Last Validation: Docs only; canvas published at version 1796299777-d878; no build or tests needed.
 Last Updated: 2026-12-03
 
 # 2026-12-02: Coach v2 Batch C applied to production (M6a, M6b)
