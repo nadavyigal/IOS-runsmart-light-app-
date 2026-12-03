@@ -39,7 +39,7 @@ Three words: **direct, calm, earned.**
 - Short, plain sentences. Many users and the founder are non-native English speakers.
 
 Naming:
-- The AI is called **AI Coach** (spelling pending founder confirmation; the founder also wrote "Icoach"). Never just "Coach", because that is now ambiguous.
+- The AI is called **AI Coach**, two words, both capitalized (founder confirmed 2026-12-03). Never just "Coach", because that is now ambiguous.
 - A human coach is called by **first name** ("Dana"), never "your coach" in UI labels.
 - Attribution is shown, not explained: a lock tag "From Dana", Dana's note in place of the AI's reason, Dana's messages in place of AI suggestions.
 
