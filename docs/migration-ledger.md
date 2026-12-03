@@ -87,7 +87,7 @@ M0 and M0b share one file because the refined plan folds C7.12 (kill switch) int
 | File | Story | What it is | Status |
 |---|---|---|---|
 | `20261126100000_coach_display_name.sql` | names fix (2026-11-26) | `set_coach_display_name(text)`: the coach sets their own `coach_profiles.display_name`. Function only, no table change. CI suite `coach_display_name`. | written; applied 2026-11-26 (prod 20261126140919) |
-| `20261203120000_coach_get_athletes_workouts_v2.sql` | C8.4 (founder yes 2026-12-03 to write it) | `coach_get_athletes_workouts_v2`: v1's rows plus `source, locked, coach_edited, coach_revision, workout_structure, intensity, athlete_change, original_date`. Read function only; v1 unchanged. Needs Batch C columns. Rollback in `supabase/rollback/`. | written; **unapplied** (applying needs a separate founder yes). Until applied, the app falls back to v1 and the coach plan is read-only. |
+| `20261203120000_coach_get_athletes_workouts_v2.sql` | C8.4 (founder yes 2026-12-03 to write it) | `coach_get_athletes_workouts_v2`: v1's rows plus `source, locked, coach_edited, coach_revision, workout_structure, intensity, athlete_change, original_date`. Read function only; v1 unchanged. Needs Batch C columns. Rollback in `supabase/rollback/`. | **applied to production (dxqglotcyirxzyqaxqln) 2026-12-03** on founder yes, from this exact file. Verified: exists, security definer, stable, anon cannot execute, authenticated can, no-coach call returns 0 rows. Not yet mirrored to the web repo (own PR + founder yes). |
 
 ### 3.2 Later M-numbers (no file name reserved)
 
