@@ -215,6 +215,14 @@ enum SecondaryDestination: Hashable, Identifiable {
     }
 }
 
+extension SecondaryDestination {
+    /// Screens whose board header replaces the generic flow header.
+    var drawsOwnHeader: Bool {
+        if case .workoutDetail = self { return true }
+        return false
+    }
+}
+
 struct SecondaryFlowView: View {
     var destination: SecondaryDestination
 
@@ -257,7 +265,9 @@ private struct SecondaryContentView: View {
         } else {
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: RunSmartSpacing.md) {
-                    FlowHeader(destination: destination)
+                    if !destination.drawsOwnHeader {
+                        FlowHeader(destination: destination)
+                    }
                     content
                     Spacer(minLength: 20)
                 }
@@ -419,113 +429,103 @@ private struct WorkoutDetailScaffold: View {
     @State private var watchMessage: String?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: RunSmartSpacing.md) {
-            GlassCard(glow: Color.lime) {
-                VStack(alignment: .leading, spacing: 14) {
-                    SectionLabel(title: "Workout", trailing: workout.distance)
-                    Text(workout.title)
-                        .font(.title2.bold())
-                    if workout.coachLocked {
-                        CoachLockTag(coachName: lockCoachName)
-                    }
-                    if !workout.detail.isEmpty {
-                        Text(workout.detail)
-                            .font(.body)
-                            .foregroundStyle(Color.textBody)
-                    } else {
-                        Text(workoutPurpose)
-                            .font(.body)
-                            .foregroundStyle(Color.textBody)
-                    }
+        VStack(alignment: .leading, spacing: 0) {
+            // Board WorkoutAthlete: label, big title, chips, then "Why".
+            VStack(alignment: .leading, spacing: 12) {
+                Text(verbatim: dayLabel.uppercased())
+                    .font(.labelSM)
+                    .tracking(1.7)
+                    .foregroundStyle(Color.accentPrimary)
+                Text(workout.title)
+                    .font(.system(size: 38, weight: .heavy))
+                    .tracking(-0.76)
+                    .foregroundStyle(Color.textPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
+                if workout.coachLocked {
+                    CoachLockTag(coachName: lockCoachName)
+                }
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 8) { chips }
+                    VStack(alignment: .leading, spacing: 8) { chips }
+                }
+                if !workout.detail.isEmpty {
+                    Text(workout.detail)
+                        .font(.bodyMD)
+                        .foregroundStyle(Color.textBody)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                (Text("Why: ").bold().foregroundColor(Color.accentPrimary)
+                    + Text(workoutPurpose).foregroundColor(Color.textBody))
+                    .font(.bodyMD)
+                    .lineSpacing(4)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, 4)
+            }
 
-                    HStack(spacing: 8) {
-                        FlowChip(text: workout.distance, symbol: "point.topleft.down.curvedto.point.bottomright.up")
-                        if let mins = workout.durationMinutes {
-                            FlowChip(text: "\(mins) min", symbol: "clock")
-                        } else {
-                            FlowChip(text: estimatedDuration, symbol: "clock")
-                        }
-                        if let paceStr = StructuredWorkoutFactory.derivedPaceLabel(workout: workout) {
-                            FlowChip(text: paceStr, symbol: "speedometer")
-                        } else {
-                            FlowChip(text: targetZone, symbol: "heart")
-                        }
-                        if let phase = workout.trainingPhase {
-                            FlowChip(text: phase, symbol: "flag")
-                        }
+            VStack(alignment: .leading, spacing: 0) {
+                Text("STEPS")
+                    .font(.labelSM)
+                    .tracking(1.7)
+                    .foregroundStyle(Color.textSecondary)
+                Text(workout.workoutStructure?.isEmpty == false ? "From the saved plan structure." : "Estimated from the saved workout targets.")
+                    .font(.labelLG.weight(.regular))
+                    .foregroundStyle(Color.textSecondary)
+                    .padding(.top, 2)
+                if let steps = StructuredWorkoutFactory.makeSteps(for: workout) {
+                    ForEach(steps) { step in
+                        WorkoutStepRow(step: step, isLast: step.id == steps.last?.id)
+                    }
+                } else {
+                    Text("Workout breakdown unavailable for this plan item.")
+                        .font(.bodySM)
+                        .foregroundStyle(Color.textSecondary)
+                        .padding(.vertical, 8)
+                }
+            }
+            .padding(.top, 18)
+
+            VStack(spacing: 0) {
+                WorkoutListRow(title: "Warm-up stretches", symbol: "figure.flexibility") {}
+                WorkoutListRow(title: "Add a route", symbol: "map") { router.open(.routeSelector) }
+                WorkoutListRow(title: "Link a run", symbol: "link") { router.open(.addActivity) }
+                if let lockReply {
+                    // C8.5 AC 3 / AC 5 (P4): RunSmart can't move, amend or reshuffle a coach-set row.
+                    CoachLockReplyView(reply: lockReply)
+                        .padding(.vertical, 12)
+                } else {
+                    WorkoutListRow(title: "Move this workout", symbol: "calendar.badge.clock") {
+                        router.open(.reschedule(workout))
+                    }
+                    WorkoutListRow(title: "Change distance or pace", symbol: "slider.horizontal.3") {
+                        router.open(.amendWorkout(workout))
+                    }
+                    WorkoutListRow(
+                        title: CoachAssistantCopy.apply("Ask the coach to reshuffle the week.", assistant: coachAssistantActive),
+                        symbol: "sparkles"
+                    ) {
+                        router.open(.planAdjustment)
+                    }
+                }
+                // C8.5 AC 5: no remove on a coach-set row.
+                if !workout.coachLocked {
+                    WorkoutListRow(title: isRemoving ? "Removing" : "Remove workout", symbol: "trash", isDestructive: true, showsDivider: false) {
+                        Task { await removeWorkout() }
                     }
                 }
             }
+            .padding(.top, 6)
 
-            GlassCard {
-                VStack(alignment: .leading, spacing: 12) {
-                    SectionLabel(title: "Plan Tools")
-                    LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
-                        ActionTile(title: "Warm-Up Stretches", symbol: "line.3.horizontal") {}
-                        ActionTile(title: "Add Route", symbol: "mappin.and.ellipse") { router.open(.routeSelector) }
-                        ActionTile(title: "Link Activity", symbol: "link") { router.open(.addActivity) }
-                        // C8.5 AC 5: no remove on a coach-set row.
-                        if !workout.coachLocked {
-                            ActionTile(title: isRemoving ? "Removing" : "Remove Workout", symbol: "trash", tint: .red) {
-                                Task { await removeWorkout() }
-                            }
-                        }
-                    }
-                }
-            }
-
-            HStack(spacing: 0) {
-                ForEach(["Outdoor", "Treadmill"], id: \.self) { mode in
-                    Button { runMode = mode } label: {
-                        Text(mode.uppercased())
-                            .font(.headline)
-                            .foregroundStyle(runMode == mode ? Color.onAccent : Color.textPrimary)
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 14)
-                            .background(runMode == mode ? Color.lime : Color.textPrimary.opacity(0.045))
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-
-            GlassCard {
-                VStack(alignment: .leading, spacing: 12) {
-                    HStack {
-                        Image(systemName: "square")
-                            .foregroundStyle(Color.mutedText)
-                        Text("Workout Breakdown")
-                            .font(.headline)
-                        Spacer()
-                    }
-                    Text(workout.workoutStructure?.isEmpty == false ? "From the saved plan structure." : "Estimated from the saved workout targets.")
-                        .font(.caption)
-                        .foregroundStyle(Color.mutedText)
-                    if let steps = StructuredWorkoutFactory.makeSteps(for: workout) {
-                        ForEach(steps) { step in
-                            WorkoutStepRow(step: step)
-                        }
-                    } else {
-                        Text("Workout breakdown unavailable for this plan item.")
-                            .font(.subheadline)
-                            .foregroundStyle(Color.mutedText)
-                            .padding(.vertical, 8)
-                    }
-                }
-            }
+            SegmentedPillPicker(values: WorkoutRunMode.allCases, selection: runModeBinding) { $0.rawValue }
+                .padding(.top, 18)
 
             Button {
                 router.startRun(with: workout)
             } label: {
-                Text("Start This Workout")
-                    .font(.headline)
-                    .foregroundStyle(Color.onAccent)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 16)
-                    .background(Color.lime)
-                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                Label("Start run", systemImage: "play.fill")
             }
-            .buttonStyle(.plain)
+            .buttonStyle(HeroCTAButtonStyle())
+            .padding(.top, 16)
 
             if !workout.isComplete {
                 Button {
@@ -541,47 +541,51 @@ private struct WorkoutDetailScaffold: View {
                     }
                 } label: {
                     Label(isSendingToWatch ? "Sending…" : "Send to Apple Watch", systemImage: "applewatch")
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 12)
                 }
-                .buttonStyle(.bordered)
+                .buttonStyle(BoardSecondaryButtonStyle())
                 .disabled(isSendingToWatch)
+                .padding(.top, 10)
                 Text("Follow this session in Apple's Workout app. Apple Health read access is needed to import the finished run.")
-                    .font(.caption)
-                    .foregroundStyle(Color.mutedText)
+                    .font(.labelLG.weight(.regular))
+                    .foregroundStyle(Color.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, 8)
             }
             if let watchMessage = AppleWorkoutService.shared.lastIssue ?? watchMessage {
                 Text(watchMessage)
-                    .font(.subheadline)
-                    .foregroundStyle(Color.mutedText)
+                    .font(.bodySM)
+                    .foregroundStyle(Color.textSecondary)
+                    .padding(.top, 8)
                     .accessibilityIdentifier("appleWorkoutStatus")
             }
-
-            GlassCard {
-                VStack(alignment: .leading, spacing: 12) {
-                    SectionLabel(title: CoachAssistantCopy.apply("Coach Actions", assistant: coachAssistantActive))
-                    if let lockReply {
-                        // C8.5 AC 3 / AC 5 (P4): RunSmart can't move, amend or reshuffle a coach-set row.
-                        CoachLockReplyView(reply: lockReply)
-                    } else {
-                        ActionRow(title: "Reschedule Workout", detail: "Move this session and preserve weekly balance.", symbol: "calendar.badge.clock") {
-                            router.open(.reschedule(workout))
-                        }
-                        ActionRow(title: "Amend Workout", detail: "Update distance, duration, pace, or notes.", symbol: "slider.horizontal.3") {
-                            router.open(.amendWorkout(workout))
-                        }
-                    }
-                    ActionRow(title: "Choose Route", detail: "Pick a route that matches the target effort.", symbol: "map") {
-                        router.open(.routeSelector)
-                    }
-                    if lockReply == nil {
-                        ActionRow(title: "Adjust Plan", detail: CoachAssistantCopy.apply("Ask the coach to reshuffle the week.", assistant: coachAssistantActive), symbol: "slider.horizontal.3") {
-                            router.open(.planAdjustment)
-                        }
-                    }
-                }
-            }
         }
+        .padding(.top, 4)
+        .padding(.bottom, CustomTabBar.contentAvoidancePadding)
+    }
+
+    @ViewBuilder
+    private var chips: some View {
+        WorkoutDetailChip(text: workout.distance)
+        WorkoutDetailChip(text: workout.durationMinutes.map { "\($0) min" } ?? estimatedDuration)
+        WorkoutDetailChip(text: StructuredWorkoutFactory.derivedPaceLabel(workout: workout) ?? targetZone)
+        if let phase = workout.trainingPhase, !phase.isEmpty {
+            WorkoutDetailChip(text: phase)
+        }
+    }
+
+    /// "Today · Tue 1 Dec", or just the date on another day.
+    private var dayLabel: String {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "EEE d MMM"
+        let date = formatter.string(from: workout.scheduledDate)
+        return Calendar.current.isDateInToday(workout.scheduledDate) ? "Today · \(date)" : date
+    }
+
+    private var runModeBinding: Binding<WorkoutRunMode> {
+        Binding(
+            get: { WorkoutRunMode(rawValue: runMode) ?? .outdoor },
+            set: { runMode = $0.rawValue }
+        )
     }
 
     private var lockCoachName: String { CoachLockCopy.coachName(coachLinks.currentLink) }
@@ -2713,47 +2717,30 @@ private struct ActionRow: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 12) {
-                RunSmartIconMark(size: 42, tint: .lime)
-                VStack(alignment: .leading, spacing: 3) {
+                Image(systemName: symbol)
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(Color.accentPrimary)
+                    .frame(width: 40, height: 40)
+                    .background(Color.accentPrimarySoft, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
                     Text(title)
-                        .font(.headline)
+                        .font(.headingMD.weight(.bold))
+                        .foregroundStyle(Color.textPrimary)
                     Text(detail)
-                        .font(.caption)
-                        .foregroundStyle(Color.mutedText)
+                        .font(.labelLG.weight(.regular))
+                        .foregroundStyle(Color.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-                Spacer()
-                RunSmartIconMark(size: 22, tint: .mutedText)
+                Spacer(minLength: 8)
+                Image(systemName: "chevron.right")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(Color.textTertiary)
+                    .accessibilityHidden(true)
             }
-            .padding(10)
-            .background(Color.textPrimary.opacity(0.045))
-            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-        }
-        .buttonStyle(.plain)
-    }
-}
-
-private struct ActionTile: View {
-    var title: String
-    var symbol: String
-    var tint: Color = Color.lime
-    var action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            VStack(spacing: 8) {
-                RunSmartIconMark(size: 34, tint: tint)
-                Text(title.uppercased())
-                    .font(.caption.bold())
-                    .multilineTextAlignment(.center)
-                    .foregroundStyle(tint == .red ? .red : Color.textPrimary)
-                    .lineLimit(2)
-                    .minimumScaleFactor(0.78)
-            }
-            .frame(maxWidth: .infinity, minHeight: 86)
-            .padding(10)
-            .background(Color.textPrimary.opacity(0.045))
-            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Color.hairline))
-            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .padding(.vertical, 6)
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
     }
@@ -2761,34 +2748,98 @@ private struct ActionTile: View {
 
 private struct WorkoutStepRow: View {
     var step: WorkoutStep
+    var isLast = false
 
     var body: some View {
-        HStack(alignment: .top, spacing: 0) {
-            RoundedRectangle(cornerRadius: 3, style: .continuous)
-                .fill(step.tint)
-                .frame(width: 5)
-            VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                Circle()
+                    .fill(step.tint)
+                    .frame(width: 8, height: 8)
+                    .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 5 }
+                    .accessibilityHidden(true)
                 Text(step.title)
-                    .font(.headline)
-                Text(step.duration)
-                    .font(.subheadline)
-                    .foregroundStyle(Color.mutedText)
-                Text("Target · \(step.target)")
-                    .font(.subheadline)
-                    .foregroundStyle(Color.mutedText)
-                if !step.note.isEmpty {
-                    Text(step.note)
-                        .font(.caption.italic())
-                        .foregroundStyle(Color.mutedText)
-                }
+                    .font(.bodyMD)
+                    .foregroundStyle(Color.textPrimary)
+                Spacer(minLength: 8)
+                Text("\(step.duration) · \(step.target)")
+                    .font(.bodyMD)
+                    .foregroundStyle(Color.textSecondary)
+                    .multilineTextAlignment(.trailing)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            .padding(14)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            if !step.note.isEmpty {
+                Text(step.note)
+                    .font(.labelLG.weight(.regular))
+                    .foregroundStyle(Color.textSecondary)
+                    .padding(.leading, 20)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
-        .background(Color.textPrimary.opacity(0.055))
-        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Color.hairline))
-        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .padding(.vertical, 10)
+        .overlay(alignment: .bottom) {
+            if !isLast { Rectangle().fill(Color.border).frame(height: 1) }
+        }
+        .accessibilityElement(children: .combine)
     }
+}
+
+/// Board "li" row: icon, 16 semibold title, chevron, hairline below.
+private struct WorkoutListRow: View {
+    var title: String
+    var symbol: String
+    var isDestructive = false
+    var showsDivider = true
+    var action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                Image(systemName: symbol)
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(isDestructive ? Color.accentHeartText : Color.accentPrimary)
+                    .frame(width: 24)
+                    .accessibilityHidden(true)
+                Text(title)
+                    .font(.bodyLG.weight(.semibold))
+                    .foregroundStyle(isDestructive ? Color.accentHeartText : Color.textPrimary)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 8)
+                Image(systemName: "chevron.right")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(Color.textTertiary)
+                    .accessibilityHidden(true)
+            }
+            .padding(.vertical, 14)
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+            .overlay(alignment: .bottom) {
+                if showsDivider { Rectangle().fill(Color.border).frame(height: 1) }
+            }
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+/// Board workout chip: berry tint, 14 semibold.
+private struct WorkoutDetailChip: View {
+    var text: String
+
+    var body: some View {
+        Text(verbatim: text)
+            .font(.bodySM.weight(.semibold))
+            .foregroundStyle(Color.accentPrimary)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .background(Color.accentPrimary.opacity(0.12), in: Capsule())
+    }
+}
+
+private enum WorkoutRunMode: String, CaseIterable, Identifiable, Hashable {
+    case outdoor = "Outdoor"
+    case treadmill = "Treadmill"
+    var id: String { rawValue }
 }
 
 private struct AddRunKindTile: View {
