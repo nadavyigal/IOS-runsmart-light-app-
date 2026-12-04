@@ -16,7 +16,8 @@ extension Font {
 
     static let labelLG = Font.system(size: 13, weight: .semibold, design: .default)
     static let labelSM = Font.system(size: 12, weight: .bold, design: .default)
-    static let tabLabel = Font.system(size: 11, weight: .semibold, design: .default)
+    /// 11 pt at the default size; scales with Dynamic Type (caption2).
+    static let tabLabel = Font.caption2.weight(.semibold)
 
     static let metric = Font.system(size: 28, weight: .bold, design: .default).monospacedDigit()
     static let metricLG = Font.system(size: 34, weight: .heavy, design: .default).monospacedDigit()

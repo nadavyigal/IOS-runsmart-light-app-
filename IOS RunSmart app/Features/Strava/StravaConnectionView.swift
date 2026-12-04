@@ -81,7 +81,7 @@ struct StravaConnectionView: View {
                 Task { await strava.connect() }
             } label: {
                 if strava.isWorking {
-                    ProgressView().tint(Color.onAccent)
+                    ButtonSpinner()
                 } else {
                     Text("Connect Strava")
                 }

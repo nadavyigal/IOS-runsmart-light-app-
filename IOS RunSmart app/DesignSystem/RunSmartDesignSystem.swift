@@ -483,6 +483,16 @@ struct NeonButtonStyle: ButtonStyle {
     }
 }
 
+/// Loading spinner for a primary button. White on the berry fill; Night on the pale disabled
+/// fill, where white would vanish (Codex review of #278).
+struct ButtonSpinner: View {
+    @Environment(\.isEnabled) private var isEnabled
+
+    var body: some View {
+        ProgressView().tint(isEnabled ? Color.onAccent : Color.textPrimary)
+    }
+}
+
 struct SectionLabel: View {
     var title: String
     var trailing: String?

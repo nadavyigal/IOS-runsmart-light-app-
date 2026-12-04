@@ -86,7 +86,7 @@ struct ChallengeDetailView: View {
                         Button(action: { Task { await enroll() } }) {
                             HStack {
                                 if isEnrolling {
-                                    ProgressView().tint(Color.onAccent)
+                                    ButtonSpinner()
                                 } else {
                                     Image(systemName: "bolt.fill")
                                     Text("Adopt Challenge")

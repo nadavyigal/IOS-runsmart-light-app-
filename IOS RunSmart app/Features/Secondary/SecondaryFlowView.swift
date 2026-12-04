@@ -837,7 +837,7 @@ private struct AmendWorkoutScaffold: View {
             Button(action: saveTapped) {
                 HStack {
                     if isSaving {
-                        ProgressView().tint(Color.onAccent)
+                        ButtonSpinner()
                     } else {
                         Label("Save Amendment", systemImage: "checkmark")
                     }
@@ -948,7 +948,7 @@ private struct AddActivityScaffold: View {
             Button(action: saveRunTapped) {
                 HStack {
                     if isSaving {
-                        ProgressView().tint(Color.onAccent)
+                        ButtonSpinner()
                     } else {
                         Label("Save Run", systemImage: "checkmark")
                     }
@@ -2058,7 +2058,7 @@ private struct TrainingDataEditor: View {
             Button(action: saveTapped) {
                 HStack {
                     if isSaving {
-                        ProgressView().tint(Color.onAccent)
+                        ButtonSpinner()
                     } else {
                         Label("Save Training Data", systemImage: "checkmark")
                     }
@@ -2250,7 +2250,7 @@ private struct GoalFocusEditor: View {
 
             Button(action: saveTapped) {
                 HStack {
-                    if isSaving { ProgressView().tint(Color.onAccent) }
+                    if isSaving { ButtonSpinner() }
                     else { Label("Save Goals", systemImage: "checkmark") }
                 }
             }
