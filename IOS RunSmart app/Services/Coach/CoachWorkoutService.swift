@@ -364,11 +364,14 @@ nonisolated final class MockCoachWorkoutService: CoachWorkoutServing, @unchecked
     private(set) var created: [UUID: CoachCreateWorkoutParams] = [:]
     private(set) var calls = 0
     var failure: Error?
+    /// Tests: runs during the request (for example, another account signs in).
+    var onCreate: (@MainActor () -> Void)?
 
     init(failure: Error? = nil) { self.failure = failure }
 
     func create(_ params: CoachCreateWorkoutParams) async throws -> Int {
-        try lock.withLock {
+        if let onCreate { await onCreate() }
+        return try lock.withLock {
             calls += 1
             if let failure { throw failure }
             if created[params.p_id] != nil { return 1 }
@@ -470,7 +473,9 @@ final class CoachWorkoutOutbox {
             discard(id: item.id)
             return .saved
         } catch {
-            let failure = CoachWorkoutError.map(error)
+            var failure = CoachWorkoutError.map(error)
+            // Another account signed in during the request: keep it queued for this coach.
+            if sessionCoachID() != item.coachID { failure = .notSent }
             if failure == .notSent {
                 upsert(item)
                 return .queued
@@ -488,7 +493,8 @@ final class CoachWorkoutOutbox {
         flushing = true
         defer { flushing = false }
         let cutoff = now().addingTimeInterval(-Self.maxAge)
-        save(pending.filter { $0.createdAt >= cutoff || $0.status != .waiting })
+        // Refused rows also expire, so one for an athlete the coach can no longer open doesn't stay forever.
+        save(pending.filter { $0.createdAt >= cutoff })
 
         var saved = 0
         for item in pending where item.coachID == coachID && item.status == .waiting {
@@ -502,6 +508,9 @@ final class CoachWorkoutOutbox {
             } catch {
                 if error is CancellationError { break }
                 let failure = CoachWorkoutError.map(error)
+                // The shared client may have sent this as another account that signed in meanwhile.
+                // Its refusal says nothing about this coach's link: keep the item for this coach.
+                guard sessionCoachID() == coachID else { break }
                 switch failure {
                 case .notSent, .unavailable, .needsLatestApp:
                     // Offline, not deployed yet, or the kill switch: try again on the next flush.

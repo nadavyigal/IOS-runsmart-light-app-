@@ -326,8 +326,6 @@ struct CoachAthleteDetailView: View {
     @ViewBuilder
     private var addWorkoutSection: some View {
         if let context = addWorkoutContext {
-            CoachPendingWorkoutsList(items: pendingWorkouts, athleteName: destination.name,
-                                     calendar: model.calendar, onDiscard: { workoutOutbox.discard(id: $0) })
             CoachAddWorkoutButton(context: context) {
                 editorRequest = CoachWorkoutEditorRequest(date: context.firstFreeDay())
             }
@@ -385,6 +383,10 @@ struct CoachAthleteDetailView: View {
 
     @ViewBuilder
     private var content: some View {
+        // Queued and refused workouts show whatever the link or plan state, so a link-ended
+        // or no-plan refusal always keeps its reason and its Discard.
+        CoachPendingWorkoutsList(items: pendingWorkouts, athleteName: destination.name,
+                                 calendar: model.calendar, onDiscard: { workoutOutbox.discard(id: $0) })
         if model.revoked {
             ContentCard {
                 if destination.coachV2 {
