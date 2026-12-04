@@ -425,7 +425,6 @@ private struct WorkoutDetailScaffold: View {
     @Environment(\.dismiss) private var dismiss
 
     var workout: WorkoutSummary
-    @State private var runMode = "Outdoor"
     @State private var isRemoving = false
     @State private var isSendingToWatch = false
     @State private var watchMessage: String?
@@ -524,16 +523,15 @@ private struct WorkoutDetailScaffold: View {
             }
             .padding(.top, 6)
 
-            SegmentedPillPicker(values: WorkoutRunMode.allCases, selection: runModeBinding) { $0.rawValue }
-                .padding(.top, 18)
-
+            // No Outdoor / Treadmill picker: the recorder is GPS only, so a Treadmill choice
+            // would still start a GPS run (release hand test 2026-12-04). Treadmill mode is its own story.
             Button {
                 router.startRun(with: workout)
             } label: {
                 Label("Start run", systemImage: "play.fill")
             }
             .buttonStyle(HeroCTAButtonStyle())
-            .padding(.top, 16)
+            .padding(.top, 22)
 
             if !workout.isComplete {
                 Button {
@@ -587,13 +585,6 @@ private struct WorkoutDetailScaffold: View {
         formatter.dateFormat = "EEE d MMM"
         let date = formatter.string(from: workout.scheduledDate)
         return Calendar.current.isDateInToday(workout.scheduledDate) ? "Today · \(date)" : date
-    }
-
-    private var runModeBinding: Binding<WorkoutRunMode> {
-        Binding(
-            get: { WorkoutRunMode(rawValue: runMode) ?? .outdoor },
-            set: { runMode = $0.rawValue }
-        )
     }
 
     private var lockCoachName: String { CoachLockCopy.coachName(coachLinks.currentLink) }
@@ -2827,12 +2818,6 @@ private struct WorkoutDetailChip: View {
     }
 }
 
-private enum WorkoutRunMode: String, CaseIterable, Identifiable, Hashable {
-    case outdoor = "Outdoor"
-    case treadmill = "Treadmill"
-    var id: String { rawValue }
-}
-
 private struct AddRunKindTile: View {
     var kind: WorkoutKind
     var selected: Bool
@@ -3137,9 +3122,32 @@ private struct AccountScaffold: View {
     @State private var isDeletingAccount = false
     @State private var deleteAccountError: String?
     @State private var showNameSheet = false
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @ScaledMetric(relativeTo: .caption) private var monogramSize: CGFloat = 28
+
+    /// At accessibility sizes the rows stack, so a long or Hebrew name wraps by word and
+    /// the Edit button keeps its full label (release hand test 2026-12-04).
+    private var isLargeType: Bool { typeSize.isAccessibilitySize }
 
     private var email: String {
         session.currentEmail ?? "--"
+    }
+
+    /// Label and value side by side, or label over value at accessibility sizes.
+    @ViewBuilder
+    private func detailRow<Value: View>(_ label: String, @ViewBuilder value: () -> Value) -> some View {
+        if isLargeType {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(label).foregroundStyle(Color.mutedText)
+                value()
+            }
+        } else {
+            HStack {
+                Text(label).foregroundStyle(Color.mutedText)
+                Spacer()
+                value()
+            }
+        }
     }
 
     private var memberSince: String {
@@ -3179,7 +3187,7 @@ private struct AccountScaffold: View {
                     HStack {
                         Text(LeaveCoachCopy.monogram(for: link.coachName))
                             .font(.caption.weight(.bold))
-                            .frame(width: 28, height: 28)
+                            .frame(width: monogramSize, height: monogramSize)
                             .background(Color.textPrimary.opacity(0.08), in: Circle())
                         Text("My coach")
                             .font(.body.weight(.semibold))
@@ -3229,21 +3237,27 @@ private struct AccountScaffold: View {
             GlassCard(glow: Color.lime) {
                 VStack(alignment: .leading, spacing: 12) {
                     SectionLabel(title: "Signed In")
-                    HStack(spacing: 14) {
-                        Image(systemName: "person.crop.circle.fill")
-                            .font(.system(size: 38))
-                            .foregroundStyle(Color.lime)
+                    let signedInLayout = isLargeType
+                        ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
+                        : AnyLayout(HStackLayout(spacing: 14))
+                    signedInLayout {
+                        if !isLargeType {
+                            Image(systemName: "person.crop.circle.fill")
+                                .font(.system(size: 38))
+                                .foregroundStyle(Color.lime)
+                        }
                         VStack(alignment: .leading, spacing: 4) {
                             Text(RunnerName.resolved(session.displayName) ?? "Add your name")
                                 .font(.headline)
                                 .foregroundStyle(RunnerName.resolved(session.displayName) == nil ? Color.mutedText : Color.textPrimary)
+                                .fixedSize(horizontal: false, vertical: true)
                             Text(email)
                                 .font(.caption)
                                 .foregroundStyle(Color.mutedText)
-                                .lineLimit(1)
+                                .lineLimit(isLargeType ? 2 : 1)
                                 .truncationMode(.middle)
                         }
-                        Spacer(minLength: 8)
+                        if !isLargeType { Spacer(minLength: 8) }
                         Button(RunnerName.resolved(session.displayName) == nil ? "Add" : "Edit") {
                             showNameSheet = true
                         }
@@ -3257,19 +3271,13 @@ private struct AccountScaffold: View {
             GlassCard {
                 VStack(alignment: .leading, spacing: 12) {
                     SectionLabel(title: "Account Details")
-                    HStack {
-                        Text("Email").foregroundStyle(Color.mutedText)
-                        Spacer()
-                        Text(email).font(.subheadline).lineLimit(1).truncationMode(.middle)
+                    detailRow("Email") {
+                        Text(email).font(.subheadline).lineLimit(isLargeType ? 2 : 1).truncationMode(.middle)
                     }
-                    HStack {
-                        Text("Member since").foregroundStyle(Color.mutedText)
-                        Spacer()
+                    detailRow("Member since") {
                         Text(memberSince).font(.subheadline)
                     }
-                    HStack {
-                        Text("Auth provider").foregroundStyle(Color.mutedText)
-                        Spacer()
+                    detailRow("Auth provider") {
                         Label("Apple", systemImage: "apple.logo").font(.subheadline)
                     }
                 }
