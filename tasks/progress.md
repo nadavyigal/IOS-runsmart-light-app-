@@ -1,3 +1,12 @@
+# 2026-12-04: Light launch splash
+
+Current Phase: Release branch redesign/coachrunner-v1 holds redesign steps 0-3 and Coach v2; splash goes light in a PR.
+Active Story: Launch screen and in-app splash: cream background, berry RS mark. App icon unchanged until the rename.
+Next Recommended Story: One Codex hand test on both iPhones from the release branch, then TestFlight.
+Blockers: Codex out of credits for the phone test.
+Last Validation: Unit tests 1644 passed, 0 failed, 31 skipped; fresh install launch checked live on the iPhone 17 sim.
+Last Updated: 2026-12-04
+
 # 2026-12-04: Redesign step 3 review fixes (#281)
 
 Current Phase: Release branch redesign/coachrunner-v1 holds redesign steps 0-3 and Coach v2 C8.2, C8.4, C8.15.
