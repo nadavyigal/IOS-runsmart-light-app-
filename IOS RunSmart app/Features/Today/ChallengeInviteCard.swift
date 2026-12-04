@@ -48,7 +48,7 @@ struct ChallengeInviteCard: View {
                         Image(systemName: "chevron.right")
                             .font(.caption.weight(.bold))
                     }
-                    .foregroundStyle(Color.onAccent)
+                    .foregroundStyle(Color.textPrimary)
                     .padding(.horizontal, 14)
                     .frame(height: 46)
                     .background(Color.accentEnergy, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
