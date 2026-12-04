@@ -93,19 +93,20 @@ struct RunSmartLaunchLogo: View {
     var glow = true
 
     var body: some View {
+        // Berry mark on a clear background, the same picture as the system launch screen.
         ZStack {
             Circle()
-                .fill(Color.accentPrimary.opacity(glow ? 0.18 : 0))
+                .fill(Color.accentLime.opacity(glow ? 0.10 : 0))
                 .blur(radius: 44)
-                .frame(width: size * 1.20, height: size * 1.20)
+                .frame(width: size * 0.9, height: size * 0.9)
 
             Image("RunSmartLaunchLogo")
                 .resizable()
                 .scaledToFit()
                 .frame(width: size, height: size)
-                .clipShape(RoundedRectangle(cornerRadius: size * 0.16, style: .continuous))
         }
-        .accessibilityLabel("RunSmart launch logo")
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(RunSmartBrand.appName)
     }
 }
 
