@@ -202,8 +202,8 @@ final class CoachLockTests: XCTestCase {
             summary(open, day: 3, detail: "AI note"),
         ])
         let reply = CoachLockReplyBuilder.replyIfLocked(coachName: "Dana", workoutID: locked.uuidString.lowercased(), provider: provider)
-        XCTAssertEqual(reply?.message, "That's Dana's workout.")
-        XCTAssertEqual(reply?.noteLinkTitle, "Read Dana's note")
+        XCTAssertEqual(reply?.message, "That's \(BidiText.isolate("Dana"))'s workout.")
+        XCTAssertEqual(reply?.noteLinkTitle, "Read \(BidiText.isolate("Dana"))'s note")
         XCTAssertNil(CoachLockReplyBuilder.replyIfLocked(coachName: "Dana", workoutID: open.uuidString, provider: provider))
 
         let noNote = WorkoutSummaryLockProvider(workouts: [summary(locked, day: 2, locked: true)])

@@ -313,7 +313,6 @@ struct CoachWorkoutEditorView: View {
                     Button("Cancel") {
                         if model.hasChanges && !model.linkEnded { confirmsDiscard = true } else { dismiss() }
                     }
-                    .frame(minWidth: 44, minHeight: 44)
                     .disabled(model.isSaving)
                     .accessibilityIdentifier("coachWorkout.cancel")
                 }
@@ -832,7 +831,6 @@ struct CoachMoveWorkoutSheet: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button(CoachWorkoutCopy.cancel) { dismiss() }
-                        .frame(minWidth: 44, minHeight: 44)
                 }
             }
         }
