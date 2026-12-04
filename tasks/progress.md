@@ -1,7 +1,7 @@
 # 2026-12-04: Redesign step 1, Codex review fixes (#278)
 
 Current Phase: CoachRunner light redesign, step 1 of 6 in draft PR #278 stacked on #277; shared branch redesign/coachrunner-v1.
-Active Story: Codex fixes: Night spinner on pale fills, cream benchmark chip, dark share sheet, Dynamic Type tab labels.
+Active Story: Codex fixes: Night spinner on pale fills, cream benchmark chip, dark share sheet, tab labels scale to AX1 plus large content viewer.
 Next Recommended Story: Merge step 1 into #279 and fix its two Codex P2s (week strip, workout detail text).
 Blockers: None for step 1; founder hand test on both iPhones still pending.
 Last Validation: Build passed; unit tests 1570 run, 1561 passed, 0 failed, 9 skipped on iPhone 17 Pro sim.
