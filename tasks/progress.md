@@ -1,3 +1,12 @@
+# 2026-12-04: Redesign step 2, Codex review fixes (#279)
+
+Current Phase: CoachRunner light redesign, step 2 of 6 in draft PR #279, stacked on step 1 (#278).
+Active Story: Week strip reaches every workout on a day (badge plus menu); workout detail text scales with Dynamic Type.
+Next Recommended Story: Founder hand test on both iPhones, including the two-workout week strip menu.
+Blockers: Demo app hung on the launch splash in the simulator; screenshots rendered by test instead.
+Last Validation: Build passed; unit tests 1578 run, 1563 passed, 0 failed, 15 skipped; shots in docs/qa/redesign-step2/codex-fixes.
+Last Updated: 2026-12-04
+
 # 2026-12-04: Redesign step 1, Codex review fixes (#278)
 
 Current Phase: CoachRunner light redesign, step 1 of 6 in draft PR #278 stacked on #277; shared branch redesign/coachrunner-v1.

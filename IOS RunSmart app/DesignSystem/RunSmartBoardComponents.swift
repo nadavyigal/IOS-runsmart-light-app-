@@ -62,8 +62,11 @@ struct WeekDotDay: Identifiable, Hashable {
     var date: Date
     var letter: String
     var state: WeekDotState
-    var workout: WorkoutSummary?
+    /// Every workout on this day, the one the dot shows first.
+    var workouts: [WorkoutSummary]
     var accessibilityText: String
+
+    var workout: WorkoutSummary? { workouts.first }
 }
 
 /// Seven 30 pt dots with day letters (DESIGN.md "Week strip").
@@ -74,25 +77,63 @@ struct WeekDotStrip: View {
     var body: some View {
         HStack(spacing: 0) {
             ForEach(days) { day in
-                Button {
-                    if let workout = day.workout { onDay(workout) }
-                } label: {
-                    VStack(spacing: 5) {
-                        Text(day.letter)
-                            .font(.tabLabel)
-                            .foregroundStyle(day.state == .today ? Color.accentPrimary : Color.textTertiary)
-                        dot(for: day.state)
+                if day.workouts.count > 1 {
+                    // Two or more sessions: tap opens a menu, so each one is reachable.
+                    Menu {
+                        ForEach(day.workouts) { workout in
+                            Button {
+                                onDay(workout)
+                            } label: {
+                                Label(
+                                    workout.isComplete ? "\(workout.title), done" : workout.title,
+                                    systemImage: workout.isComplete ? "checkmark.circle" : workout.kind.symbol
+                                )
+                            }
+                        }
+                    } label: {
+                        dayLabel(day)
                     }
-                    .frame(maxWidth: .infinity, minHeight: 44)
-                    .contentShape(Rectangle())
+                    .menuStyle(.button)
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(day.accessibilityText)
+                    .accessibilityHint("Choose a workout")
+                } else {
+                    Button {
+                        if let workout = day.workout { onDay(workout) }
+                    } label: {
+                        dayLabel(day)
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(day.workout == nil)
+                    .accessibilityLabel(day.accessibilityText)
                 }
-                .buttonStyle(.plain)
-                .disabled(day.workout == nil)
-                .accessibilityLabel(day.accessibilityText)
             }
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("today.weekDots")
+    }
+
+    private func dayLabel(_ day: WeekDotDay) -> some View {
+        VStack(spacing: 5) {
+            Text(day.letter)
+                .font(.tabLabel)
+                .foregroundStyle(day.state == .today ? Color.accentPrimary : Color.textTertiary)
+            dot(for: day.state)
+                .overlay(alignment: .topTrailing) {
+                    if day.workouts.count > 1 {
+                        Text(verbatim: "\(day.workouts.count)")
+                            .font(.system(size: 10, weight: .heavy))
+                            .foregroundStyle(Color.onAccent)
+                            .frame(minWidth: 16, minHeight: 16)
+                            .background(Color.textPrimary, in: Circle())
+                            .overlay(Circle().stroke(Color.surfaceBase, lineWidth: 1.5))
+                            .offset(x: 5, y: -4)
+                            .accessibilityHidden(true)
+                    }
+                }
+        }
+        .frame(maxWidth: .infinity, minHeight: 44)
+        .contentShape(Rectangle())
     }
 
     @ViewBuilder
@@ -139,7 +180,9 @@ struct WeekDotStrip: View {
         return (0..<7).compactMap { offset -> WeekDotDay? in
             guard let date = calendar.date(byAdding: .day, value: offset, to: interval.start) else { return nil }
             let dayWorkouts = workouts.filter { calendar.isDate($0.scheduledDate, inSameDayAs: date) }
-            let workout = dayWorkouts.first { !$0.isComplete } ?? dayWorkouts.first
+            // Open sessions first, so the dot and a single tap go to what is still to do.
+            let ordered = dayWorkouts.filter { !$0.isComplete } + dayWorkouts.filter(\.isComplete)
+            let workout = ordered.first
             let isToday = calendar.isDate(date, inSameDayAs: today)
             let state: WeekDotState
             if let workout, workout.isComplete {
@@ -152,18 +195,22 @@ struct WeekDotStrip: View {
                 state = .rest
             }
             let name = nameFormatter.string(from: date)
-            let detail: String
+            var detail: String
             switch state {
             case .done: detail = "\(workout?.title ?? "Workout"), done"
             case .today: detail = workout.map { "today, \($0.title)" } ?? "today, rest"
             case .planned: detail = workout?.title ?? "Workout"
             case .rest: detail = "rest"
             }
+            if ordered.count > 1 {
+                let list = ordered.map { $0.isComplete ? "\($0.title), done" : $0.title }.joined(separator: "; ")
+                detail = (isToday ? "today, " : "") + "\(ordered.count) workouts: \(list)"
+            }
             return WeekDotDay(
                 date: date,
                 letter: letterFormatter.string(from: date),
                 state: state,
-                workout: workout,
+                workouts: ordered,
                 accessibilityText: "\(name), \(detail)"
             )
         }

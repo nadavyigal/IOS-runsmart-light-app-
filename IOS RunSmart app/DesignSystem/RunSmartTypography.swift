@@ -13,6 +13,11 @@ extension Font {
     static let bodyLG = Font.system(size: 16, weight: .regular, design: .default)
     static let bodyMD = Font.system(size: 15, weight: .regular, design: .default)
     static let bodySM = Font.system(size: 14, weight: .regular, design: .default)
+    /// 15 pt at the default size like bodyMD, but scales with Dynamic Type (subheadline sits on the
+    /// body scale). Use it for reading text such as workout detail.
+    static let bodyMDScaled = Font.subheadline
+    /// 13 pt at the default size, scales with Dynamic Type.
+    static let labelLGScaled = Font.footnote
 
     static let labelLG = Font.system(size: 13, weight: .semibold, design: .default)
     static let labelSM = Font.system(size: 12, weight: .bold, design: .default)

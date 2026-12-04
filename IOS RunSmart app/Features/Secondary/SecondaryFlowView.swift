@@ -451,13 +451,13 @@ private struct WorkoutDetailScaffold: View {
                 }
                 if !workout.detail.isEmpty {
                     Text(workout.detail)
-                        .font(.bodyMD)
+                        .font(.bodyMDScaled)
                         .foregroundStyle(Color.textBody)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 (Text("Why: ").bold().foregroundColor(Color.accentPrimary)
                     + Text(workoutPurpose).foregroundColor(Color.textBody))
-                    .font(.bodyMD)
+                    .font(.bodyMDScaled)
                     .lineSpacing(4)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, 4)
@@ -2747,11 +2747,31 @@ private struct ActionRow: View {
 }
 
 private struct WorkoutStepRow: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     var step: WorkoutStep
     var isLast = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
+            if dynamicTypeSize.isAccessibilitySize {
+                // Large text: title, then time and target on their own line, so neither squeezes.
+                HStack(alignment: .firstTextBaseline, spacing: 12) {
+                    Circle()
+                        .fill(step.tint)
+                        .frame(width: 8, height: 8)
+                        .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 5 }
+                        .accessibilityHidden(true)
+                    Text(step.title)
+                        .font(.bodyMDScaled)
+                        .foregroundStyle(Color.textPrimary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Text("\(step.duration) · \(step.target)")
+                    .font(.bodyMDScaled)
+                    .foregroundStyle(Color.textSecondary)
+                    .padding(.leading, 20)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
             HStack(alignment: .firstTextBaseline, spacing: 12) {
                 Circle()
                     .fill(step.tint)
@@ -2759,18 +2779,19 @@ private struct WorkoutStepRow: View {
                     .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 5 }
                     .accessibilityHidden(true)
                 Text(step.title)
-                    .font(.bodyMD)
+                    .font(.bodyMDScaled)
                     .foregroundStyle(Color.textPrimary)
                 Spacer(minLength: 8)
                 Text("\(step.duration) · \(step.target)")
-                    .font(.bodyMD)
+                    .font(.bodyMDScaled)
                     .foregroundStyle(Color.textSecondary)
                     .multilineTextAlignment(.trailing)
                     .fixedSize(horizontal: false, vertical: true)
             }
+            }
             if !step.note.isEmpty {
                 Text(step.note)
-                    .font(.labelLG.weight(.regular))
+                    .font(.labelLGScaled)
                     .foregroundStyle(Color.textSecondary)
                     .padding(.leading, 20)
                     .fixedSize(horizontal: false, vertical: true)
