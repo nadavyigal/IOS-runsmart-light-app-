@@ -1,3 +1,12 @@
+# 2026-12-04: Release hand test fixes (round 1)
+
+Current Phase: Fix branch redesign/handtest-fixes-1 into redesign/coachrunner-v1 after the Codex phone test.
+Active Story: Removed fake Treadmill picker, berry app tint, max-text Run/Account/Profile rows, launch image cache bust, widget berry.
+Next Recommended Story: Codex re-test of A6, A8, splash, plus the open checks (offline, Undo, conflict, lock, VoiceOver).
+Blockers: None. C8.4 "fail" was a test-script error: coach-created workouts keep From {Coach} + Updated per spec G7.
+Last Validation: Unit tests 1644 passed, 0 failed, 31 skipped; AX5 renders in docs/qa/release-handtest-fixes.
+Last Updated: 2026-12-04
+
 # 2026-12-04: Light launch splash
 
 Current Phase: Release branch redesign/coachrunner-v1 holds redesign steps 0-3 and Coach v2; splash goes light in a PR.
