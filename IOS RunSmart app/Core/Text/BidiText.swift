@@ -24,10 +24,32 @@ nonisolated enum BidiText {
 
     /// Replaces each `{Key}` in `template` with its value, isolated. Unknown keys stay.
     /// Never concatenate names into copy; fill a template with this instead.
+    /// A stand-in like "Your coach" (no real name yet) reads "your coach" inside a sentence.
     static func fill(_ template: String, _ values: [String: String]) -> String {
         values.reduce(template) { result, pair in
-            result.replacingOccurrences(of: "{\(pair.key)}", with: isolate(pair.value))
+            let token = "{\(pair.key)}"
+            guard pair.value.hasPrefix("Your ") else {
+                return result.replacingOccurrences(of: token, with: isolate(pair.value))
+            }
+            var out = ""
+            var rest = Substring(result)
+            while let range = rest.range(of: token) {
+                let before = out + rest[..<range.lowerBound]
+                out = before + isolate(startsSentence(before) ? pair.value : lowercasedFirst(pair.value))
+                rest = rest[range.upperBound...]
+            }
+            return out + rest
         }
+    }
+
+    private static func startsSentence(_ textBefore: String) -> Bool {
+        let trimmed = textBefore.trimmingCharacters(in: .whitespaces)
+        guard let last = trimmed.last else { return true }
+        return ".!?\n".contains(last)
+    }
+
+    private static func lowercasedFirst(_ value: String) -> String {
+        value.prefix(1).lowercased() + value.dropFirst()
     }
 
     /// The paragraph direction of free text: from the first strong character, like the

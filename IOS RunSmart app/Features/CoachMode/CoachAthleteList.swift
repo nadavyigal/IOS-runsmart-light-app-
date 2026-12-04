@@ -32,6 +32,8 @@ final class CoachAthleteListModel: ObservableObject {
     private let feedbackOutbox: CoachFeedbackOutbox
     private let reactionStore: CoachMilestoneReactionStore
     private let reactionReader: any CoachMilestoneReactionReading
+    /// C8.2: sends the coach-workout queue on each refresh.
+    private let workoutService: any CoachWorkoutServing = SupabaseCoachWorkoutService()
     /// C7.4: the coach's open flags and the "Mark handled" queue. Coach Today shows its toast.
     let flagStore: CoachFlagStore
     /// C7.2: athletes opened on this phone, and when. Their markers stay cleared until the server's
@@ -416,6 +418,10 @@ final class CoachAthleteListModel: ObservableObject {
     }
 
     func refresh(owner: UUID, now: Date = .now, style: RefreshStyle = .replace) async {
+        // C8.2: queued coach workouts go out first, so the reads below already include them.
+        if CoachWorkoutOutbox.shared.pending.contains(where: { $0.coachID == owner && $0.status == .waiting }) {
+            await CoachWorkoutOutbox.shared.flush(using: workoutService, coachID: owner)
+        }
         await performRefresh(owner: owner, now: now, style: style)
         // The gate turned v2 on while the 1.2.6-window load was running.
         if needsV2Reload, coachV2 == .on, today == nil, !failure, ownerID == owner {
@@ -580,6 +586,8 @@ struct CoachAthleteDestination: Hashable {
     var focusDayISO: String?
     /// C7.1: opened from the v2 Coach tab, so the detail uses the v2 copy for a revoked link.
     var coachV2 = false
+    /// C8.2 AC7: the roster says this athlete's app isn't v2 yet, so "Add workout" is disabled.
+    var needsLatestApp = false
 }
 
 struct CoachAthleteList: View {
@@ -608,7 +616,8 @@ struct CoachAthleteList: View {
             CoachTodayView(model: model, onShareInvite: onShareInvite, open: { row in
                 open(
                     CoachAthleteDestination(
-                        athleteID: row.id, name: row.name, focusDayISO: row.focusDayISO, coachV2: true
+                        athleteID: row.id, name: row.name, focusDayISO: row.focusDayISO, coachV2: true,
+                        needsLatestApp: model.athletesNeedingUpdate.contains(row.id)
                     ),
                     row
                 )
@@ -627,7 +636,7 @@ struct CoachAthleteList: View {
                 showsRoster.toggle()
             } label: {
                 HStack {
-                    Text("All athletes (\(model.rows.count))").font(.headingMD).foregroundStyle(Color.textPrimary)
+                    Text("All athletes (\(model.rows.count))").font(.headingMDScaled).foregroundStyle(Color.textPrimary)
                     Spacer()
                     Image(systemName: showsRoster ? "chevron.down" : "chevron.forward")
                         .foregroundStyle(Color.textSecondary)
@@ -651,7 +660,7 @@ struct CoachAthleteList: View {
         if model.coachV2 == .paused {
             // v1.3 §3.7, C7.12: the server kill switch is on. [ASSUMPTION copy]
             Text("Some coach tools are paused for now.")
-                .font(.bodyMD)
+                .font(.bodyMDScaled)
                 .foregroundStyle(Color.textSecondary)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -685,7 +694,7 @@ struct CoachAthleteList: View {
         } else if model.updatedAt != nil && model.rows.isEmpty && !model.failure {
             ContentCard {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("No athletes yet.").font(.headingMD)
+                    Text("No athletes yet.").font(.headingMDScaled)
                     Text("Share your invite code to get started.")
                     Text("Athletes choose to share before you see anything.")
                         .foregroundStyle(Color.textSecondary)
@@ -719,11 +728,12 @@ struct CoachAthleteList: View {
         let rows = model.rows.filter { statuses.contains($0.status) }
         if !rows.isEmpty {
             Text("\(title) (\(rows.count))")
-                .font(.headingMD)
+                .font(.headingMDScaled)
                 .accessibilityAddTraits(.isHeader)
             ForEach(rows) { row in
                 NavigationLink(value: CoachAthleteDestination(
-                    athleteID: row.id, name: row.athlete.displayName, coachV2: model.coachV2 == .on
+                    athleteID: row.id, name: row.athlete.displayName, coachV2: model.coachV2 == .on,
+                    needsLatestApp: model.athletesNeedingUpdate.contains(row.id)
                 )) {
                     CoachAthleteListRow(row: row, needsLatestApp: model.athletesNeedingUpdate.contains(row.id))
                 }
@@ -766,18 +776,18 @@ private struct CoachAthleteListRow: View {
             layout {
                 HStack(alignment: .top, spacing: 12) {
                     Text(LeaveCoachCopy.monogram(for: row.athlete.displayName))
-                        .font(.labelLG)
+                        .font(.labelLGScaled.weight(.semibold))
                         .foregroundStyle(Color.accentPrimary)
                         .frame(width: 44, height: 44)
                         .background(Color.surfaceElevated, in: Circle())
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(row.athlete.displayName).font(.bodyLG.weight(.semibold))
-                        Text(adherence).font(.bodyMD)
-                        Text(lastRun).font(.bodyMD)
+                        Text(row.athlete.displayName).font(.bodyLGScaled.weight(.semibold))
+                        Text(adherence).font(.bodyMDScaled)
+                        Text(lastRun).font(.bodyMDScaled)
                         if needsLatestApp {
                             // UX spec A.5, mixed versions (C7.0 AC6). Later v2 actions use this as their disabled reason.
                             Text(CoachAthleteUpdateCopy.needsUpdate(row.athlete.displayName))
-                                .font(.bodyMD)
+                                .font(.bodyMDScaled)
                                 .foregroundStyle(Color.textSecondary)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
@@ -785,10 +795,10 @@ private struct CoachAthleteListRow: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 Label(row.status.rawValue, systemImage: chipIcon)
-                    .font(.labelLG)
-                    .foregroundStyle(chipColor)
+                    .font(.labelLGScaled.weight(.semibold))
+                    .foregroundStyle(Color.chipText(for: chipColor))
                     .padding(8)
-                    .background(chipColor.opacity(0.12), in: Capsule())
+                    .background(chipColor.opacity(0.16), in: Capsule())
             }
             .frame(minHeight: 44)
         }

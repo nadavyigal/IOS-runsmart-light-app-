@@ -11,7 +11,7 @@ struct ChallengeProgressCard: View {
                     HStack(alignment: .center, spacing: 10) {
                         Image(systemName: "figure.run.circle.fill")
                             .font(.system(size: 17, weight: .bold))
-                            .foregroundStyle(Color.black)
+                            .foregroundStyle(Color.onAccent)
                             .frame(width: 34, height: 34)
                             .background(Color.accentPrimary, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
 
@@ -37,7 +37,7 @@ struct ChallengeProgressCard: View {
                     GeometryReader { geo in
                         ZStack(alignment: .leading) {
                             RoundedRectangle(cornerRadius: 3, style: .continuous)
-                                .fill(Color.white.opacity(0.12))
+                                .fill(Color.textPrimary.opacity(0.12))
                                 .frame(height: 6)
                             RoundedRectangle(cornerRadius: 3, style: .continuous)
                                 .fill(Color.accentPrimary)

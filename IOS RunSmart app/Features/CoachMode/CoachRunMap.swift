@@ -52,7 +52,7 @@ struct CoachRunMapContent: View {
         case .failed:
             HStack {
                 Text(CoachRunRouteMapping.loadFailed)
-                    .font(.bodyMD)
+                    .font(.bodyMDScaled)
                     .foregroundStyle(Color.textPrimary)
                 Spacer()
                 Button("Retry", action: retry)
@@ -70,7 +70,7 @@ struct CoachRunMapContent: View {
             case .hidden, .routeHidden, .noMap:
                 // Plain secondary text: never error styling.
                 Text(state.copy ?? "")
-                    .font(.bodyMD)
+                    .font(.bodyMDScaled)
                     .foregroundStyle(Color.textSecondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(12)
@@ -96,7 +96,7 @@ struct CoachRunMapContent: View {
             .accessibilityLabel(altText)
             .accessibilityHint("Opens the map full screen")
             Text(CoachRunRouteMapping.caption)
-                .font(.labelLG)
+                .font(.labelLGScaled.weight(.semibold))
                 .foregroundStyle(Color.textSecondary)
         }
         .fullScreenCover(isPresented: $showsFullScreen) {
@@ -118,12 +118,12 @@ private struct CoachRunFullMap: View {
                     .accessibilityLabel(altText)
                     .environment(\.layoutDirection, .leftToRight)
                 Text(CoachRunRouteMapping.caption)
-                    .font(.labelLG)
+                    .font(.labelLGScaled.weight(.semibold))
                     .foregroundStyle(Color.textSecondary)
                     .padding(.horizontal, 12)
             }
             .padding(.bottom, 12)
-            .background(Color.black.ignoresSafeArea())
+            .background(Color.surfaceBase.ignoresSafeArea())
             .navigationTitle("Route")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

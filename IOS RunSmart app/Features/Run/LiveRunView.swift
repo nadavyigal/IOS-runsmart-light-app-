@@ -75,7 +75,7 @@ struct LiveRunView: View {
         }
         .padding(.top, 10)
         .foregroundStyle(Color.textPrimary)
-        .background(Color.black.opacity(0.52).ignoresSafeArea())
+        .background(Color.surfaceBase.ignoresSafeArea())
     }
 
     private var statsPage: some View {
@@ -446,7 +446,7 @@ private struct LiveControlButton: View {
             VStack(spacing: 7) {
                 Image(systemName: symbol)
                     .font(.system(size: prominent ? 30 : 24, weight: .bold))
-                    .foregroundStyle(prominent ? Color.black : tint)
+                    .foregroundStyle(prominent ? Color.onAccent : tint)
                     .frame(width: prominent ? 88 : 72, height: prominent ? 88 : 72)
                     .background(prominent ? tint : Color.surfaceCard)
                     .clipShape(Circle())

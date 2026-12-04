@@ -210,7 +210,7 @@ struct OnboardingView: View {
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 12)
                             .background(profile.preferredDays.contains(day) ? Color.accentPrimary : Color.surfaceElevated)
-                            .foregroundStyle(profile.preferredDays.contains(day) ? Color.black : Color.textPrimary)
+                            .foregroundStyle(profile.preferredDays.contains(day) ? Color.onAccent : Color.textPrimary)
                             .clipShape(Circle())
                     }
                     .buttonStyle(.plain)
@@ -384,7 +384,7 @@ struct OnboardingStepShell<Content: View>: View {
                     RunSmartLogoMark(size: 76, filled: false, glow: true)
                     Image(systemName: symbol)
                         .font(.system(size: 24, weight: .black))
-                        .foregroundStyle(Color.black)
+                        .foregroundStyle(Color.onAccent)
                         .frame(width: 52, height: 52)
                         .background(Color.accentPrimary, in: Circle())
                         .shadow(color: Color.accentPrimary.opacity(0.36), radius: 18)
@@ -420,7 +420,7 @@ struct OnboardingChoiceGrid: View {
                 Button { selection = option } label: {
                     Text(option)
                         .font(.bodyMD.weight(.semibold))
-                        .foregroundStyle(selection == option ? Color.black : Color.textPrimary)
+                        .foregroundStyle(selection == option ? Color.onAccent : Color.textPrimary)
                         .frame(maxWidth: .infinity, minHeight: 64)
                         .padding(10)
                         .background(selection == option ? Color.accentPrimary : Color.surfaceElevated)

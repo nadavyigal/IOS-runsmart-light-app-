@@ -315,7 +315,7 @@ struct RunSmartLiteAppShell: View {
         .environment(\.coachAssistantName, assistantContext.coachDisplayName)
         .environment(\.runSmartServices, services)
         .environment(\.runRecorder, recorder)
-        .preferredColorScheme(.dark)
+        .preferredColorScheme(.light)
         .onOpenURL { url in
             openIncomingURL(url)
         }
@@ -948,6 +948,19 @@ private struct AthleteRunSharingHooks: View {
         await (services as? SupabaseRunSmartServices)?.refreshRunSharing(
             v2Enabled: gate.isEnabled, linkID: link?.id, coachName: link?.coachName
         )
+        // C8.15: the athlete's skips and moves of coach workouts that waited for the network.
+        let changes = AthleteCoachWorkoutChanges.shared
+        let supabase = services as? SupabaseRunSmartServices
+        changes.onSaved = {
+            if let supabase {
+                await supabase.refreshAfterAthleteCoachChange()
+            } else {
+                NotificationCenter.default.post(name: .runSmartPlanDidChange, object: nil)
+            }
+        }
+        if let userID, link != nil, gate.isEnabled {
+            await changes.flush(ownerID: userID)
+        }
     }
 }
 
@@ -1004,7 +1017,7 @@ private struct RunSmartPlanNoticeBanner: View {
         HStack(spacing: 12) {
             Image(systemName: notice.symbol)
                 .font(.body.weight(.bold))
-                .foregroundStyle(Color.black)
+                .foregroundStyle(Color.onAccent)
                 .frame(width: 36, height: 36)
                 .background(notice.tint, in: Circle())
 

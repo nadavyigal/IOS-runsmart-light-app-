@@ -16,7 +16,7 @@ struct PlanGenerationStatusCard: View {
                 HStack(alignment: .center, spacing: 10) {
                     Image(systemName: symbol)
                         .font(.system(size: 17, weight: .bold))
-                        .foregroundStyle(Color.black)
+                        .foregroundStyle(Color.onAccent)
                         .frame(width: 34, height: 34)
                         .background(accent, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
 

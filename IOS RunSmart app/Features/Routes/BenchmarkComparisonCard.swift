@@ -439,6 +439,6 @@ private struct BenchmarkMetricTile: View {
     )
     .padding()
     .background(Color.surfaceBase)
-    .preferredColorScheme(.dark)
+    .preferredColorScheme(.light)
 }
 #endif
