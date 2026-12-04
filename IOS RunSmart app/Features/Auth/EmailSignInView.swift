@@ -98,7 +98,7 @@ struct EmailSignInView: View {
             } label: {
                 Group {
                     if model.isSubmitting {
-                        ProgressView().tint(Color.onAccent)
+                        ButtonSpinner()
                     } else {
                         Text(model.mode.title).fontWeight(.semibold)
                     }
@@ -106,7 +106,7 @@ struct EmailSignInView: View {
                 .frame(maxWidth: .infinity, minHeight: 52)
             }
             .background(model.canSubmit ? Color.lime : Color.lime.opacity(0.35))
-            .foregroundStyle(Color.onAccent)
+            .foregroundStyle(model.canSubmit ? Color.onAccent : Color.textPrimary)
             .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
             .disabled(!model.canSubmit)
 

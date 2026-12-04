@@ -158,7 +158,7 @@ struct FullBleedRouteCard: View {
 
     private func reasonChip(_ text: String, kind: RouteKind) -> some View {
         let (bg, fg): (Color, Color) = switch kind {
-        case .benchmark: (Color.lime.opacity(0.16), Color.lime)
+        case .benchmark: (Color.lime.opacity(0.55), Color.surfaceBase)
         case .saved:     (Color.white.opacity(0.10), Color.white.opacity(0.65))
         case .generated: (Color.accentRecovery.opacity(0.15), Color.accentRecovery)
         case .past:      (Color.white.opacity(0.08), Color.white.opacity(0.5))

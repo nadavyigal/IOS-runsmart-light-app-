@@ -366,7 +366,7 @@ struct CoachFeedbackComposer: View {
                 }
             } label: {
                 if model.status == .sending {
-                    ProgressView().tint(Color.onAccent)
+                    ButtonSpinner()
                 } else {
                     Text(model.editing == nil ? "Send" : "Save")
                 }

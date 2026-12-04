@@ -43,6 +43,12 @@ struct ShareRunView: View {
         return .make(run: run, includeMap: canIncludeMap, insight: includeInsight ? insight : "")
     }
 
+    // The share sheet stays dark around the dark poster (DESIGN.md section 7).
+    private static let sheetBackground = Color(rgbHex: 0x171726) // night
+    private static let sheetText = Color(rgbHex: 0xFFF7F0) // cream
+    private static let sheetMuted = Color(rgbHex: 0xFFF7F0, opacity: 0.72)
+    private static let sheetLink = Color.accentPrimarySoft
+
     var body: some View {
         ScrollView {
             if run == nil {
@@ -57,12 +63,12 @@ struct ShareRunView: View {
                     .disabled(isCreatingVideo)
                     Text(format.detail)
                         .font(.caption)
-                        .foregroundStyle(Color.textSecondary)
+                        .foregroundStyle(Self.sheetMuted)
                     Text(canIncludeMap
                         ? RouteSharePrivacy.privacyNote
                         : "No shareable GPS route is available. Your image and video can still show your run stats.")
                         .font(.caption)
-                        .foregroundStyle(Color.textSecondary)
+                        .foregroundStyle(Self.sheetMuted)
                     if !insight.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                         Toggle(CoachAssistantCopy.apply("Include coach insight", assistant: coachAssistantActive), isOn: $includeInsight)
                             .tint(Color.accentPrimary)
@@ -103,20 +109,21 @@ struct ShareRunView: View {
                     Link(destination: ExternalURLs.appStore) {
                         Label("RunSmart on the App Store", systemImage: "arrow.up.forward.app")
                             .font(.caption.weight(.semibold))
-                            .foregroundStyle(Color.accentPrimary)
+                            .foregroundStyle(Self.sheetLink)
                     }
                     Text("The App Store link is included when you share.")
-                        .font(.caption).foregroundStyle(Color.textSecondary)
+                        .font(.caption).foregroundStyle(Self.sheetMuted)
                 }
                 .padding(18)
             }
         }
-        .background(Color.surfaceBase)
-        .preferredColorScheme(.light)
+        .background(Self.sheetBackground)
+        .preferredColorScheme(.dark)
         .tint(Color.accentPrimary)
-        .toolbarBackground(Color.surfaceBase, for: .navigationBar)
+        .toolbarBackground(Self.sheetBackground, for: .navigationBar)
         .toolbarBackground(.visible, for: .navigationBar)
-        .foregroundStyle(Color.textPrimary)
+        .toolbarColorScheme(.dark, for: .navigationBar)
+        .foregroundStyle(Self.sheetText)
         .navigationTitle("Share Run")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } } }
