@@ -332,12 +332,20 @@ struct BoardScreenTitle: View {
 /// "From Dana" pill on a coach-set workout (TodayCoach pin 1, PlanCoach pin 2).
 struct CoachSetBadge: View {
     var coachName: String
+    /// When set, the pill shows the full coach tag (C8.2 "From", C8.4 "Edited by", C8.15 "Changed by you").
+    var workout: WorkoutSummary? = nil
+
+    private var label: String {
+        guard let workout else { return CoachWorkoutCopy.fromCoach(coachName) }
+        return CoachLockTag.text(coachName: coachName, fromCoach: workout.coachCreated, edited: workout.coachEdited,
+                                 rest: workout.coachRest, changedByYou: workout.athleteChange != nil)
+    }
 
     var body: some View {
         HStack(spacing: 5) {
             Image(systemName: "person.fill")
                 .font(.system(size: 10, weight: .bold))
-            Text(verbatim: "From \(coachName)")
+            Text(verbatim: label)
         }
         .font(.labelSM)
         .foregroundStyle(Color.accentPrimary)

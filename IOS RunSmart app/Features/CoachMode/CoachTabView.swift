@@ -38,7 +38,7 @@ struct CoachTabView: View {
                 coachScreen
                     .navigationDestination(for: CoachAthleteDestination.self) { athlete in
                         // C7.11: a removed athlete leaves the roster as soon as the detail closes.
-                        CoachAthleteDetailView(destination: athlete, onRemoved: {
+                        CoachAthleteDetailView(destination: athlete, isGroupPlan: model.mode == .group, onRemoved: {
                             Task { await athletes.refresh(owner: ownerID) }
                         })
                             // C7.2: opening the detail marks the athlete seen, from Today or the roster.

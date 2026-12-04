@@ -1,3 +1,12 @@
+# 2026-12-04: Integration, redesign steps 0-2 plus Coach v2 C8.2, C8.4, C8.15 on redesign/coachrunner-v1
+
+Current Phase: One release branch redesign/coachrunner-v1 holds redesign steps 0-2 and the coach batch; main untouched.
+Active Story: Redesign step 3, coach screens restyle (Coach tab, athlete detail, day detail, workout editor, toasts).
+Next Recommended Story: Simulator screenshot pass of athlete and coach screens, then one Codex hand test on both iPhones.
+Blockers: Codex out of credits for the phone test; C7.9 (#272) still waits for digest deploys.
+Last Validation: Merge build passed; unit tests 1642 passed, 0 failed, 18 skipped on iPhone 17 sim.
+Last Updated: 2026-12-04
+
 # 2026-12-04: Redesign step 2, Codex review fixes (#279)
 
 Current Phase: CoachRunner light redesign, step 2 of 6 in draft PR #279, stacked on step 1 (#278).

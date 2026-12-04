@@ -686,6 +686,11 @@ private struct PlanWeekWorkoutRow: View {
         Calendar.current.isDateInToday(workout.scheduledDate)
     }
 
+    private static func tagName(_ name: String?) -> String {
+        let trimmed = name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return trimmed.isEmpty ? CoachLockCopy.fallbackCoachName : trimmed
+    }
+
     var body: some View {
         HStack(spacing: 12) {
             WorkoutTypeTile(kind: workout.kind)
@@ -703,11 +708,9 @@ private struct PlanWeekWorkoutRow: View {
                     .foregroundStyle(Color.textPrimary)
                     .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
-                if workout.coachLocked, let coachName, !coachName.isEmpty {
-                    Label("From \(coachName)", systemImage: "person.fill")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(Color.accentPrimary)
-                        .labelStyle(CompactBylineLabelStyle())
+                if workout.coachLocked {
+                    // C8.2 AC4, C8.4 G7, C8.15 AC3: "From / Set by / Edited by {Coach}", "Changed by you".
+                    CoachLockTag(coachName: Self.tagName(coachName), workout: workout)
                 }
             }
 

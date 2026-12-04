@@ -2,15 +2,59 @@ import SwiftUI
 
 // C8.5: what the athlete sees when a coach lock blocks a change (spec §C.5 P3–P5).
 
-/// P3 lock glyph with "Set by {Coach}".
+/// P3 lock glyph with "Set by {Coach}", or "From {Coach}" for a workout the coach created (C8.2 AC4).
+/// C8.4 (G7): "Edited by {Coach}" for a RunSmart workout the coach changed, "Rest (from {Coach})"
+/// for a day the coach cleared, and a 48 h "Updated" pill beside the permanent tag.
 struct CoachLockTag: View {
     var coachName: String
+    var fromCoach = false
+    var edited = false
+    var rest = false
+    var recentlyUpdated = false
+    /// C8.15 AC3: the athlete skipped or moved this coach-set row.
+    var changedByYou = false
+
+    static func text(coachName: String, fromCoach: Bool, edited: Bool, rest: Bool, changedByYou: Bool = false) -> String {
+        let base: String
+        if rest {
+            base = CoachWorkoutCopy.restFrom(coachName)
+        } else if fromCoach {
+            base = CoachWorkoutCopy.fromCoach(coachName)
+        } else if edited {
+            base = CoachWorkoutCopy.editedBy(coachName)
+        } else {
+            base = CoachLockCopy.setBy(coach: coachName)
+        }
+        return changedByYou && !rest ? "\(base) · \(AthleteCoachWorkoutCopy.changedByYou)" : base
+    }
 
     var body: some View {
-        Label(CoachLockCopy.setBy(coach: coachName), systemImage: "lock.fill")
-            .font(.caption.weight(.semibold))
-            .foregroundStyle(Color.textSecondary)
-            .accessibilityIdentifier("coachLock.tag")
+        HStack(spacing: 6) {
+            Label(Self.text(coachName: coachName, fromCoach: fromCoach, edited: edited, rest: rest,
+                            changedByYou: changedByYou),
+                  systemImage: "lock.fill")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(Color.textSecondary)
+                .accessibilityIdentifier("coachLock.tag")
+            if recentlyUpdated {
+                Text(CoachWorkoutCopy.updatedPill)
+                    .font(.caption2.weight(.bold))
+                    .foregroundStyle(Color.surfaceBase)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
+                    .background(Color.accentPrimary, in: Capsule())
+                    .accessibilityIdentifier("coachLock.updated")
+            }
+        }
+    }
+}
+
+extension CoachLockTag {
+    /// The tag for one athlete row.
+    init(coachName: String, workout: WorkoutSummary) {
+        self.init(coachName: coachName, fromCoach: workout.coachCreated, edited: workout.coachEdited,
+                  rest: workout.coachRest, recentlyUpdated: workout.showsCoachUpdatedPill(),
+                  changedByYou: workout.athleteChange != nil)
     }
 }
 

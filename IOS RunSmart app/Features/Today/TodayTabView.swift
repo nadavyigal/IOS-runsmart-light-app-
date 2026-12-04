@@ -106,7 +106,7 @@ struct TodayTabView: View {
                     onModify: openPlanAdjustment,
                     onSkip: { reschedule(primaryWorkout) },
                     onRoute: openRouteSelector,
-                    coachName: coachPresence.coach?.coachName
+                    coachName: CoachLockCopy.coachName(coachPresence.coach)
                 )
                 .runSmartStaggeredAppear(index: 1)
                 .onAppear {
@@ -913,8 +913,8 @@ private struct TodayWorkoutRecommendationCard: View {
     var onModify: () -> Void
     var onSkip: () -> Void
     var onRoute: () -> Void
-    /// The linked human coach. The "From {coach}" badge shows only on a coach-set workout.
-    var coachName: String? = nil
+    /// C8.2 AC4: shown on a coach-set workout as "From {Coach}" / "Set by {Coach}".
+    var coachName: String = CoachLockCopy.fallbackCoachName
 
     @State private var isExpanded = false
 
@@ -935,7 +935,7 @@ private struct TodayWorkoutRecommendationCard: View {
     }
 
     private var coachBadgeName: String? {
-        guard workout.coachLocked, let coachName, !coachName.isEmpty else { return nil }
+        guard workout.coachLocked else { return nil }
         return coachName
     }
 
@@ -956,7 +956,7 @@ private struct TodayWorkoutRecommendationCard: View {
                         .accessibilityAddTraits(.isHeader)
                     Spacer(minLength: 8)
                     if let coachBadgeName {
-                        CoachSetBadge(coachName: coachBadgeName)
+                        CoachSetBadge(coachName: coachBadgeName, workout: workout)
                     } else if state.showsStartAction {
                         Text(verbatim: display.duration)
                             .font(.labelLG.weight(.regular))

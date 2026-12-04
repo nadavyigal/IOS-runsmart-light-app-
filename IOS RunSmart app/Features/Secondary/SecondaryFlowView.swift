@@ -420,6 +420,8 @@ private struct WorkoutDetailScaffold: View {
     @Environment(\.coachAssistantActive) private var coachAssistantActive
     @EnvironmentObject private var router: AppRouter
     @EnvironmentObject private var coachLinks: CoachLinkStore
+    @EnvironmentObject private var coachV2Gate: CoachV2Gate
+    @EnvironmentObject private var session: SupabaseSession
     @Environment(\.dismiss) private var dismiss
 
     var workout: WorkoutSummary
@@ -443,7 +445,7 @@ private struct WorkoutDetailScaffold: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityAddTraits(.isHeader)
                 if workout.coachLocked {
-                    CoachLockTag(coachName: lockCoachName)
+                    CoachLockTag(coachName: lockCoachName, workout: workout)
                 }
                 ViewThatFits(in: .horizontal) {
                     HStack(spacing: 8) { chips }
@@ -493,6 +495,12 @@ private struct WorkoutDetailScaffold: View {
                     // C8.5 AC 3 / AC 5 (P4): RunSmart can't move, amend or reshuffle a coach-set row.
                     CoachLockReplyView(reply: lockReply)
                         .padding(.vertical, 12)
+                    // C8.15: the athlete may still skip or move it, after a confirm. v2 links only.
+                    if AthleteCoachWorkoutRules.offersChange(workout, v2Enabled: coachV2Gate.isEnabled) {
+                        AthleteCoachWorkoutChangeSection(workout: workout, coachName: lockCoachName,
+                                                         ownerID: session.currentUserID)
+                            .padding(.bottom, 12)
+                    }
                 } else {
                     WorkoutListRow(title: "Move this workout", symbol: "calendar.badge.clock") {
                         router.open(.reschedule(workout))
@@ -2705,44 +2713,6 @@ private struct FirstSyncActivityRow: View {
         .padding(8)
         .background(Color.textPrimary.opacity(0.04))
         .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-    }
-}
-
-private struct ActionRow: View {
-    var title: String
-    var detail: String
-    var symbol: String
-    var action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 12) {
-                Image(systemName: symbol)
-                    .font(.system(size: 17, weight: .semibold))
-                    .foregroundStyle(Color.accentPrimary)
-                    .frame(width: 40, height: 40)
-                    .background(Color.accentPrimarySoft, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title)
-                        .font(.headingMD.weight(.bold))
-                        .foregroundStyle(Color.textPrimary)
-                    Text(detail)
-                        .font(.labelLG.weight(.regular))
-                        .foregroundStyle(Color.textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                Spacer(minLength: 8)
-                Image(systemName: "chevron.right")
-                    .font(.caption.weight(.bold))
-                    .foregroundStyle(Color.textTertiary)
-                    .accessibilityHidden(true)
-            }
-            .padding(.vertical, 6)
-            .frame(minHeight: 44)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
     }
 }
 
