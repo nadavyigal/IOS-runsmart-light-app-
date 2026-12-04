@@ -719,12 +719,18 @@ struct CustomTabBar: View {
             Text(tab.rawValue)
                 .font(.tabLabel)
                 .lineLimit(1)
-                .minimumScaleFactor(0.72)
+                .minimumScaleFactor(0.6)
+                // Five labels share one row: past accessibility1 they would truncate, so the
+                // large content viewer (long press) shows the label instead.
+                .dynamicTypeSize(...DynamicTypeSize.accessibility1)
         }
         .foregroundStyle(isSelected ? Color.accentPrimary : Color.textTertiary)
         .frame(minHeight: 52)
         .contentShape(Rectangle())
         .accessibilityLabel(tab.rawValue)
+        .accessibilityShowsLargeContentViewer {
+            Label(tab.rawValue, systemImage: Self.glyph(for: tab))
+        }
         .accessibilityValue(badges[tab].map { $0 > 0 ? "\($0) unread from your coach" : "" } ?? "")
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
