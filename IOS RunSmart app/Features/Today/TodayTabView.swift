@@ -740,7 +740,7 @@ private struct TodayRouteRecommendationCard: View {
                 HStack(alignment: .center, spacing: 10) {
                     Image(systemName: recommendation.isAvailable ? "map.fill" : "map")
                         .font(.system(size: 17, weight: .bold))
-                        .foregroundStyle(Color.onAccent)
+                        .foregroundStyle(Color.textPrimary)
                         .frame(width: 34, height: 34)
                         .background(Color.accentRecovery, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
 
@@ -800,7 +800,7 @@ private struct TodayRouteRecommendationCard: View {
                                 Image(systemName: "chevron.right")
                                     .font(.caption.weight(.bold))
                             }
-                            .foregroundStyle(Color.onAccent)
+                            .foregroundStyle(Color.textPrimary)
                             .padding(.horizontal, 14)
                             .frame(height: 46)
                             .background(Color.accentRecovery, in: RoundedRectangle(cornerRadius: 14, style: .continuous))

@@ -12,7 +12,7 @@ struct RPESelector: View {
                         Button { value = number } label: {
                             Text("\(number)")
                                 .font(.caption.bold())
-                                .foregroundStyle(value == number ? Color.onAccent : Color.textPrimary)
+                                .foregroundStyle(value == number ? labelColor(for: number) : Color.textPrimary)
                                 .frame(maxWidth: .infinity)
                                 .frame(height: 36)
                                 .background(value == number ? tint(for: number) : Color.surfaceElevated)
@@ -28,6 +28,11 @@ struct RPESelector: View {
         .accessibilityElement(children: .contain)
         .accessibilityLabel("How did that feel?")
         .accessibilityValue(value.map { "\($0) out of 10" } ?? "Not rated")
+    }
+
+    // White only on the berry fill; the light blue and orange fills keep dark text for contrast.
+    private func labelColor(for number: Int) -> Color {
+        (4...7).contains(number) ? .onAccent : .textPrimary
     }
 
     private func tint(for number: Int) -> Color {

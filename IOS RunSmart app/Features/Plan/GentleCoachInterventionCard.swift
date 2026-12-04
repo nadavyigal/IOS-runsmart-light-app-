@@ -26,7 +26,7 @@ struct GentleCoachInterventionCard: View {
                     Button(action: talkToCoach) {
                         Text(CoachAssistantCopy.apply("Talk to Coach", assistant: coachAssistantActive))
                             .font(.bodyMD.weight(.semibold))
-                            .foregroundStyle(Color.onAccent)
+                            .foregroundStyle(Color.textPrimary)
                             .padding(.horizontal, 14)
                             .padding(.vertical, 10)
                             .background(Color.accentRecovery, in: Capsule())
