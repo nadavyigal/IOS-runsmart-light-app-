@@ -4,8 +4,8 @@ Current Phase: CoachRunner light redesign, step 1 of 6 in draft PR stacked on #2
 Active Story: Light tokens, components, type, floating tab bar; 22 dark locks now light; 142 white/black lines fixed in 45 files.
 Next Recommended Story: Founder hand test on both iPhones; then step 2 once core boards are final.
 Blockers: iOS 26.3 simulator runtime not installed; tint-as-text contrast (green, blue numbers) left for step 2.
-Last Validation: xcodebuild build OK; unit tests 1561 passed, 0 failed on iPhone 17 iOS 26.5; 5 tabs screenshotted light.
-Last Updated: 2026-12-03
+Last Validation: Codex P2 fixed (dark text on blue/orange fills, 12a1f06); unit tests 1561 passed, 0 failed on iPhone 17 iOS 26.5.
+Last Updated: 2026-12-04
 
 # 2026-12-03: Redesign step 0, freeze (docs only)
 
