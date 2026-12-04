@@ -94,7 +94,7 @@ struct CoachTabView: View {
                     ContentCard {
                         Button(action: openWelcomeEditor) {
                             Label("Add a welcome for new athletes", systemImage: "hand.wave")
-                                .font(.bodyMD.weight(.semibold))
+                                .font(.bodyMDScaled.weight(.semibold))
                                 .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                         }
                         .buttonStyle(.plain)
@@ -161,8 +161,8 @@ struct CoachTabView: View {
 
                     if let savedMessage = model.savedMessage, model.showsInvite {
                         Text(savedMessage)
-                            .font(.bodyMD.weight(.semibold))
-                            .foregroundStyle(Color.accentSuccess)
+                            .font(.bodyMDScaled.weight(.semibold))
+                            .foregroundStyle(Color.accentSuccessText)
                             .accessibilityIdentifier("coach-group-plan-saved")
                     }
                 }
@@ -249,7 +249,7 @@ struct CoachTabView: View {
         ContentCard {
             VStack(alignment: .leading, spacing: 12) {
                 Text("Couldn't load Plan Mode.")
-                    .font(.bodyLG)
+                    .font(.bodyLGScaled)
                     .foregroundStyle(Color.textPrimary)
                 Button("Retry") { Task { await model.load() } }
                     .buttonStyle(NeonButtonStyle())
@@ -273,7 +273,7 @@ struct CoachInviteSection: View {
             VStack(alignment: .leading, spacing: 14) {
                 // Sentence case, no tracking: the spec bans all-caps labels (Hebrew has none).
                 Text("Invite")
-                    .font(.headingMD)
+                    .font(.headingMDScaled)
                     .foregroundStyle(Color.textPrimary)
                     .accessibilityAddTraits(.isHeader)
 
@@ -310,7 +310,7 @@ struct CoachInviteSection: View {
                 .accessibilityIdentifier("coach-invite-code")
 
             Text(link.absoluteString)
-                .font(.bodyMD)
+                .font(.bodyMDScaled)
                 .foregroundStyle(Color.textSecondary)
                 .environment(\.layoutDirection, .leftToRight)
                 .textSelection(.enabled)
@@ -329,8 +329,8 @@ struct CoachInviteSection: View {
 
             // Always present so the layout doesn't jump; read aloud when it changes.
             Text(copiedLabel ?? " ")
-                .font(.labelLG)
-                .foregroundStyle(Color.accentSuccess)
+                .font(.labelLGScaled.weight(.semibold))
+                .foregroundStyle(Color.accentSuccessText)
                 .accessibilityHidden(copiedLabel == nil)
         }
     }
@@ -338,7 +338,7 @@ struct CoachInviteSection: View {
     private var failed: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Couldn't load your invite.")
-                .font(.bodyLG)
+                .font(.bodyLGScaled)
                 .foregroundStyle(Color.textPrimary)
             Button("Retry") {
                 Task { await viewModel.load() }
@@ -359,7 +359,7 @@ struct CoachInviteSection: View {
             }
         } label: {
             Text(title)
-                .font(.buttonLabel)
+                .font(.buttonLabelScaled)
                 .foregroundStyle(Color.accentPrimary)
                 .frame(maxWidth: .infinity, minHeight: 44)
                 .background(Color.surfaceElevated, in: RoundedRectangle(cornerRadius: RunSmartRadius.md, style: .continuous))

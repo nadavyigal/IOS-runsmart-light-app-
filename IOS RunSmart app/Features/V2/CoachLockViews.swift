@@ -13,6 +13,7 @@ struct CoachLockTag: View {
     var recentlyUpdated = false
     /// C8.15 AC3: the athlete skipped or moved this coach-set row.
     var changedByYou = false
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     static func text(coachName: String, fromCoach: Bool, edited: Bool, rest: Bool, changedByYou: Bool = false) -> String {
         let base: String
@@ -29,19 +30,27 @@ struct CoachLockTag: View {
     }
 
     var body: some View {
-        HStack(spacing: 6) {
+        // The "Updated" pill goes under the tag at accessibility sizes.
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
+            : AnyLayout(HStackLayout(spacing: 6))
+        layout {
             Label(Self.text(coachName: coachName, fromCoach: fromCoach, edited: edited, rest: rest,
                             changedByYou: changedByYou),
                   systemImage: "lock.fill")
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(Color.textSecondary)
+                .font(.caption.weight(.bold))
+                .foregroundStyle(Color.accentRecoveryText)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+                .background(Color.accentRecovery.opacity(0.16), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                 .accessibilityIdentifier("coachLock.tag")
             if recentlyUpdated {
                 Text(CoachWorkoutCopy.updatedPill)
                     .font(.caption2.weight(.bold))
-                    .foregroundStyle(Color.surfaceBase)
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 2)
+                    .foregroundStyle(Color.onAccent)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .fixedSize()
                     .background(Color.accentPrimary, in: Capsule())
                     .accessibilityIdentifier("coachLock.updated")
             }
@@ -65,11 +74,12 @@ struct CoachLockedWorkoutNotice: View {
     var coachName: String
 
     var body: some View {
-        GlassCard {
+        ContentCard {
             VStack(alignment: .leading, spacing: 12) {
                 CoachLockTag(coachName: coachName)
                 Text(workout.title)
                     .font(.title3.bold())
+                    .foregroundStyle(Color.textPrimary)
                 Text(CoachLockCopy.workoutLocked(coach: coachName))
                     .font(.callout)
                     .foregroundStyle(Color.textSecondary)

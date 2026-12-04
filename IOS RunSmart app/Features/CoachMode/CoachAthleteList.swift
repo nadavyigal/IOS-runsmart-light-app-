@@ -636,7 +636,7 @@ struct CoachAthleteList: View {
                 showsRoster.toggle()
             } label: {
                 HStack {
-                    Text("All athletes (\(model.rows.count))").font(.headingMD).foregroundStyle(Color.textPrimary)
+                    Text("All athletes (\(model.rows.count))").font(.headingMDScaled).foregroundStyle(Color.textPrimary)
                     Spacer()
                     Image(systemName: showsRoster ? "chevron.down" : "chevron.forward")
                         .foregroundStyle(Color.textSecondary)
@@ -660,7 +660,7 @@ struct CoachAthleteList: View {
         if model.coachV2 == .paused {
             // v1.3 §3.7, C7.12: the server kill switch is on. [ASSUMPTION copy]
             Text("Some coach tools are paused for now.")
-                .font(.bodyMD)
+                .font(.bodyMDScaled)
                 .foregroundStyle(Color.textSecondary)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -694,7 +694,7 @@ struct CoachAthleteList: View {
         } else if model.updatedAt != nil && model.rows.isEmpty && !model.failure {
             ContentCard {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("No athletes yet.").font(.headingMD)
+                    Text("No athletes yet.").font(.headingMDScaled)
                     Text("Share your invite code to get started.")
                     Text("Athletes choose to share before you see anything.")
                         .foregroundStyle(Color.textSecondary)
@@ -728,7 +728,7 @@ struct CoachAthleteList: View {
         let rows = model.rows.filter { statuses.contains($0.status) }
         if !rows.isEmpty {
             Text("\(title) (\(rows.count))")
-                .font(.headingMD)
+                .font(.headingMDScaled)
                 .accessibilityAddTraits(.isHeader)
             ForEach(rows) { row in
                 NavigationLink(value: CoachAthleteDestination(
@@ -776,18 +776,18 @@ private struct CoachAthleteListRow: View {
             layout {
                 HStack(alignment: .top, spacing: 12) {
                     Text(LeaveCoachCopy.monogram(for: row.athlete.displayName))
-                        .font(.labelLG)
+                        .font(.labelLGScaled.weight(.semibold))
                         .foregroundStyle(Color.accentPrimary)
                         .frame(width: 44, height: 44)
                         .background(Color.surfaceElevated, in: Circle())
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(row.athlete.displayName).font(.bodyLG.weight(.semibold))
-                        Text(adherence).font(.bodyMD)
-                        Text(lastRun).font(.bodyMD)
+                        Text(row.athlete.displayName).font(.bodyLGScaled.weight(.semibold))
+                        Text(adherence).font(.bodyMDScaled)
+                        Text(lastRun).font(.bodyMDScaled)
                         if needsLatestApp {
                             // UX spec A.5, mixed versions (C7.0 AC6). Later v2 actions use this as their disabled reason.
                             Text(CoachAthleteUpdateCopy.needsUpdate(row.athlete.displayName))
-                                .font(.bodyMD)
+                                .font(.bodyMDScaled)
                                 .foregroundStyle(Color.textSecondary)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
@@ -795,10 +795,10 @@ private struct CoachAthleteListRow: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 Label(row.status.rawValue, systemImage: chipIcon)
-                    .font(.labelLG)
-                    .foregroundStyle(chipColor)
+                    .font(.labelLGScaled.weight(.semibold))
+                    .foregroundStyle(Color.chipText(for: chipColor))
                     .padding(8)
-                    .background(chipColor.opacity(0.12), in: Capsule())
+                    .background(chipColor.opacity(0.16), in: Capsule())
             }
             .frame(minHeight: 44)
         }

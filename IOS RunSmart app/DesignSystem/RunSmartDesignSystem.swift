@@ -47,7 +47,11 @@ extension Color {
     static let accentRecoveryText = Color(rgbHex: 0x1D4ED8)
     static let accentRecoverySoft = Color(rgbHex: 0xDCE8FB)
     static let accentHeartText = Color(rgbHex: 0xC0262D)
+    /// Green text for "saved" lines (5.4 on white). accentSuccess is a fill only.
+    static let accentSuccessText = Color(rgbHex: 0x0F7A47)
     static let shimmerHighlight = Color(rgbHex: 0xF8F0F3)
+    /// Pale berry for a link on a Night fill, such as "Undo" on a toast (AthleteConfirm board).
+    static let accentPrimaryOnNight = Color(rgbHex: 0xF9A8C9)
     /// Text and icons placed on a berry (or other saturated) fill.
     static let onAccent = Color.white
 
@@ -453,7 +457,7 @@ struct NeonButtonStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.buttonLabel)
+            .font(.buttonLabelScaled)
             .foregroundStyle(foreground)
             .padding(.vertical, 15)
             .padding(.horizontal, 18)
@@ -496,13 +500,13 @@ struct SectionLabel: View {
     var body: some View {
         HStack {
             Text(title.uppercased())
-                .font(.labelSM)
+                .font(.labelSMScaled)
                 .tracking(1.7)
                 .foregroundStyle(Color.accentPrimary)
             Spacer()
             if let trailing {
                 Text(trailing)
-                    .font(.labelLG)
+                    .font(.labelLGScaled.weight(.semibold))
                     .foregroundStyle(Color.textSecondary)
             }
         }
@@ -796,7 +800,7 @@ extension Color {
         case .accentEnergy, .accentAmber: return .accentEnergyText
         case .accentRecovery: return .accentRecoveryText
         case .accentHeart: return .accentHeartText
-        case .accentSuccess: return Color(rgbHex: 0x0F7A47)
+        case .accentSuccess: return .accentSuccessText
         case .accentMagenta: return Color(rgbHex: 0x6D28D9)
         default: return tint
         }

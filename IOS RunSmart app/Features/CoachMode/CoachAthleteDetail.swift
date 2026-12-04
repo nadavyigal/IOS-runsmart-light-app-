@@ -480,13 +480,13 @@ struct CoachAthleteDetailView: View {
     private var header: some View {
         HStack(spacing: 12) {
             Text(LeaveCoachCopy.monogram(for: destination.name))
-                .font(.labelLG)
+                .font(.labelLGScaled.weight(.semibold))
                 .foregroundStyle(Color.accentPrimary)
                 .frame(width: 44, height: 44)
                 .background(Color.surfaceElevated, in: Circle())
                 .accessibilityHidden(true)
             Text(destination.name)
-                .font(.headingLG)
+                .font(.headingLGScaled)
                 .foregroundStyle(Color.textPrimary)
                 .accessibilityAddTraits(.isHeader)
         }
@@ -550,9 +550,9 @@ struct CoachAthleteDetailView: View {
     private var weeks: some View {
         if model.showsWeeks, let current = model.current {
             if !model.hasRuns {
-                Text("No runs yet").font(.bodyMD).foregroundStyle(Color.textSecondary)
+                Text("No runs yet").font(.bodyMDScaled).foregroundStyle(Color.textSecondary)
             }
-            Text("This week").font(.headingMD).accessibilityAddTraits(.isHeader)
+            Text("This week").font(.headingMDScaled).accessibilityAddTraits(.isHeader)
             CoachWeekStrip(week: current, calendar: model.calendar, name: destination.name, feedback: feedback,
                            sharing: sharing, addWorkout: addWorkoutContext, actions: actionsContext)
             addWorkoutSection
@@ -566,7 +566,7 @@ struct CoachAthleteDetailView: View {
                     }
                     .padding(.top, 8)
                 } label: {
-                    Text("Last week").font(.headingMD).foregroundStyle(Color.textPrimary)
+                    Text("Last week").font(.headingMDScaled).foregroundStyle(Color.textPrimary)
                 }
                 .tint(Color.accentPrimary)
             }
@@ -661,14 +661,14 @@ private struct CoachDayCell: View {
         let marker = day.marker
         VStack(spacing: 4) {
             Text(day.date, format: Date.FormatStyle(calendar: calendar).weekday(.narrow))
-                .font(.labelSM)
+                .font(.labelSMScaled)
                 .foregroundStyle(Color.textSecondary)
             Image(systemName: marker.icon)
                 .font(.system(size: 18, weight: .semibold))
-                .foregroundStyle(marker.color)
+                .foregroundStyle(Color.chipText(for: marker.color))
             Text(marker == .rest ? "Rest" : marker.label)
-                .font(.labelSM)
-                .foregroundStyle(marker.color)
+                .font(.labelSMScaled)
+                .foregroundStyle(Color.chipText(for: marker.color))
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
             if day.workouts.contains(where: { $0.workout.isCoachSet }) {
@@ -691,12 +691,12 @@ private struct CoachDayRow: View {
     var body: some View {
         let marker = day.marker
         HStack(spacing: 12) {
-            Image(systemName: marker.icon).foregroundStyle(marker.color)
+            Image(systemName: marker.icon).foregroundStyle(Color.chipText(for: marker.color))
             VStack(alignment: .leading, spacing: 2) {
                 Text(day.date, format: Date.FormatStyle(calendar: calendar).weekday(.wide).day().month(.wide))
-                    .font(.bodyLG)
+                    .font(.bodyLGScaled)
                     .foregroundStyle(Color.textPrimary)
-                Text(marker.label).font(.bodyMD).foregroundStyle(marker.color)
+                Text(marker.label).font(.bodyMDScaled).foregroundStyle(Color.chipText(for: marker.color))
             }
             Spacer()
             Image(systemName: "chevron.forward").foregroundStyle(Color.textSecondary)
@@ -949,22 +949,22 @@ struct CoachDayDetailContent: View {
         return ContentCard {
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
-                    Text(CoachMetricFormat.workoutTitle(workout.type)).font(.headingMD)
+                    Text(CoachMetricFormat.workoutTitle(workout.type)).font(.headingMDScaled)
                     Spacer()
                     Label(marker.label, systemImage: marker.icon)
-                        .font(.labelLG)
-                        .foregroundStyle(marker.color)
+                        .font(.labelLGScaled.weight(.semibold))
+                        .foregroundStyle(Color.chipText(for: marker.color))
                 }
                 if workout.isCoachSet { CoachSetByYouTag() }
                 if let changed = AthleteCoachWorkoutRules.coachTag(for: workout, athlete: athleteName, calendar: calendar) {
                     // C8.15 AC3: the athlete skipped or moved this workout.
                     Label(changed, systemImage: "arrow.triangle.swap")
-                        .font(.labelLG)
-                        .foregroundStyle(Color.accentEnergy)
+                        .font(.labelLGScaled.weight(.semibold))
+                        .foregroundStyle(Color.accentEnergyText)
                         .accessibilityIdentifier("coachWorkout.changedByAthlete")
                 }
                 if item.matchedByDate {
-                    Text("Matched by date").font(.labelLG).foregroundStyle(Color.textSecondary)
+                    Text("Matched by date").font(.labelLGScaled.weight(.semibold)).foregroundStyle(Color.textSecondary)
                 }
                 columnsHeader
                 metricRow("Date", planned: dayText(day.date), actual: run.map { dayText($0.completedAt) })
@@ -995,8 +995,8 @@ struct CoachDayDetailContent: View {
                 if let run { sharingLines(run) }
                 if run == nil {
                     Text(item.state == .missed ? "Missed" : "Not run yet")
-                        .font(.bodyMD)
-                        .foregroundStyle(item.state == .missed ? Color.accentHeart : Color.textSecondary)
+                        .font(.bodyMDScaled)
+                        .foregroundStyle(item.state == .missed ? Color.accentHeartText : Color.textSecondary)
                 }
             }
         }
@@ -1021,7 +1021,7 @@ struct CoachDayDetailContent: View {
         ContentCard {
             VStack(alignment: .leading, spacing: 10) {
                 Label("Extra run", systemImage: CoachDayMarker.extra.icon)
-                    .font(.headingMD)
+                    .font(.headingMDScaled)
                     .foregroundStyle(Color.textPrimary)
                 columnsHeader
                 metricRow("Date", planned: nil, actual: dayText(run.completedAt))
@@ -1044,20 +1044,20 @@ struct CoachDayDetailContent: View {
                 Divider().overlay(Color.textSecondary.opacity(0.2))
                 if let effort = lines.effort {
                     Text(effort)
-                        .font(.bodyMD.weight(.semibold))
+                        .font(.bodyMDScaled.weight(.semibold))
                         .foregroundStyle(Color.textPrimary)
                         .accessibilityLabel(lines.spokenEffort ?? effort)
                 }
                 if let note = lines.note, let attribution = lines.attribution {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(note)
-                            .font(.bodyMD)
+                            .font(.bodyMDScaled)
                             .foregroundStyle(Color.textPrimary)
                             .fixedSize(horizontal: false, vertical: true)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .naturalTextDirection(note)
                         Text(attribution)
-                            .font(.labelLG)
+                            .font(.labelLGScaled.weight(.semibold))
                             .foregroundStyle(Color.textSecondary)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
@@ -1074,20 +1074,20 @@ struct CoachDayDetailContent: View {
             Text("Planned").frame(maxWidth: .infinity, alignment: .leading)
             Text("Actual").frame(maxWidth: .infinity, alignment: .leading)
         }
-        .font(.labelLG)
+        .font(.labelLGScaled.weight(.semibold))
         .foregroundStyle(Color.textSecondary)
         .accessibilityHidden(true)
     }
 
     private func metricRow(_ title: String, planned: String?, actual: String?, difference: String? = nil) -> some View {
         HStack(alignment: .firstTextBaseline) {
-            Text(title).font(.bodyMD).foregroundStyle(Color.textSecondary).frame(width: 76, alignment: .leading)
-            Text(planned ?? "—").font(.bodyMD).foregroundStyle(Color.textPrimary)
+            Text(title).font(.bodyMDScaled).foregroundStyle(Color.textSecondary).frame(width: 76, alignment: .leading)
+            Text(planned ?? "—").font(.bodyMDScaled).foregroundStyle(Color.textPrimary)
                 .frame(maxWidth: .infinity, alignment: .leading)
             VStack(alignment: .leading, spacing: 2) {
-                Text(actual ?? "—").font(.bodyMD).foregroundStyle(Color.textPrimary)
+                Text(actual ?? "—").font(.bodyMDScaled).foregroundStyle(Color.textPrimary)
                 if let difference {
-                    Text(difference).font(.labelLG).foregroundStyle(Color.textSecondary)
+                    Text(difference).font(.labelLGScaled.weight(.semibold)).foregroundStyle(Color.textSecondary)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -1150,18 +1150,18 @@ struct RemoveAthleteSheetContent: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             Text(verbatim: CoachRemovalCopy.title(athlete: athleteName))
-                .font(.headingLG)
+                .font(.headingLGScaled)
                 .foregroundStyle(Color.textPrimary)
                 .accessibilityAddTraits(.isHeader)
             Text(verbatim: CoachRemovalCopy.sheet(athlete: athleteName))
-                .font(.bodyMD)
+                .font(.bodyMDScaled)
                 .foregroundStyle(Color.textPrimary)
                 .fixedSize(horizontal: false, vertical: true)
 
             if let message = model.isOnline ? model.errorMessage : CoachRemovalCopy.offline {
                 Text(verbatim: message)
-                    .font(.bodyMD.weight(.semibold))
-                    .foregroundStyle(Color.accentAmber)
+                    .font(.bodyMDScaled.weight(.semibold))
+                    .foregroundStyle(Color.accentEnergyText)
                     .fixedSize(horizontal: false, vertical: true)
             }
 
@@ -1172,6 +1172,7 @@ struct RemoveAthleteSheetContent: View {
                         .frame(maxWidth: .infinity, minHeight: 36)
                 }
                 .buttonStyle(.bordered)
+                .tint(Color.accentPrimary)
                 .disabled(model.isWorking)
 
                 Button {
@@ -1188,8 +1189,7 @@ struct RemoveAthleteSheetContent: View {
                     }
                     .frame(maxWidth: .infinity, minHeight: 36)
                 }
-                .buttonStyle(.borderedProminent)
-                .tint(.red)
+                .buttonStyle(NeonButtonStyle(isDestructive: true))
                 .disabled(!model.isOnline || model.isWorking)
             }
             .frame(maxWidth: .infinity)

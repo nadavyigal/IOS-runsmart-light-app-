@@ -11,7 +11,7 @@ struct CoachMonogram: View {
 
     var body: some View {
         Text(LeaveCoachCopy.monogram(for: name))
-            .font(.labelLG.weight(.heavy))
+            .font(.labelLGScaled.weight(.heavy))
             .foregroundStyle(Color.accentRecoveryText)
             .frame(width: size, height: size)
             .background(Color.accentRecoverySoft, in: Circle())
@@ -44,7 +44,7 @@ struct CoachedByStrip: View {
     var body: some View {
         CoachAvatarRow(coachName: coachName) {
             Text(verbatim: CoachPresenceCopy.coachedBy(coachName))
-                .font(.bodyMD.weight(.semibold))
+                .font(.bodyMDScaled.weight(.semibold))
                 .foregroundStyle(Color.textPrimary)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -71,7 +71,7 @@ struct TodayCoachSection: View {
                 Button(action: onMore) {
                     HStack {
                         Text(verbatim: CoachPresenceCopy.more(layer.moreCount, coach: layer.coachName))
-                            .font(.bodyMD.weight(.semibold))
+                            .font(.bodyMDScaled.weight(.semibold))
                             .foregroundStyle(Color.accentPrimary)
                         Spacer(minLength: 0)
                         Image(systemName: "chevron.forward")
@@ -108,11 +108,11 @@ struct TodayCoachCardView: View {
         CoachSignedCard(title: card.title, text: card.note.text, coachName: coachName) {
             Button(action: onRead) {
                 Text(CoachPresenceCopy.read)
-                    .font(.bodyMD.weight(.semibold))
+                    .font(.bodyMDScaled.weight(.semibold))
                     .frame(minWidth: 88, minHeight: 44)
             }
             .buttonStyle(.plain)
-            .font(.bodySM.weight(.bold))
+            .font(.bodySMScaled.weight(.bold))
             .foregroundStyle(Color.accentRecoveryText)
             .accessibilityHint(readHint)
         }
@@ -138,7 +138,7 @@ struct CoachSignedCard<Footer: View>: View {
         VStack(alignment: .leading, spacing: 10) {
             CoachAvatarRow(coachName: coachName, spacing: 8) {
                 Text(verbatim: title)
-                    .font(.labelLG)
+                    .font(.labelLGScaled.weight(.semibold))
                     .foregroundStyle(Color.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -163,7 +163,7 @@ struct CoachRefreshErrorRow: View {
     var body: some View {
         HStack {
             Text(verbatim: CoachPresenceCopy.refreshFailed(coachName))
-                .font(.bodyMD)
+                .font(.bodyMDScaled)
                 .foregroundStyle(Color.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 8)
@@ -196,11 +196,11 @@ struct PlanCoachHeaderView: View {
         Button(action: onOpen) {
             VStack(alignment: .leading, spacing: 6) {
                 Text(verbatim: soloTitle)
-                    .font(.displayLG)
+                    .font(.displayLGScaled)
                     .foregroundStyle(Color.textPrimary)
                 CoachAvatarRow(coachName: header.coachName, spacing: 8) {
                     Text(verbatim: metaLine)
-                        .font(.bodySM)
+                        .font(.bodySMScaled)
                         .foregroundStyle(Color.textSecondary)
                         .multilineTextAlignment(.leading)
                         .fixedSize(horizontal: false, vertical: true)
@@ -339,7 +339,7 @@ private struct CoachConsentNoticeSheet: View {
     private var noticeContent: some View {
         VStack(alignment: .leading, spacing: 16) {
             Text(verbatim: CoachConsentCopy.noticeTitle(coach: notice.coachName))
-                .font(.displayMD)
+                .font(.displayMDScaled)
                 .foregroundStyle(Color.textPrimary)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)

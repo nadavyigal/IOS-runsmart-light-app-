@@ -30,6 +30,19 @@ extension Font {
     static let metricXS = Font.system(size: 12, weight: .semibold, design: .default).monospacedDigit()
 
     static let buttonLabel = Font.system(size: 16, weight: .heavy, design: .default)
+
+    // Dynamic Type versions of the scale (redesign step 3). Same size and weight as the fixed
+    // token at the default text size, within a point, and they grow with the user's setting.
+    // Coach screens use these; the fixed tokens stay for the step 1 and 2 screens.
+    static let displayLGScaled = Font.largeTitle.weight(.heavy)
+    static let displayMDScaled = Font.title.weight(.heavy)
+    static let headingLGScaled = Font.title2.weight(.heavy)
+    static let headingMDScaled = Font.headline.weight(.bold)
+    static let bodyLGScaled = Font.callout
+    static let bodySMScaled = Font.subheadline
+    static let labelSMScaled = Font.caption.weight(.bold)
+    static let metricScaled = Font.title.weight(.bold).monospacedDigit()
+    static let buttonLabelScaled = Font.callout.weight(.heavy)
 }
 
 extension View {

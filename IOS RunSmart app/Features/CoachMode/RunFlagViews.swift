@@ -41,7 +41,7 @@ struct AthleteRunFlagSection: View {
                 } label: {
                     HStack {
                         Label(RunFlagCopy.entry, systemImage: "exclamationmark.bubble")
-                            .font(.bodyMD.weight(.semibold))
+                            .font(.bodyMDScaled.weight(.semibold))
                             .foregroundStyle(Color.textPrimary)
                         Spacer(minLength: 0)
                         Image(systemName: expanded ? "chevron.down" : "chevron.forward")
@@ -71,8 +71,8 @@ struct AthleteRunFlagSection: View {
                     kind = option
                 } label: {
                     Text(option.athleteLabel)
-                        .font(.labelLG)
-                        .foregroundStyle(kind == option ? Color.surfaceBase : Color.textPrimary)
+                        .font(.labelLGScaled.weight(.semibold))
+                        .foregroundStyle(kind == option ? Color.onAccent : Color.textPrimary)
                         .padding(.horizontal, 14)
                         .frame(minHeight: 44)
                         .background(kind == option ? Color.accentPrimary : Color.surfaceElevated, in: Capsule())
@@ -82,7 +82,7 @@ struct AthleteRunFlagSection: View {
             }
         }
         TextField(RunFlagCopy.notePlaceholder, text: $note, axis: .vertical)
-            .font(.bodyMD)
+            .font(.bodyMDScaled)
             .lineLimit(2...5)
             .naturalTextDirection(note)
             .onChange(of: note) { _, value in
@@ -111,11 +111,11 @@ struct AthleteRunFlagSection: View {
         RunSmartPanel(cornerRadius: 18, padding: 14) {
             VStack(alignment: .leading, spacing: 6) {
                 Label(flag.kind.athleteLabel, systemImage: flag.kind == .pain ? "bandage" : "exclamationmark.bubble")
-                    .font(.labelLG)
+                    .font(.labelLGScaled.weight(.semibold))
                     .foregroundStyle(Color.textPrimary)
                 if let text = flag.note {
                     Text(verbatim: text)
-                        .font(.bodyMD)
+                        .font(.bodyMDScaled)
                         .foregroundStyle(Color.textSecondary)
                         .naturalTextDirection(text)
                 }
@@ -167,16 +167,16 @@ struct CoachFlagBlock: View {
             VStack(alignment: .leading, spacing: 8) {
                 Label(RunFlagCopy.title(flag.kind, date: flag.createdAt, calendar: calendar),
                       systemImage: flag.kind == .pain ? "bandage" : "exclamationmark.bubble")
-                    .font(.headingMD)
-                    .foregroundStyle(Color.accentHeart)
+                    .font(.headingMDScaled)
+                    .foregroundStyle(Color.accentHeartText)
                     .accessibilityAddTraits(.isHeader)
                 if flag.runDeleted {
-                    Text(RunFlagCopy.runDeleted).font(.bodyMD).foregroundStyle(Color.textSecondary)
+                    Text(RunFlagCopy.runDeleted).font(.bodyMDScaled).foregroundStyle(Color.textSecondary)
                 }
                 if let note = flag.note {
                     // Verbatim, in the athlete's own direction.
                     Text(verbatim: note)
-                        .font(.bodyMD)
+                        .font(.bodyMDScaled)
                         .foregroundStyle(Color.textPrimary)
                         .naturalTextDirection(note)
                         .fixedSize(horizontal: false, vertical: true)
@@ -184,11 +184,11 @@ struct CoachFlagBlock: View {
                 if let resolved = flag.resolvedAt {
                     // One coach per athlete, so a resolved flag was handled by this coach.
                     Text(RunFlagCopy.handledByYou(resolved, calendar: calendar))
-                        .font(.bodyMD)
+                        .font(.bodyMDScaled)
                         .foregroundStyle(Color.textSecondary)
                 } else if waiting {
                     Label("Waiting to sync", systemImage: "clock")
-                        .font(.bodyMD)
+                        .font(.bodyMDScaled)
                         .foregroundStyle(Color.textSecondary)
                 } else {
                     Button(RunFlagCopy.markHandled, action: markHandled)
@@ -196,7 +196,7 @@ struct CoachFlagBlock: View {
                 }
                 if let writeTo {
                     Button(RunFlagCopy.writeTo(athlete: athleteName), action: writeTo)
-                        .font(.labelLG)
+                        .font(.labelLGScaled.weight(.semibold))
                         .foregroundStyle(Color.accentPrimary)
                         .frame(minHeight: 44)
                 }
