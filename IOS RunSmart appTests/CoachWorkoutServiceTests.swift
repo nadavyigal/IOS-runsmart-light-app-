@@ -265,6 +265,30 @@ final class CoachWorkoutServiceTests: XCTestCase {
         XCTAssertTrue(box.pending.isEmpty)
     }
 
+    func testRefusalAfterAccountSwitchKeepsItForTheCoach() async {
+        var signedIn: UUID? = coachID
+        let box = CoachWorkoutOutbox(defaults: defaults, sessionCoachID: { signedIn }, now: { [today] in today })
+        let service = MockCoachWorkoutService(failure: URLError(.timedOut))
+        _ = await box.send(item(CoachWorkoutDraft(date: day(1))), using: service)
+        // The request goes out, then another account signs in before the refusal comes back.
+        service.failure = PostgrestError(code: "42501", message: "not_coach")
+        service.onCreate = { signedIn = UUID() }
+        await box.flush(using: service, coachID: coachID)
+        XCTAssertEqual(box.pending.first?.status, .waiting, "not marked link-ended for the original coach")
+    }
+
+    func testRefusedRowsExpireToo() async {
+        let box = outbox()
+        let service = MockCoachWorkoutService(failure: URLError(.timedOut))
+        let old = PendingCoachWorkout(id: UUID(), coachID: coachID, athleteID: athleteID,
+                                      params: CoachWorkoutDraft(date: day(1)).params(athleteID: athleteID, workoutID: UUID(), calendar: calendar),
+                                      title: "Easy run", summary: "Easy run · 5 km",
+                                      createdAt: today.addingTimeInterval(-15 * 24 * 3600), status: .linkEnded)
+        _ = await box.send(old, using: service)
+        await box.flush(using: service, coachID: coachID)
+        XCTAssertTrue(box.pending.isEmpty)
+    }
+
     // MARK: Error map
 
     func testErrorMap() {
