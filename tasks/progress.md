@@ -1,3 +1,21 @@
+# 2026-12-04: Redesign step 3 review fixes (#281)
+
+Current Phase: Release branch redesign/coachrunner-v1 holds redesign steps 0-3 and Coach v2 C8.2, C8.4, C8.15.
+Active Story: Fixed the clipped toolbar Cancel (fixed 44 pt frame on iOS 26 glass buttons) and mid-sentence "Your coach".
+Next Recommended Story: One Codex hand test on both iPhones from the release branch, then TestFlight.
+Blockers: Codex out of credits; launch splash still shows the old dark lime logo.
+Last Validation: Unit tests 1644 passed, 0 failed, 31 skipped; live simulator check of the editor nav bar.
+Last Updated: 2026-12-04
+
+# 2026-12-04: Redesign step 3, coach screens restyle (look only)
+
+Current Phase: CoachRunner light redesign, step 3 of 6, draft PR into redesign/coachrunner-v1; main untouched.
+Active Story: Coach tab, athlete and day detail, editor, day picker, toasts, lock tags, C8.15 confirm in light tokens with Dynamic Type.
+Next Recommended Story: One Codex hand test on both iPhones, then internal TestFlight of redesign/coachrunner-v1.
+Blockers: Codex out of credits for the phone test; coach tab header and invite need a signed-in coach on device.
+Last Validation: Build passed; unit tests 1673 run, 1643 passed, 0 failed, 30 skipped on iPhone 17 sim; shots in docs/qa/redesign-step3.
+Last Updated: 2026-12-04
+
 # 2026-12-04: Integration, redesign steps 0-2 plus Coach v2 C8.2, C8.4, C8.15 on redesign/coachrunner-v1
 
 Current Phase: One release branch redesign/coachrunner-v1 holds redesign steps 0-2 and the coach batch; main untouched.

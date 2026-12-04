@@ -23,17 +23,17 @@ struct ActionRow: View {
             HStack(spacing: 12) {
                 Image(systemName: symbol)
                     .font(.system(size: 17, weight: .semibold))
-                    .foregroundStyle(isDestructive ? Color.red : Color.accentPrimary)
+                    .foregroundStyle(isDestructive ? Color.accentHeartText : Color.accentPrimary)
                     .frame(width: 40, height: 40)
-                    .background(isDestructive ? Color.red.opacity(0.1) : Color.accentPrimarySoft,
+                    .background(isDestructive ? Color.accentHeart.opacity(0.16) : Color.accentPrimarySoft,
                                 in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title)
-                        .font(.headingMD.weight(.bold))
-                        .foregroundStyle(isDestructive ? Color.red : Color.textPrimary)
+                        .font(.headingMDScaled.weight(.bold))
+                        .foregroundStyle(isDestructive ? Color.accentHeartText : Color.textPrimary)
                     Text(detail)
-                        .font(.labelLG.weight(.regular))
+                        .font(.labelLGScaled)
                         .foregroundStyle(Color.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }

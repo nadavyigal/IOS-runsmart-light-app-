@@ -126,8 +126,8 @@ enum CoachLockReplyBuilder {
         let trimmed = provider.note(for: workoutID)?.trimmingCharacters(in: .whitespacesAndNewlines)
         let note = (trimmed?.isEmpty == false) ? trimmed : nil
         return CoachLockReply(
-            message: "That's \(coachName)'s workout.",
-            noteLinkTitle: note == nil ? nil : "Read \(coachName)'s note",
+            message: BidiText.fill("That's {Coach}'s workout.", ["Coach": coachName]),
+            noteLinkTitle: note == nil ? nil : BidiText.fill("Read {Coach}'s note", ["Coach": coachName]),
             note: note
         )
     }

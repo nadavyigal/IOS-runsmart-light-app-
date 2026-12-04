@@ -264,6 +264,14 @@ struct CoachWorkoutEditorView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var confirmsDiscard = false
     @FocusState private var focusedField: CoachWorkoutField?
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    /// Label beside the value by default; label above the value at accessibility sizes.
+    private var rowLayout: AnyLayout {
+        typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
+            : AnyLayout(HStackLayout())
+    }
 
     var body: some View {
         NavigationStack {
@@ -273,7 +281,7 @@ struct CoachWorkoutEditorView: View {
                     if model.conflict { conflictBanner }
                     if model.showsTakeOverLine {
                         Text(verbatim: CoachWorkoutCopy.takesOverAI)
-                            .font(.bodyMD)
+                            .font(.bodyMDScaled)
                             .foregroundStyle(Color.textSecondary)
                             .fixedSize(horizontal: false, vertical: true)
                             .accessibilityIdentifier("coachWorkout.takeOver")
@@ -287,8 +295,8 @@ struct CoachWorkoutEditorView: View {
                     noteSection
                     if let message = model.serverMessage {
                         Text(message)
-                            .font(.bodyMD)
-                            .foregroundStyle(Color.accentHeart)
+                            .font(.bodyMDScaled)
+                            .foregroundStyle(Color.accentHeartText)
                             .accessibilityIdentifier("coachWorkout.serverMessage")
                     }
                     saveButton
@@ -305,7 +313,6 @@ struct CoachWorkoutEditorView: View {
                     Button("Cancel") {
                         if model.hasChanges && !model.linkEnded { confirmsDiscard = true } else { dismiss() }
                     }
-                    .frame(minWidth: 44, minHeight: 44)
                     .disabled(model.isSaving)
                     .accessibilityIdentifier("coachWorkout.cancel")
                 }
@@ -321,7 +328,6 @@ struct CoachWorkoutEditorView: View {
                 Button(CoachWorkoutCopy.keepEditing, role: .cancel) {}
             }
         }
-        .preferredColorScheme(.dark)
         // Swipe-down with unsaved changes goes through Cancel's "Discard changes?" (MVP sheet rule).
         .interactiveDismissDisabled(model.isSaving || (model.hasChanges && !model.linkEnded))
     }
@@ -332,28 +338,34 @@ struct CoachWorkoutEditorView: View {
         fieldCard(error: model.errors[.date]) {
             if model.isEditing {
                 // The day changes through "Move to…" (B5), which has its own undo.
-                HStack {
-                    Text("Date").font(.bodyLG)
-                    Spacer()
+                rowLayout {
+                    Text("Date").font(.bodyLGScaled)
+                    if !typeSize.isAccessibilitySize { Spacer() }
                     Text(model.draft.date.formatted(Date.FormatStyle(calendar: model.calendar, timeZone: model.calendar.timeZone)
                         .weekday(.abbreviated).day().month(.abbreviated)))
-                        .font(.bodyLG)
+                        .font(.bodyLGScaled)
                         .foregroundStyle(Color.textSecondary)
                 }
                 .frame(minHeight: 44)
                 .accessibilityElement(children: .combine)
                 .accessibilityIdentifier("coachWorkout.date")
             } else {
-                DatePicker(selection: binding(\.date), in: model.dateRange, displayedComponents: .date) {
-                    Text("Date").font(.bodyLG)
+                rowLayout {
+                    if typeSize.isAccessibilitySize {
+                        Text("Date").font(.bodyLGScaled).accessibilityHidden(true)
+                    }
+                    DatePicker(selection: binding(\.date), in: model.dateRange, displayedComponents: .date) {
+                        Text("Date").font(.bodyLGScaled)
+                    }
+                    .labelsHidden(typeSize.isAccessibilitySize)
+                    .environment(\.calendar, model.calendar)
+                    .frame(minHeight: 44)
+                    .accessibilityIdentifier("coachWorkout.date")
                 }
-                .environment(\.calendar, model.calendar)
-                .frame(minHeight: 44)
-                .accessibilityIdentifier("coachWorkout.date")
             }
             if model.isToday {
                 Text(verbatim: CoachWorkoutCopy.todayWarning(athlete: model.athleteName))
-                    .font(.bodyMD)
+                    .font(.bodyMDScaled)
                     .foregroundStyle(Color.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("coachWorkout.todayWarning")
@@ -363,10 +375,10 @@ struct CoachWorkoutEditorView: View {
 
     private var typeSection: some View {
         fieldCard(error: nil) {
-            HStack {
+            rowLayout {
                 // A menu picker hides its own label, so the field name is drawn beside it.
-                Text("Type").font(.bodyLG).accessibilityHidden(true)
-                Spacer()
+                Text("Type").font(.bodyLGScaled).accessibilityHidden(true)
+                if !typeSize.isAccessibilitySize { Spacer() }
                 Picker("Type", selection: binding(\.kind)) {
                     ForEach(model.kinds) { kind in
                         Text(kind.label).tag(kind)
@@ -407,7 +419,7 @@ struct CoachWorkoutEditorView: View {
                     Text("min").foregroundStyle(Color.textSecondary)
                 }
             }
-            .font(.bodyLG)
+            .font(.bodyLGScaled)
             .padding(12)
             .frame(minHeight: 44)
             .background(Color.surfaceElevated, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
@@ -418,9 +430,9 @@ struct CoachWorkoutEditorView: View {
         fieldCard(error: model.errors[.pace]) {
             Toggle(isOn: binding(\.usesPace)) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Pace").font(.bodyLG)
+                    Text("Pace").font(.bodyLGScaled)
                     if !model.draft.usesPace {
-                        Text(CoachWorkoutCopy.anyPace).font(.bodyMD).foregroundStyle(Color.textSecondary)
+                        Text(CoachWorkoutCopy.anyPace).font(.bodyMDScaled).foregroundStyle(Color.textSecondary)
                     }
                 }
             }
@@ -458,7 +470,7 @@ struct CoachWorkoutEditorView: View {
     private var noteSection: some View {
         fieldCard(error: model.errors[.note]) {
             Text(verbatim: CoachWorkoutCopy.noteLabel(athlete: model.athleteName) + " (optional)")
-                .font(.bodyLG)
+                .font(.bodyLGScaled)
             TextEditor(text: binding(\.note))
                 .focused($focusedField, equals: .note)
                 .frame(minHeight: 100)
@@ -469,9 +481,9 @@ struct CoachWorkoutEditorView: View {
                 .accessibilityIdentifier("coachWorkout.note")
             if model.showsNoteCounter {
                 Text("\(model.draft.note.count)/\(CoachWorkoutDraft.noteLimit)")
-                    .font(.labelSM)
+                    .font(.labelSMScaled)
                     .monospacedDigit()
-                    .foregroundStyle(model.draft.note.count > CoachWorkoutDraft.noteLimit ? Color.accentHeart : Color.textSecondary)
+                    .foregroundStyle(model.draft.note.count > CoachWorkoutDraft.noteLimit ? Color.accentHeartText : Color.textSecondary)
                     .frame(maxWidth: .infinity, alignment: .trailing)
             }
         }
@@ -488,7 +500,7 @@ struct CoachWorkoutEditorView: View {
         } label: {
             Group {
                 if model.isSaving {
-                    ProgressView().accessibilityLabel("Saving workout")
+                    ButtonSpinner().accessibilityLabel("Saving workout")
                 } else {
                     Text("Save")
                 }
@@ -512,6 +524,7 @@ struct CoachWorkoutEditorView: View {
                         Task { await model.loadLatest() }
                     }
                     .buttonStyle(.bordered)
+                    .tint(Color.accentPrimary)
                     .frame(minHeight: 44)
                     .accessibilityIdentifier("coachWorkout.loadLatest")
                     Button(CoachWorkoutCopy.keepMine) {
@@ -553,8 +566,8 @@ struct CoachWorkoutEditorView: View {
                 content()
                 if let error {
                     Text(error)
-                        .font(.bodyMD)
-                        .foregroundStyle(Color.accentHeart)
+                        .font(.bodyMDScaled)
+                        .foregroundStyle(Color.accentHeartText)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -621,7 +634,7 @@ struct CoachAddWorkoutButton: View {
             .accessibilityIdentifier("coachWorkout.add")
             if context.needsLatestApp {
                 Text(verbatim: CoachWorkoutCopy.needsLatestApp(athlete: context.athleteName))
-                    .font(.bodyMD)
+                    .font(.bodyMDScaled)
                     .foregroundStyle(Color.textSecondary)
                     .accessibilityIdentifier("coachWorkout.needsLatestApp")
             }
@@ -649,14 +662,14 @@ struct CoachPendingWorkoutsList: View {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
                     Image(systemName: item.status == .waiting ? "clock" : "exclamationmark.circle")
-                        .foregroundStyle(item.status == .waiting ? Color.textSecondary : Color.accentHeart)
+                        .foregroundStyle(item.status == .waiting ? Color.textSecondary : Color.accentHeartText)
                         .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(dayText(item.dateISO) + " · " + item.summary)
-                            .font(.bodyMD)
+                            .font(.bodyMDScaled)
                             .foregroundStyle(Color.textPrimary)
                         Text(verbatim: statusText(item))
-                            .font(.bodyMD)
+                            .font(.bodyMDScaled)
                             .foregroundStyle(Color.textSecondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
@@ -758,7 +771,7 @@ struct CoachWorkoutActionsContext {
 struct CoachSetByYouTag: View {
     var body: some View {
         Label(CoachWorkoutCopy.setByYou, systemImage: "lock.fill")
-            .font(.labelLG)
+            .font(.labelLGScaled.weight(.semibold))
             .foregroundStyle(Color.textSecondary)
             .accessibilityIdentifier("coachWorkout.setByYou")
     }
@@ -797,8 +810,8 @@ struct CoachMoveWorkoutSheet: View {
                     .accessibilityIdentifier("coachWorkout.moveDate")
                 if let message {
                     Text(verbatim: message)
-                        .font(.bodyMD)
-                        .foregroundStyle(Color.accentHeart)
+                        .font(.bodyMDScaled)
+                        .foregroundStyle(Color.accentHeartText)
                         .accessibilityIdentifier("coachWorkout.moveMessage")
                 }
                 Button {
@@ -818,11 +831,9 @@ struct CoachMoveWorkoutSheet: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button(CoachWorkoutCopy.cancel) { dismiss() }
-                        .frame(minWidth: 44, minHeight: 44)
                 }
             }
         }
-        .preferredColorScheme(.dark)
         .presentationDetents([.large])
     }
 }
@@ -838,26 +849,42 @@ struct CoachMoveConflict: Identifiable, Equatable {
 struct CoachUndoToast: View {
     let text: String
     var onUndo: (() -> Void)?
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        HStack(spacing: 12) {
+        // At accessibility sizes "Undo" goes under the text, so words never break mid-word.
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0))
+            : AnyLayout(HStackLayout(spacing: 12))
+        layout {
             Text(verbatim: text)
-                .font(.bodyMD)
-                .foregroundStyle(Color.textPrimary)
+                .font(.bodyMDScaled.weight(.semibold))
+                .foregroundStyle(Color.surfaceCard)
                 .fixedSize(horizontal: false, vertical: true)
             if let onUndo {
+                if !typeSize.isAccessibilitySize { Spacer(minLength: 8) }
                 Button(CoachWorkoutCopy.undo, action: onUndo)
-                    .font(.bodyMD.weight(.semibold))
-                    .foregroundStyle(Color.accentPrimary)
+                    .font(.bodyMDScaled.weight(.heavy))
+                    .foregroundStyle(Color.accentPrimaryOnNight)
                     .frame(minWidth: 44, minHeight: 44)
                     .accessibilityIdentifier("coachWorkout.undo")
             }
         }
-        .padding(.leading, 16)
-        .padding(.trailing, onUndo == nil ? 16 : 6)
-        .padding(.vertical, onUndo == nil ? 12 : 0)
-        .background(Color.surfaceElevated, in: Capsule())
+        .padding(.leading, 20)
+        .padding(.trailing, onUndo == nil ? 20 : 10)
+        .padding(.vertical, onUndo == nil || typeSize.isAccessibilitySize ? 14 : 2)
+        .frame(maxWidth: typeSize.isAccessibilitySize ? .infinity : nil, alignment: .leading)
+        // Night toast with white text (AthleteConfirm board), like the athlete's undo toast.
+        .background(Color.textPrimary, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("coachWorkout.toast")
+    }
+}
+
+private extension View {
+    /// Hides the control's own label only when asked (the editor shows it above at accessibility sizes).
+    @ViewBuilder
+    func labelsHidden(_ hidden: Bool) -> some View {
+        if hidden { labelsHidden() } else { self }
     }
 }

@@ -61,7 +61,7 @@ struct AthleteCoachWorkoutChangeSection: View {
             if let message {
                 Text(message)
                     .font(.callout.weight(.semibold))
-                    .foregroundStyle(Color.accentHeart)
+                    .foregroundStyle(Color.accentHeartText)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("athleteCoachChange.error")
             }
@@ -132,7 +132,7 @@ struct AthleteCoachWorkoutChangeSection: View {
     }
 }
 
-/// AthleteConfirm board: spec AC2 copy, lime confirm, plain Keep.
+/// AthleteConfirm board: spec AC2 copy, berry confirm, plain Keep, on the soft berry-grey card.
 struct AthleteCoachChangeConfirmCard: View {
     var request: AthleteCoachChangeRequest
     var workout: WorkoutSummary
@@ -155,11 +155,12 @@ struct AthleteCoachChangeConfirmCard: View {
                 CoachLockTag(coachName: coachName, workout: workout)
                 Text(AthleteCoachWorkoutCopy.confirmTitle)
                     .font(.title3.weight(.heavy))
+                    .fixedSize(horizontal: false, vertical: true)
                     .foregroundStyle(Color.textPrimary)
                     .accessibilityIdentifier("athleteCoachChange.confirmTitle")
                 Text(AthleteCoachWorkoutCopy.confirmBody(coachName))
-                    .font(.body)
-                    .foregroundStyle(Color.textSecondary)
+                    .font(.bodyMDScaled)
+                    .foregroundStyle(Color.textBody)
                     .fixedSize(horizontal: false, vertical: true)
             }
             VStack(spacing: 8) {
@@ -167,7 +168,7 @@ struct AthleteCoachChangeConfirmCard: View {
                     .buttonStyle(NeonButtonStyle())
                     .accessibilityIdentifier("athleteCoachChange.confirm")
                 Button(AthleteCoachWorkoutCopy.keepIt, action: onKeep)
-                    .font(.body.weight(.semibold))
+                    .font(.bodyMDScaled.weight(.semibold))
                     .foregroundStyle(Color.textSecondary)
                     .frame(maxWidth: .infinity, minHeight: 44)
                     .accessibilityIdentifier("athleteCoachChange.keep")
@@ -175,8 +176,7 @@ struct AthleteCoachChangeConfirmCard: View {
         }
         .padding(22)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.surfaceCard)
-        .preferredColorScheme(.dark)
+        .background(Color.surfaceElevated)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("athleteCoachChange.confirmCard")
     }
@@ -186,23 +186,29 @@ struct AthleteCoachChangeConfirmCard: View {
 struct AthleteCoachUndoToast: View {
     var text: String
     var onUndo: () -> Void
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        HStack(spacing: 12) {
+        // At accessibility sizes "Undo" goes under the text, so words never break mid-word.
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0))
+            : AnyLayout(HStackLayout(spacing: 12))
+        layout {
             Text(text)
                 .font(.callout.weight(.semibold))
-                .foregroundStyle(Color.surfaceBase)
+                .foregroundStyle(Color.surfaceCard)
                 .fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 8)
+            if !typeSize.isAccessibilitySize { Spacer(minLength: 8) }
             Button(AthleteCoachWorkoutCopy.undo, action: onUndo)
                 .font(.callout.weight(.heavy))
-                .foregroundStyle(Color(red: 0.23, green: 0.29, blue: 0))
+                .foregroundStyle(Color.accentPrimaryOnNight)
                 .frame(minHeight: 44)
                 .accessibilityIdentifier("athleteCoachChange.undo")
         }
         .padding(.horizontal, 20)
-        .padding(.vertical, 4)
-        .background(Color.textPrimary, in: Capsule())
+        .padding(.vertical, typeSize.isAccessibilitySize ? 12 : 4)
+        .frame(maxWidth: typeSize.isAccessibilitySize ? .infinity : nil, alignment: .leading)
+        .background(Color.textPrimary, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("athleteCoachChange.toast")
     }
@@ -274,7 +280,6 @@ struct AthleteCoachMoveDayPicker: View {
         .padding(20)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(Color.surfaceCard.ignoresSafeArea())
-        .preferredColorScheme(.dark)
         .task {
             guard planned == nil, loaded == nil else { return }
             let start = calendar.startOfDay(for: .now)

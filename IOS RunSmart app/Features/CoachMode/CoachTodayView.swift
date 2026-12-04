@@ -150,7 +150,7 @@ struct CoachTodayView: View {
                 model.applyPendingUpdate()
             } label: {
                 Text("New updates · Refresh")
-                    .font(.labelLG)
+                    .font(.labelLGScaled.weight(.semibold))
                     .foregroundStyle(Color.accentPrimary)
                     .padding(.horizontal, 16)
                     .frame(minHeight: 44)
@@ -191,10 +191,13 @@ struct CoachTodayView: View {
                 flagStore.undo(flagID)
             } label: {
                 Text(RunFlagCopy.markedHandledToast)
-                    .font(.labelLG)
-                    .foregroundStyle(Color.textPrimary)
+                    .font(.labelLGScaled.weight(.semibold))
+                    .foregroundStyle(Color.surfaceCard)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 20)
+                    .padding(.vertical, 10)
                     .frame(maxWidth: .infinity, minHeight: 44)
-                    .background(Color.surfaceElevated, in: Capsule())
+                    .background(Color.textPrimary, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
             }
             .buttonStyle(.plain)
             .accessibilityHint("Undo marks the flag open again")
@@ -209,14 +212,14 @@ struct CoachTodayView: View {
         case .header(let title, let summary, let detail):
             VStack(alignment: .leading, spacing: 4) {
                 Text(title)
-                    .font(.headingLG)
+                    .font(.headingLGScaled)
                     .foregroundStyle(Color.textPrimary)
                     .accessibilityAddTraits(.isHeader)
                 if let summary {
-                    Text(summary).font(.bodyLG).foregroundStyle(Color.textPrimary)
+                    Text(summary).font(.bodyLGScaled).foregroundStyle(Color.textPrimary)
                 }
                 if let detail {
-                    Text(detail).font(.bodyMD).foregroundStyle(Color.textSecondary)
+                    Text(detail).font(.bodyMDScaled).foregroundStyle(Color.textSecondary)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -236,7 +239,7 @@ struct CoachTodayView: View {
         case .empty:
             ContentCard {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("No athletes yet").font(.headingMD).foregroundStyle(Color.textPrimary)
+                    Text("No athletes yet").font(.headingMDScaled).foregroundStyle(Color.textPrimary)
                     Text("Share your invite link. Athletes show up here once they join.")
                         .foregroundStyle(Color.textSecondary)
                     if let onShareInvite {
@@ -268,7 +271,7 @@ struct CoachTodayView: View {
         case .filterEmptied:
             ContentCard {
                 Text(CoachTodayFilterCopy.emptied)
-                    .font(.bodyLG)
+                    .font(.bodyLGScaled)
                     .foregroundStyle(Color.textPrimary)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -278,7 +281,7 @@ struct CoachTodayView: View {
                 fullGroups.insert(group)
             } label: {
                 Text("Show all \(total)")
-                    .font(.labelLG)
+                    .font(.labelLGScaled.weight(.semibold))
                     .foregroundStyle(Color.accentPrimary)
                     .frame(maxWidth: .infinity, minHeight: 44)
             }
@@ -289,7 +292,7 @@ struct CoachTodayView: View {
     private func filterChip(_ title: String) -> some View {
         HStack(spacing: 8) {
             Text(title)
-                .font(.labelLG)
+                .font(.labelLGScaled.weight(.semibold))
                 .foregroundStyle(Color.textPrimary)
                 .accessibilityAddTraits(.isHeader)
             Spacer(minLength: 8)
@@ -297,7 +300,7 @@ struct CoachTodayView: View {
                 model.todayFilter = nil
             } label: {
                 Label(CoachTodayFilterCopy.showAll, systemImage: "xmark")
-                    .font(.labelLG)
+                    .font(.labelLGScaled.weight(.semibold))
                     .foregroundStyle(Color.accentPrimary)
                     .padding(.horizontal, 14)
                     .frame(minHeight: 44)
@@ -319,7 +322,7 @@ struct CoachTodayView: View {
     /// Non-dismissable (UX spec A.5, offline).
     private func strip(_ text: String) -> some View {
         Text(text)
-            .font(.labelLG)
+            .font(.labelLGScaled.weight(.semibold))
             .foregroundStyle(Color.textSecondary)
             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
             .padding(.horizontal, 12)
@@ -335,7 +338,7 @@ struct CoachTodayView: View {
                 toggle(group)
             } label: {
                 HStack {
-                    Text(title).font(.headingMD).foregroundStyle(Color.textPrimary)
+                    Text(title).font(.headingMDScaled).foregroundStyle(Color.textPrimary)
                     Spacer()
                     // The chevron mirrors in RTL; "forward" and "down" are direction-neutral names.
                     Image(systemName: open ? "chevron.down" : "chevron.forward")
@@ -349,7 +352,7 @@ struct CoachTodayView: View {
             .accessibilityValue(open ? "Expanded" : "Collapsed")
         } else {
             Text(title)
-                .font(.headingMD)
+                .font(.headingMDScaled)
                 .foregroundStyle(Color.textPrimary)
                 .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                 .accessibilityAddTraits(.isHeader)
@@ -432,7 +435,7 @@ struct CoachTodayRowView: View {
             ContentCard {
                 HStack(alignment: .top, spacing: 12) {
                     Text(LeaveCoachCopy.monogram(for: row.name))
-                        .font(.labelLG)
+                        .font(.labelLGScaled.weight(.semibold))
                         .foregroundStyle(Color.accentPrimary)
                         .frame(width: 44, height: 44)
                         .background(Color.surfaceElevated, in: Circle())
@@ -446,19 +449,19 @@ struct CoachTodayRowView: View {
                         if let preview = row.flagPreview {
                             // The athlete's own words, coach-only, in their own direction (C7.15).
                             Text(verbatim: preview)
-                                .font(.bodyMD)
+                                .font(.bodyMDScaled)
                                 .foregroundStyle(Color.textPrimary)
                                 .naturalTextDirection(preview)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                         Text(row.todayLine)
-                            .font(.bodyMD)
+                            .font(.bodyMDScaled)
                             .foregroundStyle(Color.textSecondary)
                             .fixedSize(horizontal: false, vertical: true)
                         if needsLatestApp {
                             // Same mixed-version line as the roster (C7.0 AC6).
                             Text(CoachAthleteUpdateCopy.needsUpdate(row.name))
-                                .font(.bodyMD)
+                                .font(.bodyMDScaled)
                                 .foregroundStyle(Color.textSecondary)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
@@ -501,12 +504,12 @@ struct CoachTodayRowView: View {
         layout {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text(row.name)
-                    .font(.bodyLG.weight(.semibold))
+                    .font(.bodyLGScaled.weight(.semibold))
                     .foregroundStyle(Color.textPrimary)
                 if let newLabel = row.newLabel {
                     // Pairs with the dot on the monogram (UX spec A.3 item 4).
                     Text(newLabel)
-                        .font(.labelSM)
+                        .font(.labelSMScaled)
                         .foregroundStyle(Color.accentPrimary)
                         .fixedSize()
                 }
@@ -515,11 +518,11 @@ struct CoachTodayRowView: View {
             if let reason = row.reason, let chip = row.chipText {
                 // Icon plus text: the chip never relies on color.
                 Label(chip, systemImage: reason.icon)
-                    .font(.labelLG)
-                    .foregroundStyle(reason.color)
+                    .font(.labelLGScaled.weight(.semibold))
+                    .foregroundStyle(Color.chipText(for: reason.color))
                     .padding(.horizontal, 8)
                     .padding(.vertical, 6)
-                    .background(reason.color.opacity(0.12), in: Capsule())
+                    .background(reason.color.opacity(0.16), in: Capsule())
             }
         }
     }
@@ -536,7 +539,7 @@ struct CoachTodayRowView: View {
     private var daysLine: some View {
         if textOnlyDays {
             VStack(alignment: .leading, spacing: 2) {
-                Text(row.daysSummaryText).font(.bodyMD).foregroundStyle(Color.textPrimary)
+                Text(row.daysSummaryText).font(.bodyMDScaled).foregroundStyle(Color.textPrimary)
                 progress
             }
         } else {
@@ -548,7 +551,7 @@ struct CoachTodayRowView: View {
                     ForEach(row.days) { day in
                         Image(systemName: day.state.glyph)
                             .font(.system(size: 15, weight: day.state == .planned ? .heavy : .semibold))
-                            .foregroundStyle(day.state.color)
+                            .foregroundStyle(Color.chipText(for: day.state.color))
                             .frame(width: 20, height: 20)
                     }
                 }
@@ -561,7 +564,7 @@ struct CoachTodayRowView: View {
     @ViewBuilder
     private var progress: some View {
         if let text = row.weekProgress {
-            Text(text).font(.labelSM).foregroundStyle(Color.textSecondary)
+            Text(text).font(.labelSMScaled).foregroundStyle(Color.textSecondary)
         }
     }
 }
