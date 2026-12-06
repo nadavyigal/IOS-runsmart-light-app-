@@ -102,6 +102,8 @@ struct CoachRosterGroupCard: View {
     let rows: [CoachAthleteRow]
     let coachV2: Bool
     let athletesNeedingUpdate: Set<UUID>
+    /// Plan Mode failed to load: the stack holds navigation until it loads, so rows show without a link.
+    var opensDetail = true
 
     var body: some View {
         ContentCard(padding: 0) {
@@ -115,13 +117,17 @@ struct CoachRosterGroupCard: View {
                     .accessibilityAddTraits(.isHeader)
                 ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
                     let needsUpdate = athletesNeedingUpdate.contains(row.id)
-                    NavigationLink(value: CoachAthleteDestination(
-                        athleteID: row.id, name: row.athlete.displayName, coachV2: coachV2,
-                        needsLatestApp: needsUpdate
-                    )) {
-                        CoachRosterRow(row: row, needsLatestApp: needsUpdate)
+                    if opensDetail {
+                        NavigationLink(value: CoachAthleteDestination(
+                            athleteID: row.id, name: row.athlete.displayName, coachV2: coachV2,
+                            needsLatestApp: needsUpdate
+                        )) {
+                            CoachRosterRow(row: row, needsLatestApp: needsUpdate)
+                        }
+                        .buttonStyle(.plain)
+                    } else {
+                        CoachRosterRow(row: row, needsLatestApp: needsUpdate, showsChevron: false)
                     }
-                    .buttonStyle(.plain)
                     if index < rows.count - 1 {
                         Divider().overlay(Color.border).padding(.leading, 18)
                     }
@@ -137,6 +143,7 @@ struct CoachRosterGroupCard: View {
 struct CoachRosterRow: View {
     let row: CoachAthleteRow
     var needsLatestApp = false
+    var showsChevron = true
     @Environment(\.dynamicTypeSize) private var size
 
     private var detail: String { CoachRosterRowCopy.detail(row) }
@@ -174,10 +181,12 @@ struct CoachRosterRow: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             if !stacked, let chip { chipView(chip) }
-            Image(systemName: "chevron.right")
-                .font(.labelLGScaled.weight(.semibold))
-                .foregroundStyle(Color.textSecondary)
-                .accessibilityHidden(true)
+            if showsChevron {
+                Image(systemName: "chevron.right")
+                    .font(.labelLGScaled.weight(.semibold))
+                    .foregroundStyle(Color.textSecondary)
+                    .accessibilityHidden(true)
+            }
         }
         .padding(.horizontal, 18)
         .padding(.vertical, 11)

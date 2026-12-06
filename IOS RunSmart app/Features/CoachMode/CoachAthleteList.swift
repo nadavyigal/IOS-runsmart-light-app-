@@ -675,7 +675,8 @@ struct CoachAthleteList: View {
             ForEach(CoachRosterSection.groups(model.rows), id: \.section) { group in
                 CoachRosterGroupCard(
                     section: group.section, rows: group.rows, coachV2: model.coachV2 == .on,
-                    athletesNeedingUpdate: model.athletesNeedingUpdate
+                    athletesNeedingUpdate: model.athletesNeedingUpdate,
+                    opensDetail: !planSetupUnavailable
                 )
             }
         }
