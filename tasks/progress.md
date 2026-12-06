@@ -2,9 +2,9 @@
 
 Current Phase: Phase 4 (coach screens for a coach who also runs), story P4.3, PR #289 into main.
 Active Story: P4.3 Athletes list as group cards, title Athletes, count on the pill; open athlete kept across My plan. Rebased onto main after #288 (`b341536`).
-Next Recommended Story: Green UTC suite and review on the rebased head, then founder yes to merge. Then P4.4 Athlete page and day.
+Next Recommended Story: Founder yes to merge after review on this head. Then P4.4 Athlete page and day.
 Blockers: Founder must type "yes" before merging. Device, TestFlight, coach-account and Garmin tests wait for one full pass after P4.6.
-Last Validation: Pre-rebase suite 1679 passed, 0 failed, 34 skipped; rebased head awaiting UTC suite on iPhone 17.
+Last Validation: UTC full unit suite on iPhone 17: 1,678 passed, 0 failed, 39 skipped (`xcresulttool`). Renders already in docs/qa/phase4 (P4.3-*).
 Last Updated: 2026-12-06
 
 # 2026-12-06: P4.2 Coach Today
