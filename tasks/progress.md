@@ -1,3 +1,12 @@
+# 2026-12-06: P4.3 Plan: My plan and Athletes
+
+Current Phase: Phase 4 (coach screens for a coach who also runs), story P4.3, stacked on P4.2.
+Active Story: P4.3 Athletes list as group cards, title Athletes, count on the pill; open athlete kept across My plan.
+Next Recommended Story: P4.4 Athlete page and day: named workouts, pain report on top, one Planned card.
+Blockers: None. Device, TestFlight, coach-account and Garmin tests wait for one full pass after P4.6 (decided 2026-12-06).
+Last Validation: Unit tests 1679 passed, 0 failed, 34 skipped; renders in docs/qa/phase4 (P4.3-*).
+Last Updated: 2026-12-06
+
 # 2026-12-06: P4.2 Coach Today
 
 Current Phase: Phase 4, coach screens for a coach who also runs.
