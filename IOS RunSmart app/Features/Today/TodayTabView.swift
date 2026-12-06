@@ -449,7 +449,7 @@ struct TodayTabView: View {
             return
         case .week(let start):
             router.planFocusDate = start
-            router.selectedTab = .plan
+            router.showMyPlan()
             return
         case .run:
             break
