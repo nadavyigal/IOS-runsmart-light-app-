@@ -1,6 +1,6 @@
 # Product
 
-Last updated: 2026-12-03. Sources: `.agents/product-marketing.md`, `audits/design-export-2026-06-25/DESIGN-BRIEF.md`, `audits/product-design-2026-06-25/audit-notes.md`, and founder answers from the Coach v2 redesign (December 2026).
+Last updated: 2026-12-06. Sources: `.agents/product-marketing.md`, `audits/design-export-2026-06-25/DESIGN-BRIEF.md`, `audits/product-design-2026-06-25/audit-notes.md`, and founder answers from the Coach v2 redesign (December 2026).
 
 ## Register
 
@@ -53,7 +53,7 @@ Brand separation: RunSmart and Resumely are separate brands. Never share copy, c
 - **Data dashboards** (Garmin Connect, Strava stats walls): numbers without a decision. Every number on screen must lead to an action or a reason.
 - **Generic AI chat UIs**: a big chat box as the home screen, or AI suggestions that compete with the workout for attention.
 - **Admin-panel coach tools**: tables, filters and bulk actions. The coach view is the same app with athletes on top, not a separate back office.
-- **The current app's own problems** (December 2026 audit): the AI card sitting above today's run, the week shown three times on Today, contradictory messages, double headings, empty progress bars, a missing rest day, filler subtitles, four equal action tiles with no Start run, and copy that says "Add a workout to your plan" on a sheet that actually logs a past run.
+- **The current app's own problems** (December 2026 audit, still open on main 2026-12-06): the week shown more than once on Today, contradictory messages, double headings, empty progress bars, a missing rest day, filler subtitles, and copy that says "Add a workout to your plan" on a sheet that actually logs a past run (the P4.6 Add sheet replaces it).
 
 ## Design Principles
 
