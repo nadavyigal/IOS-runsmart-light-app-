@@ -327,7 +327,8 @@ struct RunSmartLiteAppShell: View {
             // C7.10: remote push permission moments, token refresh, time zone and tap routing.
             RemotePushHooks(
                 gate: coachV2Gate, router: router, coachMode: coachMode, athletes: coachAthletes,
-                coachLinks: coachLinks, feedback: athleteFeedback, userID: coachRoleCheckUserID
+                coachLinks: coachLinks, feedback: athleteFeedback, userID: coachRoleCheckUserID,
+                showsCoachToday: { showsCoachToday }
             )
             RemotePushNoticeHost(registrar: .shared)
                 .zIndex(9)
@@ -744,7 +745,7 @@ struct RunSmartLiteAppShell: View {
 
     /// P4.2: Coach Today sits on Today for a coach with Coach v2 on.
     private var showsCoachToday: Bool {
-        RunSmartFeatures.coachModeEnabled && coachMode.isCoach && coachAthletes.coachV2 == .on
+        RunSmartFeatures.coachModeEnabled && coachMode.isCoach && coachV2Gate.isEnabled
     }
 
     /// P4.1: a coach with a plan of their own sees My plan and Athletes inside Plan.

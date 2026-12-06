@@ -1,6 +1,6 @@
 ## 2026-12-06: P4.2 Coach Today (athletes first, then your run) + plan setup moves to Profile
 
-Branch `feat/p4-2-coach-today`, stacked on P4.1 (`feat/p4-1-coach-tabs`, PR #287). PR base: that branch.
+Branch `feat/p4-2-coach-today` (PR #288), targeting `main` after P4.1 (PR #287) merged.
 Plan: `docs/plans/2026-12-06-phase4-coach-screens.md` (PR #285). Boards: CoachToday, CoachTodayOwn, AuCoachToday.
 No data change, no migration. Coach v2 gate unchanged: with v2 off a coach's Today is the athlete Today, as now.
 

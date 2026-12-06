@@ -621,10 +621,13 @@ struct CoachAthleteList: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
 
-        if model.failure || planSetupUnavailable {
+        let runsUnavailable = model.today?.runsLoaded == false
+        if model.failure || planSetupUnavailable || runsUnavailable {
             ContentCard {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text(model.offline ? "You're offline." : "Couldn't load your athletes.")
+                    Text(runsUnavailable && !model.failure && !planSetupUnavailable
+                        ? "Couldn't load recent runs."
+                        : model.offline ? "You're offline." : "Couldn't load your athletes.")
                         .foregroundStyle(Color.textPrimary)
                     if let date = model.updatedAt {
                         Text("Updated \(date, format: .relative(presentation: .named))")
@@ -647,7 +650,7 @@ struct CoachAthleteList: View {
             }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Loading athletes")
-        } else if model.updatedAt != nil && model.rows.isEmpty && !model.failure {
+        } else if model.updatedAt != nil && model.rows.isEmpty && !model.failure && !runsUnavailable {
             ContentCard {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("No athletes yet.").font(.headingMDScaled)

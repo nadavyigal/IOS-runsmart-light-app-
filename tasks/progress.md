@@ -1,10 +1,10 @@
 # 2026-12-06: P4.2 Coach Today
 
-Current Phase: Phase 4 (coach screens for a coach who also runs), story P4.2 Coach Today, stacked on P4.1.
-Active Story: P4.2 in PR #288 (now on main; #287 merged): Coach Today on Today, then your run; setup in Profile.
-Next Recommended Story: P4.3 Plan: My plan and Athletes segments, athlete list restyle.
-Blockers: None. Device, TestFlight, coach-account and Garmin tests wait for one full pass after P4.6 (decided 2026-12-06).
-Last Validation: Unit tests 1671 passed, 0 failed, 38 skipped in UTC after merging main; P4.1 prompt fix carried to Today.
+Current Phase: Phase 4, coach screens for a coach who also runs.
+Active Story: P4.2, PR #288 into main. Coach Today opens on Today, followed by the coach's own run. Setup lives in Profile. Addressed CodeRabbit reports on cold-launch push routing, partial run-data failures, group-plan delete scope, and the checklist base.
+Next Recommended Story: Merge PR #288 after green CI, current-head review, and founder approval. Then rebase PR #289 onto main and retarget it.
+Blockers: Current-head CI and review pending. Founder must type "yes" before merging. Device, TestFlight, coach-account, and Garmin checks are scheduled together after P4.6.
+Last Validation: UTC build and full unit suite on iPhone 17: 1,671 passed, 0 failed, 38 skipped. The previous head also passed GitHub's iOS job and PR gate.
 Last Updated: 2026-12-06
 
 # 2026-12-06: P4.1 Codex review fixes (#287)

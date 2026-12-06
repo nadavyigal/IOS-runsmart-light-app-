@@ -14,6 +14,7 @@ struct RemotePushHooks: View {
     @ObservedObject var coachLinks: CoachLinkStore
     let feedback: AthleteFeedbackStore
     let userID: UUID?
+    let showsCoachToday: @MainActor () -> Bool
     var registrar: RemotePushRegistrar = .shared
     @Environment(\.scenePhase) private var scenePhase
 
@@ -63,6 +64,8 @@ struct RemotePushHooks: View {
             await athletes.refresh(owner: userID)
         }
         let route = registrar.route(for: payload, context: context)
+        // The shell's view task may not have run yet on a cold launch.
+        router.coachTodayOnToday = showsCoachToday()
         router.openRemotePush(route.destination)
     }
 

@@ -72,6 +72,7 @@ struct CoachTodayHost: View {
         .onDisappear { athletes.todayDidDisappear() }
         .onAppear(perform: openPendingPush)
         .onChange(of: router.pendingCoachDestination) { _, _ in openPendingPush() }
+        .onChange(of: setup.didLoad) { _, _ in openPendingPush() }
         .onAppear(perform: openPendingFilter)
         .onChange(of: router.pendingCoachTodayFilter) { _, _ in openPendingFilter() }
     }
@@ -83,7 +84,8 @@ struct CoachTodayHost: View {
 
     /// C7.10 AC8: a tapped coach push opens that athlete (day detail when the push names a day).
     private func openPendingPush() {
-        guard let destination = router.pendingCoachDestination else { return }
+        // Keep the push pending until delete confirmation can use the resolved plan mode.
+        guard setup.didLoad, let destination = router.pendingCoachDestination else { return }
         router.pendingCoachDestination = nil
         var fresh = NavigationPath()
         fresh.append(destination)
