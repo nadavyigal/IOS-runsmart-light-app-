@@ -5209,6 +5209,14 @@ final class RunSmartReadinessTests: XCTestCase {
         )
     }
 
+    func testCoachedRunnerWithNoPlanBuildsItAndNamesTheCoach() {
+        XCTAssertEqual(PlanGenerationCoachedCopy.title, "Build your plan")
+        XCTAssertEqual(
+            PlanGenerationCoachedCopy.body("Dana"),
+            "RunSmart builds it from your goal and schedule. Dana can change it after."
+        )
+    }
+
     func testServicesThatCannotConfirmAMissingPlanNeverReportOne() async {
         let missing = await DemoRunSmartServices().isActivePlanConfirmedMissing()
         XCTAssertFalse(missing, "the default must be 'unknown', which shows no build card")

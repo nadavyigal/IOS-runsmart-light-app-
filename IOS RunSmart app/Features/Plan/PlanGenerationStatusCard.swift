@@ -7,6 +7,9 @@ import SwiftUI
 /// (audit §4 Risk 1 / WP-43 S1).
 struct PlanGenerationStatusCard: View {
     var card: PlanGenerationCard
+    /// P4.5: the human coach's name while linked. Coaches edit only an existing plan,
+    /// so a coached runner with no plan builds it here, never waits for the coach.
+    var coachName: String? = nil
     var onRetry: () -> Void
     @Environment(\.coachAssistantActive) private var coachAssistantActive
 
@@ -75,7 +78,7 @@ struct PlanGenerationStatusCard: View {
         switch card {
         case .generating: CoachAssistantCopy.apply("Coach is building your plan", assistant: coachAssistantActive)
         case .retry: "We couldn't build your plan"
-        case .buildMissingPlan: "You don't have a plan yet"
+        case .buildMissingPlan: coachName == nil ? "You don't have a plan yet" : PlanGenerationCoachedCopy.title
         }
     }
 
@@ -93,7 +96,20 @@ struct PlanGenerationStatusCard: View {
         case .retry:
             "Your details are saved. Tap Try again to rebuild your plan without leaving this screen."
         case .buildMissingPlan:
-            CoachAssistantCopy.apply("Your goal and schedule are saved. Tap Build my plan and the coach will turn them into a week-by-week plan.", assistant: coachAssistantActive)
+            if let coachName {
+                PlanGenerationCoachedCopy.body(coachName)
+            } else {
+                CoachAssistantCopy.apply("Your goal and schedule are saved. Tap Build my plan and the coach will turn them into a week-by-week plan.", assistant: coachAssistantActive)
+            }
         }
+    }
+}
+
+/// P4.5 (GapEmptyCoached). Group mode shows this too until an athlete can read the coach's
+/// group plan without an invite code.
+enum PlanGenerationCoachedCopy {
+    static let title = "Build your plan"
+    static func body(_ coach: String) -> String {
+        "RunSmart builds it from your goal and schedule. \(coach) can change it after."
     }
 }

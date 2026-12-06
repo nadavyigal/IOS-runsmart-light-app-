@@ -184,6 +184,16 @@ final class CoachAthleteListModel: ObservableObject {
         athletesNeedingUpdate = needingUpdate
         updatedAt = now
     }
+
+    /// P4.5 renders only: a failed load, with or without a cached snapshot.
+    func loadFailurePreview(_ snapshot: CoachTodaySnapshot?, offline: Bool) {
+        ownerID = UUID()
+        coachV2 = .on
+        today = snapshot
+        updatedAt = snapshot?.generatedAt
+        failure = true
+        self.offline = offline
+    }
     #endif
 
     // MARK: C7.2 seen state

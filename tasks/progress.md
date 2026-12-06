@@ -1,3 +1,12 @@
+# 2026-12-06: P4.5 Empty and error states
+
+Current Phase: Phase 4, story P4.5, branch cursor/p4-5-empty-states stacked on cursor/p4-4-athlete-page (PR #290 not merged yet).
+Active Story: P4.5 coached runner with no plan sees "Build your plan" naming the coach (founder picked the mode-based copy 2026-12-06); Coach Today with 0 athletes says "No athletes yet" once; renders for no athletes, loading, error, offline, athlete no plan, coached no plan.
+Next Recommended Story: CodeRabbit review, founder yes (after #290). Then P4.6 Add sheet.
+Blockers: Group mode "Use {Coach}'s plan" needs a migration (coach_group_plans is readable by its coach only; athletes see the settings only through lookup_invite with a code), so group mode shows the individual copy for now. No draft or publish exists yet (C8.7), so "offline: publish waits" has nothing to gate.
+Last Validation: UTC full unit suite on iPhone 17: 1,693 passed, 0 failed, 34 skipped. Renders in docs/qa/phase4 (P4.5-*).
+Last Updated: 2026-12-06
+
 # 2026-12-06: P4.4 Athlete page and day
 
 Current Phase: Phase 4 (coach screens for a coach who also runs), story P4.4, PR into main from cursor/p4-4-athlete-page. P4.3 merged as 912d5a7.
