@@ -720,7 +720,7 @@ struct CustomTabBar: View {
                         .accessibilityHidden(true)
                 }
             }
-            Text(tab.rawValue)
+            Text(tab.title)
                 .font(.tabLabel)
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
@@ -731,9 +731,9 @@ struct CustomTabBar: View {
         .foregroundStyle(isSelected ? Color.accentPrimary : Color.textTertiary)
         .frame(minHeight: 52)
         .contentShape(Rectangle())
-        .accessibilityLabel(tab.rawValue)
+        .accessibilityLabel(tab.title)
         .accessibilityShowsLargeContentViewer {
-            Label(tab.rawValue, systemImage: Self.glyph(for: tab))
+            Label(tab.title, systemImage: Self.glyph(for: tab))
         }
         .accessibilityValue(badges[tab].map { $0 > 0 ? "\($0) unread from your coach" : "" } ?? "")
         .accessibilityAddTraits(isSelected ? .isSelected : [])
