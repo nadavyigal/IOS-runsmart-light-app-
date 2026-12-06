@@ -111,6 +111,12 @@ final class CoachModeTests: XCTestCase {
         router.coachPlanSegment = .athletes
         router.coachHasOwnPlan = false
         XCTAssertFalse(router.showsCoachAthletes)
+
+        // P4.2: Coach Today on Today counts too, but only when it lives there.
+        router.selectedTab = .today
+        XCTAssertFalse(router.showsCoachAthletes)
+        router.coachTodayOnToday = true
+        XCTAssertTrue(router.showsCoachAthletes)
     }
 
     /// Codex #287: a pushed athlete waits until the plan lookup says where the list lives, then opens once.
