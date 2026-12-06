@@ -1,10 +1,10 @@
 # 2026-12-04: Release hand test fixes (round 1)
 
-Current Phase: main holds the CoachRunner redesign, Coach v2 and Garmin 3a-iOS HTTPS callback (2026-12-06).
-Active Story: 3a-iOS: Garmin OAuth uses the HTTPS callback on iOS 17.4+, custom scheme on 17.0-17.3; web #197 is merged.
-Next Recommended Story: Founder approves phase 4 plan #285, then P4.1 coach tabs.
-Blockers: Garmin connect stays off (GARMIN_CONNECT_ENABLED) until the founder turns it on.
-Last Validation: Unit tests 1657 passed, 0 failed, 34 skipped (iPhone 17 sim) after merging main, 2026-12-06.
+Current Phase: Phase 4 (coach screens for a coach who also runs), story P4.1 coach tabs.
+Active Story: P4.1: five tabs for everyone; Athletes replaces Plan for a coach with no plan; My plan/Athletes segments otherwise.
+Next Recommended Story: P4.2 Coach Today: athletes first (Needs you today, Check in, On track), then the coach's own run.
+Blockers: None. Plan-setup move to Profile deferred from P4.1 to P4.2 (it still sits on the Athletes screen).
+Last Validation: Unit tests 1660 passed, 0 failed, 34 skipped; P4.1 renders in docs/qa/phase4.
 Last Updated: 2026-12-06
 
 # 2026-12-04: Light launch splash

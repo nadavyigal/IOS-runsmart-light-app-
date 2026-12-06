@@ -13,10 +13,23 @@ enum RunSmartTab: String, CaseIterable, Identifiable {
 
     var id: String { rawValue }
 
-    /// Tabs shown in the tab bar. The Coach tab exists only for coaches.
-    static func visibleTabs(isCoach: Bool, coachModeEnabled: Bool = RunSmartFeatures.coachModeEnabled) -> [RunSmartTab] {
-        allCases.filter { $0 != .coach || (coachModeEnabled && isCoach) }
+    /// Tabs shown in the tab bar. Everyone gets five (P4.1).
+    /// A coach with no plan of their own sees Athletes (`.coach`) where Plan sits.
+    /// A coach with their own plan keeps Plan and reaches athletes from its Athletes segment.
+    static func visibleTabs(isCoach: Bool, coachHasOwnPlan: Bool = false,
+                            coachModeEnabled: Bool = RunSmartFeatures.coachModeEnabled) -> [RunSmartTab] {
+        let athletesReplacePlan = coachModeEnabled && isCoach && !coachHasOwnPlan
+        return allCases.compactMap { tab in
+            switch tab {
+            case .plan: athletesReplacePlan ? .coach : .plan
+            case .coach: nil
+            default: tab
+            }
+        }
     }
+
+    /// The tab bar label. The coach's athlete tab is called Athletes.
+    var title: String { self == .coach ? "Athletes" : rawValue }
 
     var symbol: String {
         switch self {

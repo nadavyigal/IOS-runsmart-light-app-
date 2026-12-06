@@ -54,11 +54,33 @@ final class CoachModeTests: XCTestCase {
         XCTAssertFalse(RunSmartTab.visibleTabs(isCoach: true, coachModeEnabled: false).contains(.coach))
     }
 
-    func testCoachTabIsShownToCoachesBesideTheNormalTabs() {
-        let tabs = RunSmartTab.visibleTabs(isCoach: true, coachModeEnabled: true)
-        XCTAssertTrue(tabs.contains(.coach))
-        XCTAssertEqual(tabs.filter { $0 != .coach }, RunSmartTab.visibleTabs(isCoach: false),
-                       "a coach is also an ordinary athlete: every normal tab stays")
+    // P4.1: every account has five tabs. Athletes replaces Plan only for a coach with no plan.
+    func testCoachWithoutOwnPlanSeesAthletesWherePlanSits() {
+        let tabs = RunSmartTab.visibleTabs(isCoach: true, coachHasOwnPlan: false, coachModeEnabled: true)
+        XCTAssertEqual(tabs, [.today, .coach, .run, .report, .profile])
+        XCTAssertEqual(RunSmartTab.coach.title, "Athletes")
+    }
+
+    func testCoachWithOwnPlanKeepsTheAthleteTabs() {
+        let tabs = RunSmartTab.visibleTabs(isCoach: true, coachHasOwnPlan: true, coachModeEnabled: true)
+        XCTAssertEqual(tabs, [.today, .plan, .run, .report, .profile],
+                       "a coach who runs keeps Plan; athletes sit in its Athletes segment")
+    }
+
+    func testCoachedAthleteKeepsTheFiveTabs() {
+        XCTAssertEqual(RunSmartTab.visibleTabs(isCoach: false, coachHasOwnPlan: true, coachModeEnabled: true),
+                       [.today, .plan, .run, .report, .profile])
+    }
+
+    func testShowAthletesFollowsWhereTheListLives() {
+        let router = AppRouter(coachModeEnabled: true)
+        router.showAthletes()
+        XCTAssertEqual(router.selectedTab, .coach)
+        router.coachHasOwnPlan = true
+        router.coachPlanSegment = .myPlan
+        router.showAthletes()
+        XCTAssertEqual(router.selectedTab, .plan)
+        XCTAssertEqual(router.coachPlanSegment, .athletes)
     }
 
     func testTabBarDefaultsToTheNonCoachTabs() {
