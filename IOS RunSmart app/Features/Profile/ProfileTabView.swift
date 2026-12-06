@@ -624,14 +624,18 @@ struct ConnectedServiceTile: View {
             Text(status)
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(resolvedStatusTint)
-                .lineLimit(1)
-                .minimumScaleFactor(0.72)
+                .lineLimit(isLargeType ? nil : 1)
+                .minimumScaleFactor(isLargeType ? 1 : 0.72)
+                .fixedSize(horizontal: false, vertical: isLargeType)
         }
     }
 
     private var resolvedStatusTint: Color {
         if let statusTint { return statusTint }
-        return status.lowercased().contains("connected") || status == "On" ? .accentPrimary : .textSecondary
+        let lowered = status.lowercased()
+        // "Disconnected" contains "connected", so rule it out first.
+        if lowered.contains("disconnect") || lowered.contains("not connected") { return .textSecondary }
+        return lowered.contains("connected") || status == "On" ? .accentPrimary : .textSecondary
     }
 }
 

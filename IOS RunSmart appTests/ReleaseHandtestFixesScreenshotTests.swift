@@ -64,17 +64,22 @@ final class ReleaseHandtestFixesScreenshotTests: XCTestCase {
     }
 
     // A8: Profile "Connected" rows. Title and status are never cut short.
+    // Same insets as the real Profile screen (18 screen + 14 panel), so the row is as narrow
+    // as on an iPhone 13. The first version used 18 only and missed the "Disconnect…" cut (R4).
     func testConnectedRows() throws {
         let out = try folder()
         for (size, tag) in Self.sizes {
             try render(
-                VStack(spacing: 8) {
-                    ConnectedServiceTile(title: "Garmin", detail: "Garmin Connect", status: "Disconnected",
-                                         symbol: "link.circle.fill", tint: .accentPrimary, action: {})
-                    ConnectedServiceTile(title: "HealthKit", detail: "HealthKit read/write", status: "Connected",
-                                         symbol: "heart.fill", tint: .accentHeart, action: {})
+                RunSmartPanel(cornerRadius: 20, padding: 14) {
+                    VStack(spacing: 8) {
+                        ConnectedServiceTile(title: "Garmin", detail: "Garmin Connect", status: "Disconnected",
+                                             symbol: "link.circle.fill", tint: .accentPrimary,
+                                             brandImageName: "GarminConnectTile", action: {})
+                        ConnectedServiceTile(title: "HealthKit", detail: "HealthKit read/write", status: "Connected",
+                                             symbol: "heart.fill", tint: .accentHeart, action: {})
+                    }
                 }
-                .padding(18),
+                .padding(.horizontal, 18),
                 name: "A8-connected-\(tag)", size: size, height: size == .large ? 300 : 900, to: out
             )
         }
