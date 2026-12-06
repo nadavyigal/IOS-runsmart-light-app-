@@ -1,3 +1,7 @@
+## 2026-12-06 — An empty roster after a failed runs read is not a real zero
+
+When Coach v2 keeps `updatedAt` after a runs read fails on first load, `rows` can stay empty. A pill that reads `rows.count` then says "Athletes · 0" while the screen says runs did not load. Hide the count until the load is honest: a true empty roster after a successful runs read may show zero; a failed runs read or a failed load with no rows must not.
+
 ## 2026-12-06 — Route coach pushes from live eligibility and wait for plan scope
 
 A cold-launch push can arrive before a SwiftUI task copies the Coach Today flag into the router. Read the same live eligibility as the shell when routing the push. Use the same plan-setup guard for push and cached-row entry into athlete detail so group-plan delete confirmations describe their scope. A failed runs read can leave a nonempty roster without status rows. Show Retry instead of an empty-roster message.

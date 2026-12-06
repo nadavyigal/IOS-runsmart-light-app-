@@ -115,4 +115,71 @@ final class P4CoachTabsScreenshotTests: XCTestCase {
             )
         }
     }
+
+    // MARK: P4.3
+
+    private func rosterModel() -> CoachAthleteListModel {
+        let now = Date()
+        func row(_ name: String, _ status: CoachAthleteRow.Status, done: Int, planned: Int, missed: Int = 0,
+                 daysAgo: Int?) -> CoachAthleteRow {
+            CoachAthleteRow(
+                athlete: CoachAthleteSummary(athleteID: UUID(), displayName: name, linkedAt: now, hasActivePlan: planned > 0),
+                status: status, done: done, planned: planned, missed: missed,
+                lastRun: daysAgo.map { now.addingTimeInterval(TimeInterval(-86_400 * $0)) }
+            )
+        }
+        let rows = [
+            row("Yoni Levi", .behind, done: 0, planned: 3, missed: 2, daysAgo: 4),
+            row("Avi Vaknin", .behind, done: 1, planned: 3, daysAgo: 3),
+            row("Noa Oren", .onTrack, done: 2, planned: 3, daysAgo: 0),
+            row("Tal Shani", .onTrack, done: 3, planned: 4, daysAgo: 1),
+            row("Shira Hadad", .onTrack, done: 2, planned: 2, daysAgo: 2),
+            row("Dana Cohen", .noPlan, done: 0, planned: 0, daysAgo: nil),
+            row("Lior Bar", .joining, done: 0, planned: 0, daysAgo: nil),
+        ]
+        let model = CoachAthleteListModel()
+        model.loadRosterPreview(rows, needingUpdate: [rows[3].id], now: now)
+        return model
+    }
+
+    /// The Athletes screen inside Plan: pills, title and menu, then the group cards.
+    func testPlanAthletes() throws {
+        let out = try folder()
+        let model = rosterModel()
+        let pages: [(DynamicTypeSize, String, [CGFloat])] = [(.large, "default", [0]), (.accessibility5, "ax5", [0, 2000, 4000])]
+        for (size, tag, offsets) in pages {
+            for (index, offset) in offsets.enumerated() {
+                let page = offsets.count > 1 ? "-\(index + 1)" : ""
+                try render(
+                    NavigationStack {
+                        VStack(alignment: .leading, spacing: 14) {
+                            CoachPlanSegmentsView(selection: .constant(.athletes), athleteCount: model.rows.count) {
+                                EmptyView()
+                            } athletes: {
+                                EmptyView()
+                            }
+                            .padding(.horizontal, -18)
+                            HStack(spacing: 12) {
+                                RunSmartTopBar(title: "Athletes")
+                                Image(systemName: "ellipsis.circle")
+                                    .font(.title3)
+                                    .foregroundStyle(Color.textSecondary)
+                                    .frame(width: 44, height: 44)
+                            }
+                            CoachAthleteList(model: model, ownerID: model.ownerID!) {}
+                        }
+                        .padding(.horizontal, 18)
+                        .padding(.top, 14)
+                        .frame(width: 390, alignment: .topLeading)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .offset(y: -offset)
+                        .frame(width: 390, height: 2000, alignment: .topLeading)
+                        .clipped()
+                        .toolbar(.hidden, for: .navigationBar)
+                    },
+                    name: "P4.3-plan-athletes-\(tag)\(page)", size: size, height: 2000, to: out
+                )
+            }
+        }
+    }
 }
