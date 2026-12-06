@@ -223,6 +223,6 @@ struct FlexWeekFlowView: View {
         onDismiss: {}
     )
     .environment(\.runSmartServices, MockRunSmartServices())
-    .preferredColorScheme(.dark)
+    .preferredColorScheme(.light)
 }
 #endif

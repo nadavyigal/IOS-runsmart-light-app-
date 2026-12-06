@@ -23,7 +23,7 @@ struct CoachFlowView: View {
                 inputBar
             }
         }
-        .preferredColorScheme(.dark)
+        .preferredColorScheme(.light)
         .task(id: entryPoint) {
             async let messagesTask = services.recentMessages()
             async let contextTask = services.trainingContext(for: entryPoint)
@@ -177,7 +177,7 @@ struct CoachFlowView: View {
             Button { send(draft) } label: {
                 Image(systemName: "arrow.up")
                     .font(.headline.bold())
-                    .foregroundStyle(.black)
+                    .foregroundStyle(Color.onAccent)
                     .frame(width: 46, height: 46)
                     .background(Color.accentPrimary, in: Circle())
             }

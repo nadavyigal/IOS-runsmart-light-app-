@@ -13,7 +13,8 @@ private typealias LAState = RunRecordingLiveActivityAttributes.ContentState
 private typealias LAPhase = RunRecordingLiveActivityAttributes.Phase
 
 private enum LAColor {
-    static let lime = Color(red: 0.800, green: 1.000, blue: 0.000)
+    /// Brand berry #D23669, matching the light redesign (release hand test 2026-12-04).
+    static let berry = Color(red: 0.824, green: 0.212, blue: 0.412)
     static let orange = Color(red: 0.984, green: 0.573, blue: 0.235)
     static let green = Color(red: 0.176, green: 0.863, blue: 0.510)
     static let blue = Color(red: 0.376, green: 0.647, blue: 0.980)
@@ -21,7 +22,7 @@ private enum LAColor {
 
     static func phase(_ phase: LAPhase) -> Color {
         switch phase {
-        case .running: lime
+        case .running: berry
         case .paused, .autoPaused: orange
         case .acquiring: blue
         case .finished: green
@@ -65,7 +66,7 @@ struct RunRecordingLiveActivityWidget: Widget {
         ActivityConfiguration(for: RunRecordingLiveActivityAttributes.self) { context in
             RunLiveActivityLockView(attributes: context.attributes, state: context.state, isStale: context.isStale)
                 .activityBackgroundTint(Color.black.opacity(0.82))
-                .activitySystemActionForegroundColor(LAColor.lime)
+                .activitySystemActionForegroundColor(LAColor.berry)
                 .widgetURL(context.state.phase == .finished ? RunSmartRunDeepLink.debrief(runStartedAt: context.attributes.runStartedAt) : RunSmartRunDeepLink.live)
         } dynamicIsland: { context in
             let layout = LALayout(context.attributes, state: context.state)
@@ -153,8 +154,8 @@ private struct SplitChip: View {
                 .font(.caption.weight(.bold).monospacedDigit())
                 .padding(.horizontal, 8)
                 .padding(.vertical, 4)
-                .background(LAColor.lime.opacity(0.16), in: Capsule())
-                .foregroundStyle(LAColor.lime)
+                .background(LAColor.berry.opacity(0.16), in: Capsule())
+                .foregroundStyle(LAColor.berry)
                 .transition(.scale(scale: 0.6).combined(with: .opacity))
         }
     }
@@ -273,8 +274,8 @@ private struct Controls: View {
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent)
-                .tint(phase.isPausedLike ? LAColor.orange : LAColor.lime)
-                .foregroundStyle(Color.black)
+                .tint(phase.isPausedLike ? LAColor.orange : LAColor.berry)
+                .foregroundStyle(phase.isPausedLike ? Color.black : Color.white)
 
                 Button(intent: FinishRunLiveActivityIntent()) {
                     Label("Finish", systemImage: "stop.fill")
@@ -487,7 +488,7 @@ private struct MinimalView: View {
             PhaseSymbol(phase: state.phase)
         } else if layout.isPaceFirst, let progress = layout.progress(state) {
             // B's ring: target-pace runs with a known goal distance only. Never an empty ring.
-            ProgressRing(progress: progress, color: LAColor.lime, lineWidth: 2.5)
+            ProgressRing(progress: progress, color: LAColor.berry, lineWidth: 2.5)
                 .overlay(
                     Text(state.distanceMeters < 9_950 ? String(format: "%.1f", state.distanceMeters / 1_000) : String(format: "%.0f", state.distanceMeters / 1_000))
                         .font(.system(size: 8, weight: .bold).monospacedDigit())
@@ -497,7 +498,7 @@ private struct MinimalView: View {
         } else {
             Text(String(format: "%.1f", state.distanceMeters / 1_000))
                 .font(.caption2.weight(.bold).monospacedDigit())
-                .foregroundStyle(LAColor.lime)
+                .foregroundStyle(LAColor.berry)
                 .minimumScaleFactor(0.7)
         }
     }

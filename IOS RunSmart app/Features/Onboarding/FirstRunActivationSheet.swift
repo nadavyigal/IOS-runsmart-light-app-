@@ -19,7 +19,7 @@ struct FirstRunActivationSheet: View {
                         RunSmartLogoMark(size: 76, filled: false, glow: true)
                         Image(systemName: "figure.run")
                             .font(.system(size: 24, weight: .black))
-                            .foregroundStyle(Color.black)
+                            .foregroundStyle(Color.onAccent)
                             .frame(width: 52, height: 52)
                             .background(Color.accentPrimary, in: Circle())
                             .shadow(color: Color.accentPrimary.opacity(0.36), radius: 18)

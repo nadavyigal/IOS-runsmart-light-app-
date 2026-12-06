@@ -41,14 +41,14 @@ private struct CoachMilestoneLine: View {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 // Icon plus text: the tag never relies on color.
                 Label(milestone.kind.tag, systemImage: milestone.kind.icon)
-                    .font(.labelLG)
-                    .foregroundStyle(tint)
+                    .font(.labelLGScaled.weight(.semibold))
+                    .foregroundStyle(Color.chipText(for: tint))
                 if reacted {
                     Label("Reacted", systemImage: "checkmark")
-                        .font(.labelLG)
+                        .font(.labelLGScaled.weight(.semibold))
                         .foregroundStyle(Color.textSecondary)
                 } else if !milestone.kind.canPraise {
-                    Text("Only you see this").font(.labelSM).foregroundStyle(Color.textSecondary)
+                    Text("Only you see this").font(.labelSMScaled).foregroundStyle(Color.textSecondary)
                 }
             }
             .accessibilityElement(children: .combine)
@@ -61,7 +61,7 @@ private struct CoachMilestoneLine: View {
                     ForEach(CoachReaction.allCases) { reaction in
                         Button { react(reaction) } label: {
                             Text(reaction.text)
-                                .font(.labelLG)
+                                .font(.labelLGScaled.weight(.semibold))
                                 .foregroundStyle(Color.textPrimary)
                                 .padding(.horizontal, 14)
                                 .frame(minWidth: 44, minHeight: 44)
@@ -74,7 +74,7 @@ private struct CoachMilestoneLine: View {
                     }
                 }
                 if failed {
-                    Text("Couldn't send. Try again.").font(.labelSM).foregroundStyle(Color.accentHeart)
+                    Text("Couldn't send. Try again.").font(.labelSMScaled).foregroundStyle(Color.accentHeartText)
                 }
             }
         }

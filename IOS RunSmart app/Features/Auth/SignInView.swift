@@ -107,7 +107,7 @@ struct SignInView: View {
 
                         Text("RunSmart")
                             .font(.system(size: 38, weight: .black, design: .rounded))
-                            .foregroundStyle(.white)
+                            .foregroundStyle(Color.textPrimary)
 
                         Text("Personal coaching before and after runs.\nSmart reports. Adaptive plan guidance.")
                             .font(.subheadline)
@@ -153,7 +153,7 @@ struct SignInView: View {
                             }
                             .frame(maxWidth: .infinity, minHeight: 54)
                         }
-                        .foregroundStyle(Color.black)
+                        .foregroundStyle(Color.onAccent)
                         .background(Color.lime, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                         .accessibilityIdentifier("signIn.guestPreview")
 
@@ -198,7 +198,7 @@ struct SignInView: View {
                             // ASAuthorizationController; that is what caused the concurrency warning.
                             Task { @MainActor in await handleAppleResult(result) }
                         }
-                        .signInWithAppleButtonStyle(.white)
+                        .signInWithAppleButtonStyle(.black)
                         .frame(height: 54)
                         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                         // Apple's sheet takes a moment to appear and nothing on
@@ -282,7 +282,7 @@ struct SignInView: View {
                 .padding(.top, 12)
             }
         }
-        .preferredColorScheme(.dark)
+        .preferredColorScheme(.light)
         .onAppear { wallTracker.wallAppeared() }
         .onChange(of: scenePhase) { _, phase in
             // Returning to the foreground re-arms the button, but only when no
@@ -363,17 +363,18 @@ struct SignInView: View {
                     .font(.subheadline.weight(.semibold))
                     .frame(maxWidth: .infinity, minHeight: 50)
             }
-            .foregroundStyle(appleSignInHasFailed ? .black : .white)
+            .foregroundStyle(appleSignInHasFailed ? Color.onAccent : Color.textPrimary)
             .background {
                 if appleSignInHasFailed {
                     RoundedRectangle(cornerRadius: 14, style: .continuous)
                         .fill(Color.lime)
                 } else {
+                    // Board secondary button: white with a strong hairline.
                     RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .fill(.white.opacity(0.08))
+                        .fill(Color.surfaceCard)
                         .overlay(
                             RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                .stroke(Color.hairline, lineWidth: 0.5)
+                                .stroke(Color.borderStrong, lineWidth: 1)
                         )
                 }
             }
@@ -483,12 +484,12 @@ private struct FeaturePill: View {
                 .frame(width: 22)
             Text(text)
                 .font(.subheadline)
-                .foregroundStyle(.white.opacity(0.86))
+                .foregroundStyle(Color.textBody)
             Spacer()
         }
         .padding(.horizontal, 20)
         .padding(.vertical, 12)
-        .background(.white.opacity(0.06))
+        .background(Color.textPrimary.opacity(0.06))
         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.hairline, lineWidth: 0.5))
         .padding(.horizontal, 28)

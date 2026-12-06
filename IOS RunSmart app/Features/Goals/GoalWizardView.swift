@@ -67,7 +67,7 @@ struct GoalWizardView: View {
                         .font(.bodyMD.weight(.bold))
                         .foregroundStyle(Color.textPrimary)
                         .frame(width: 40, height: 40)
-                        .background(Color.white.opacity(0.08), in: Circle())
+                        .background(Color.textPrimary.opacity(0.08), in: Circle())
                         .overlay(Circle().stroke(Color.border, lineWidth: 1))
                 }
                 .buttonStyle(.plain)
@@ -89,14 +89,14 @@ struct GoalWizardView: View {
                     HStack(spacing: 6) {
                         if isSaving {
                             ProgressView()
-                                .tint(.black)
+                                .tint(Color.onAccent)
                         } else {
                             Image(systemName: "checkmark")
                         }
                         Text(isSaving ? "Saving" : "Save")
                     }
                     .font(.caption.weight(.black))
-                    .foregroundStyle(Color.black)
+                    .foregroundStyle(Color.onAccent)
                     .frame(minWidth: 82)
                     .frame(height: 40)
                     .background(Color.accentPrimary, in: Capsule())
@@ -193,7 +193,7 @@ struct GoalWizardView: View {
             HStack {
                 if isSaving {
                     ProgressView()
-                        .tint(.black)
+                        .tint(Color.onAccent)
                     Text("Saving goal")
                 } else {
                     Label(title, systemImage: "target")
@@ -370,7 +370,7 @@ private struct GoalChoiceCard: View {
         )
         .overlay(
             RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .stroke(selected ? option.tint.opacity(0.95) : Color.white.opacity(0.12), lineWidth: selected ? 1.6 : 1)
+                .stroke(selected ? option.tint.opacity(0.95) : Color.textPrimary.opacity(0.12), lineWidth: selected ? 1.6 : 1)
         )
         .shadow(color: option.tint.opacity(selected ? 0.16 : 0), radius: 18)
         .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))

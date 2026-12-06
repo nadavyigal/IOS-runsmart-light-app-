@@ -39,17 +39,17 @@ struct AthleteFeedbackCard: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
                 Text(LeaveCoachCopy.monogram(for: note.coachName))
-                    .font(.labelLG)
+                    .font(.labelLGScaled.weight(.semibold))
                     .foregroundStyle(Color.accentPrimary)
                     .frame(width: 32, height: 32)
                     .background(Color.surfaceElevated, in: Circle())
                     .accessibilityHidden(true)
                 Text(verbatim: AthleteFeedbackFormat.header(note))
-                    .font(.labelLG)
+                    .font(.labelLGScaled.weight(.semibold))
                     .foregroundStyle(Color.textSecondary)
                 if note.editedAt != nil {
                     Text(AthleteFeedbackCopy.edited)
-                        .font(.labelLG)
+                        .font(.labelLGScaled.weight(.semibold))
                         .foregroundStyle(Color.textSecondary)
                 }
                 Spacer(minLength: 0)
@@ -82,7 +82,7 @@ struct CoachReviewLineView: View {
                 .background(Color.surfaceElevated, in: Circle())
                 .accessibilityHidden(true)
             Text(line.text)
-                .font(.bodyMD)
+                .font(.bodyMDScaled)
                 .foregroundStyle(Color.textSecondary)
             Spacer(minLength: 0)
         }
@@ -173,7 +173,7 @@ struct AthleteFeedbackError: View {
     var body: some View {
         HStack {
             Text(AthleteFeedbackCopy.loadFailed(coachName))
-                .font(.bodyMD)
+                .font(.bodyMDScaled)
                 .foregroundStyle(Color.textPrimary)
             Spacer()
             Button("Retry", action: retry)
@@ -232,7 +232,7 @@ struct FeedbackReplyThread: View {
                                 focused = true
                             } label: {
                                 Label(FeedbackReplyCopy.reply, systemImage: "arrowshape.turn.up.left")
-                                    .font(.labelLG)
+                                    .font(.labelLGScaled.weight(.semibold))
                                     .foregroundStyle(Color.accentPrimary)
                                     .frame(minHeight: 44)
                             }
@@ -251,7 +251,7 @@ struct FeedbackReplyThread: View {
         let tooLong = FeedbackReplyPolicy.isTooLong(text)
         VStack(alignment: .leading, spacing: 6) {
             TextField(FeedbackReplyCopy.placeholder(coach: coach), text: $text, axis: .vertical)
-                .font(.bodyMD)
+                .font(.bodyMDScaled)
                 .lineLimit(2...8)
                 .focused($focused)
                 .naturalTextDirection(text)
@@ -264,7 +264,7 @@ struct FeedbackReplyThread: View {
                 if tooLong {
                     Text(FeedbackReplyCopy.tooLong)
                         .font(.caption.weight(.semibold))
-                        .foregroundStyle(Color.accentHeart)
+                        .foregroundStyle(Color.accentHeartText)
                         .accessibilityIdentifier("feedback-reply-too-long")
                 } else if FeedbackReplyPolicy.showsCounter(text) {
                     Text(verbatim: FeedbackReplyCopy.counter(FeedbackReplyPolicy.length(text)))
@@ -324,7 +324,7 @@ struct FeedbackReplyRow: View {
                 Spacer(minLength: 0)
             }
             Text(verbatim: reply.text)
-                .font(.bodyMD)
+                .font(.bodyMDScaled)
                 .foregroundStyle(Color.textPrimary)
                 .naturalTextDirection(reply.text)
                 .fixedSize(horizontal: false, vertical: true)
