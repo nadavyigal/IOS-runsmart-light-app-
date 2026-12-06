@@ -12,12 +12,14 @@ enum CoachPlanSegment: String, CaseIterable, Identifiable, Hashable {
 /// unchanged; Athletes is the coach's athlete list. The pills sit above both.
 struct CoachPlanSegmentsView<MyPlan: View, Athletes: View>: View {
     @Binding var selection: CoachPlanSegment
+    /// P4.3: "Athletes · 14" once the roster has loaded; nil shows "Athletes".
+    var athleteCount: Int? = nil
     @ViewBuilder var myPlan: () -> MyPlan
     @ViewBuilder var athletes: () -> Athletes
 
     var body: some View {
         VStack(spacing: 0) {
-            SegmentedPillPicker(values: CoachPlanSegment.allCases, selection: $selection) { $0.rawValue }
+            SegmentedPillPicker(values: CoachPlanSegment.allCases, selection: $selection) { label(for: $0) }
                 .padding(.horizontal, 18)
                 .padding(.top, 8)
                 .padding(.bottom, 4)
@@ -27,5 +29,10 @@ struct CoachPlanSegmentsView<MyPlan: View, Athletes: View>: View {
             case .athletes: athletes()
             }
         }
+    }
+
+    private func label(for segment: CoachPlanSegment) -> String {
+        guard segment == .athletes, let athleteCount else { return segment.rawValue }
+        return "\(segment.rawValue) · \(athleteCount)"
     }
 }

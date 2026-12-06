@@ -265,6 +265,8 @@ struct RunSmartLiteAppShell: View {
     @StateObject private var guestJourney = GuestJourneyStore()
     @StateObject private var coachMode = CoachModeStore()
     @StateObject private var coachAthletes = CoachAthleteListModel()
+    /// P4.3: the Athletes stack path, kept across My plan and back.
+    @State private var coachAthletesNavigation = CoachAthletesNavigation()
     /// C7.0: `coachV2Enabled`, the server kill switch and the capability report.
     @StateObject private var coachV2Gate = CoachV2Gate()
     @StateObject private var coachLinks = CoachLinkStore(publishesAssistantContext: true)
@@ -753,6 +755,12 @@ struct RunSmartLiteAppShell: View {
         RunSmartFeatures.coachModeEnabled && coachMode.isCoach && router.coachHasOwnPlan
     }
 
+    /// P4.3: the count on the Athletes pill, once this coach's roster has loaded.
+    private var athleteCount: Int? {
+        guard coachAthletes.updatedAt != nil, coachAthletes.ownerID == coachRoleCheckUserID else { return nil }
+        return coachAthletes.rows.count
+    }
+
     /// P4.1: whether this coach has a plan of their own. Athletes and plain runners skip the check.
     private func refreshCoachOwnPlan() async {
         // Two lookups can overlap (role change, plan change). Only the newest one may set the answer.
@@ -785,10 +793,10 @@ struct RunSmartLiteAppShell: View {
             }
         case .plan:
             if showsCoachSegments, let ownerID = coachRoleCheckUserID {
-                CoachPlanSegmentsView(selection: $router.coachPlanSegment) {
+                CoachPlanSegmentsView(selection: $router.coachPlanSegment, athleteCount: athleteCount) {
                     PlanTabView()
                 } athletes: {
-                    CoachTabView(ownerID: ownerID, athletes: coachAthletes)
+                    CoachTabView(ownerID: ownerID, athletes: coachAthletes, navigation: coachAthletesNavigation)
                         .id(ownerID)
                 }
             } else {
@@ -798,7 +806,7 @@ struct RunSmartLiteAppShell: View {
         case .report:  ReportTabView()
         case .coach:
             if coachMode.isCoach, let ownerID = coachRoleCheckUserID {
-                CoachTabView(ownerID: ownerID, athletes: coachAthletes)
+                CoachTabView(ownerID: ownerID, athletes: coachAthletes, navigation: coachAthletesNavigation)
                     .id(ownerID)
             } else {
                 TodayTabView()
