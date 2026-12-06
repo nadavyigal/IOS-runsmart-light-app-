@@ -1,6 +1,11 @@
 import SwiftUI
 
 struct TodayTabView: View {
+    /// P4.2: a coach's athletes, on top of everything. Nil for everyone else, who see no change.
+    var coachSection: AnyView? = nil
+    /// P4.2: false for a coach with no plan of their own. Today is then the athletes only.
+    var showsOwnRun = true
+
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.runSmartServices) private var services
     @EnvironmentObject private var router: AppRouter
@@ -57,169 +62,182 @@ struct TodayTabView: View {
 
         ScrollView(showsIndicators: false) {
             LazyVStack(alignment: .leading, spacing: RunSmartSpacing.cardGap) {
-                header
-
-                if showsNamePrompt {
-                    RunnerNamePromptCard(
-                        onAdd: { showNameSheet = true },
-                        onDismiss: dismissNamePrompt
-                    )
-                }
-
-                // A5 reading order: "Coached by" strip, coach cards, then the AI message
-                // and today's workout below. Nothing here without an active link.
-                if let coachLayer {
-                    TodayCoachSection(
-                        layer: coachLayer,
-                        onRead: readCoachNote,
-                        onMore: { router.open(.myCoach) },
-                        onRetry: { Task { await refreshCoachWelcome(reload: true) } }
-                    )
-                }
-
-                // Never leave Today blank while the coach builds the plan, and
-                // keep the retry here rather than behind a vanished banner.
-                if let card = PlanGenerationCard.resolve(
-                    generation: planGeneration.state,
-                    planConfirmedMissing: planConfirmedMissing,
-                    hasCompletedOnboarding: session.hasCompletedOnboarding
-                ) {
-                    PlanGenerationStatusCard(card: card, onRetry: retryPlanGeneration)
-                }
-
-                if !weekWorkouts.isEmpty {
-                    TodayWeekStripSection(workouts: weekWorkouts, weekRange: weekRangeLabel) { workout in
-                        openWorkoutDetail(workout)
+                if let coachSection {
+                    // P4.2: athletes first. Coach Today has its own header ("Today, Thu 3 Dec").
+                    coachSection
+                    if showsOwnRun {
+                        SectionLabel(title: CoachTodayOwnRunCopy.label)
+                            .padding(.top, 8)
+                            .accessibilityAddTraits(.isHeader)
                     }
-                    .runSmartStaggeredAppear(index: 0)
+                } else {
+                    header
                 }
 
-                TodayWorkoutRecommendationCard(
-                    state: resolvedState,
-                    recommendation: recommendation,
-                    workout: primaryWorkout,
-                    plan: activePlan,
-                    route: todayRoute,
-                    onStart: { startRun(with: primaryWorkout) },
-                    onReviewReport: openLatestReport,
-                    onCoach: openTodayCoach,
-                    onModify: openPlanAdjustment,
-                    onSkip: { reschedule(primaryWorkout) },
-                    onRoute: openRouteSelector,
-                    coachName: CoachLockCopy.coachName(coachPresence.coach)
-                )
-                .runSmartStaggeredAppear(index: 1)
-                .onAppear {
-                    // WP-45: fires once, the first time a planned workout is
-                    // actually seen — complements first_run_cta_viewed.
-                    trackFirstWorkoutViewedIfNeeded(resolvedState)
-                }
-                // On cold start the card first appears as .noPlan while data
-                // loads; onAppear won't re-fire when the kind flips, so also
-                // observe the transition. trackFirstWorkoutViewed dedupes.
-                .onChange(of: resolvedState.kind) {
-                    trackFirstWorkoutViewedIfNeeded(resolvedState)
-                }
+                // The own run: the same Today an athlete sees.
+                if showsOwnRun {
+                    if showsNamePrompt {
+                        RunnerNamePromptCard(
+                            onAdd: { showNameSheet = true },
+                            onDismiss: dismissNamePrompt
+                        )
+                    }
 
-                if RunSmartFeatureFlags.adaptiveCoachEnabled, let prompt = adaptiveCoachPrompt {
-                    AdaptiveCoachCard(
-                        prompt: prompt,
-                        onReview: { reviewAdaptiveCoachPrompt(prompt) },
-                        onDismiss: { dismissAdaptiveCoachPrompt(prompt) }
+                    // A5 reading order: "Coached by" strip, coach cards, then the AI message
+                    // and today's workout below. Nothing here without an active link.
+                    if let coachLayer {
+                        TodayCoachSection(
+                            layer: coachLayer,
+                            onRead: readCoachNote,
+                            onMore: { router.open(.myCoach) },
+                            onRetry: { Task { await refreshCoachWelcome(reload: true) } }
+                        )
+                    }
+
+                    // Never leave Today blank while the coach builds the plan, and
+                    // keep the retry here rather than behind a vanished banner.
+                    if let card = PlanGenerationCard.resolve(
+                        generation: planGeneration.state,
+                        planConfirmedMissing: planConfirmedMissing,
+                        hasCompletedOnboarding: session.hasCompletedOnboarding
+                    ) {
+                        PlanGenerationStatusCard(card: card, onRetry: retryPlanGeneration)
+                    }
+
+                    if !weekWorkouts.isEmpty {
+                        TodayWeekStripSection(workouts: weekWorkouts, weekRange: weekRangeLabel) { workout in
+                            openWorkoutDetail(workout)
+                        }
+                        .runSmartStaggeredAppear(index: 0)
+                    }
+
+                    TodayWorkoutRecommendationCard(
+                        state: resolvedState,
+                        recommendation: recommendation,
+                        workout: primaryWorkout,
+                        plan: activePlan,
+                        route: todayRoute,
+                        onStart: { startRun(with: primaryWorkout) },
+                        onReviewReport: openLatestReport,
+                        onCoach: openTodayCoach,
+                        onModify: openPlanAdjustment,
+                        onSkip: { reschedule(primaryWorkout) },
+                        onRoute: openRouteSelector,
+                        coachName: CoachLockCopy.coachName(coachPresence.coach)
                     )
+                    .runSmartStaggeredAppear(index: 1)
                     .onAppear {
-                        if adaptiveCoachShownFor != prompt {
-                            adaptiveCoachShownFor = prompt
-                            RunSmartAnalytics.adaptiveCoachShown(trigger: prompt.trigger)
+                        // WP-45: fires once, the first time a planned workout is
+                        // actually seen — complements first_run_cta_viewed.
+                        trackFirstWorkoutViewedIfNeeded(resolvedState)
+                    }
+                    // On cold start the card first appears as .noPlan while data
+                    // loads; onAppear won't re-fire when the kind flips, so also
+                    // observe the transition. trackFirstWorkoutViewed dedupes.
+                    .onChange(of: resolvedState.kind) {
+                        trackFirstWorkoutViewedIfNeeded(resolvedState)
+                    }
+
+                    if RunSmartFeatureFlags.adaptiveCoachEnabled, let prompt = adaptiveCoachPrompt {
+                        AdaptiveCoachCard(
+                            prompt: prompt,
+                            onReview: { reviewAdaptiveCoachPrompt(prompt) },
+                            onDismiss: { dismissAdaptiveCoachPrompt(prompt) }
+                        )
+                        .onAppear {
+                            if adaptiveCoachShownFor != prompt {
+                                adaptiveCoachShownFor = prompt
+                                RunSmartAnalytics.adaptiveCoachShown(trigger: prompt.trigger)
+                            }
                         }
                     }
-                }
 
-                if let safety = recommendation.safetyExplanation {
-                    SafetyExplanationCard(
-                        explanation: safety,
-                        onAction: { router.open(.amendWorkout(primaryWorkout)) }
-                    )
-                    .runSmartStaggeredAppear(index: 2)
-                }
-
-                if explanation.trigger != .normal || !explanation.isOnTrack {
-                    PlanExplanationCard(
-                        title: "Why this workout?",
-                        explanation: explanation,
-                        onAction: { handleExplanationAction(explanation, workout: primaryWorkout) }
-                    )
-                    .runSmartStaggeredAppear(index: 3)
-                }
-
-                if resolvedState.showsTodayRoute {
-                    TodayRouteRecommendationCard(
-                        recommendation: routeRecommendation,
-                        workout: primaryWorkout,
-                        onUseRoute: { route in startRun(with: primaryWorkout, route: route) },
-                        onBrowseRoutes: openRouteSelector
-                    )
-                    .runSmartStaggeredAppear(index: 4)
-                }
-
-                if FlexWeekEntryPresentation.shouldShowTodayLink(
-                    readiness: recommendation.readiness,
-                    weekWorkouts: weekWorkouts
-                ) {
-                    FlexWeekTodayLink {
-                        router.openFlexWeek(entryPoint: .todayLink)
+                    if let safety = recommendation.safetyExplanation {
+                        SafetyExplanationCard(
+                            explanation: safety,
+                            onAction: { router.open(.amendWorkout(primaryWorkout)) }
+                        )
+                        .runSmartStaggeredAppear(index: 2)
                     }
-                    .runSmartStaggeredAppear(index: 5)
-                }
 
-                if let latestReport = runReports.first {
-                    LatestRunPreviewRow(report: latestReport) {
-                        router.selectedTab = .report
+                    if explanation.trigger != .normal || !explanation.isOnTrack {
+                        PlanExplanationCard(
+                            title: "Why this workout?",
+                            explanation: explanation,
+                            onAction: { handleExplanationAction(explanation, workout: primaryWorkout) }
+                        )
+                        .runSmartStaggeredAppear(index: 3)
                     }
-                    .runSmartStaggeredAppear(index: 6)
-                }
 
-                if healthSummary.hasAnyData {
-                    TodayHealthSummaryCard(summary: healthSummary)
+                    if resolvedState.showsTodayRoute {
+                        TodayRouteRecommendationCard(
+                            recommendation: routeRecommendation,
+                            workout: primaryWorkout,
+                            onUseRoute: { route in startRun(with: primaryWorkout, route: route) },
+                            onBrowseRoutes: openRouteSelector
+                        )
+                        .runSmartStaggeredAppear(index: 4)
+                    }
+
+                    if FlexWeekEntryPresentation.shouldShowTodayLink(
+                        readiness: recommendation.readiness,
+                        weekWorkouts: weekWorkouts
+                    ) {
+                        FlexWeekTodayLink {
+                            router.openFlexWeek(entryPoint: .todayLink)
+                        }
+                        .runSmartStaggeredAppear(index: 5)
+                    }
+
+                    if let latestReport = runReports.first {
+                        LatestRunPreviewRow(report: latestReport) {
+                            router.selectedTab = .report
+                        }
                         .runSmartStaggeredAppear(index: 6)
-                }
-
-                if !nextWorkouts.isEmpty {
-                    UpcomingRunsCard(workouts: nextWorkouts) { workout in
-                        openWorkoutDetail(workout)
                     }
-                    .runSmartStaggeredAppear(index: 7)
-                }
 
-                let isBeginnerChallenge = Beginner5KHabitTrack.isBeginnerFirst5K(profile: session.onboardingProfile)
-                if (!challengeLoaded || !activeChallenge.isActive), isBeginnerChallenge {
-                    Beginner5KHabitCard(track: habitTrack)
+                    if healthSummary.hasAnyData {
+                        TodayHealthSummaryCard(summary: healthSummary)
+                            .runSmartStaggeredAppear(index: 6)
+                    }
+
+                    if !nextWorkouts.isEmpty {
+                        UpcomingRunsCard(workouts: nextWorkouts) { workout in
+                            openWorkoutDetail(workout)
+                        }
+                        .runSmartStaggeredAppear(index: 7)
+                    }
+
+                    let isBeginnerChallenge = Beginner5KHabitTrack.isBeginnerFirst5K(profile: session.onboardingProfile)
+                    if (!challengeLoaded || !activeChallenge.isActive), isBeginnerChallenge {
+                        Beginner5KHabitCard(track: habitTrack)
+                            .runSmartStaggeredAppear(index: 8)
+                    } else if let summary = weeklySummary {
+                        WeeklyProgressCard(
+                            summary: summary,
+                            onTapCoach: openTodayCoach
+                        )
                         .runSmartStaggeredAppear(index: 8)
-                } else if let summary = weeklySummary {
-                    WeeklyProgressCard(
-                        summary: summary,
-                        onTapCoach: openTodayCoach
-                    )
-                    .runSmartStaggeredAppear(index: 8)
-                }
+                    }
 
-                WeatherConditionsCard()
-                    .runSmartStaggeredAppear(index: 9)
+                    WeatherConditionsCard()
+                        .runSmartStaggeredAppear(index: 9)
 
-                if activeChallenge.isActive {
-                    ChallengeProgressCard(challenge: activeChallenge, onTap: openChallenges)
-                        .runSmartStaggeredAppear(index: 10)
-                } else if challengeLoaded, isBeginnerChallenge {
-                    ChallengeInviteCard(onEnrolled: scheduleLoad)
-                        .runSmartStaggeredAppear(index: 10)
-                }
+                    if activeChallenge.isActive {
+                        ChallengeProgressCard(challenge: activeChallenge, onTap: openChallenges)
+                            .runSmartStaggeredAppear(index: 10)
+                    } else if challengeLoaded, isBeginnerChallenge {
+                        ChallengeInviteCard(onEnrolled: scheduleLoad)
+                            .runSmartStaggeredAppear(index: 10)
+                    }
 
-                if isStriver {
-                    TodayWellnessTrendCard(
-                        trends: wellnessTrends,
-                        onTapRecovery: { router.open(.recoveryDashboard) }
-                    )
-                    .runSmartStaggeredAppear(index: 11)
+                    if isStriver {
+                        TodayWellnessTrendCard(
+                            trends: wellnessTrends,
+                            onTapRecovery: { router.open(.recoveryDashboard) }
+                        )
+                        .runSmartStaggeredAppear(index: 11)
+                    }
                 }
             }
             .foregroundStyle(Color.textPrimary)

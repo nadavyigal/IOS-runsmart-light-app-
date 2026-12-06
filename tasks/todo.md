@@ -1,3 +1,26 @@
+## 2026-12-06: P4.2 Coach Today (athletes first, then your run) + plan setup moves to Profile
+
+Branch `feat/p4-2-coach-today`, stacked on P4.1 (`feat/p4-1-coach-tabs`, PR #287). PR base: that branch.
+Plan: `docs/plans/2026-12-06-phase4-coach-screens.md` (PR #285). Boards: CoachToday, CoachTodayOwn, AuCoachToday.
+No data change, no migration. Coach v2 gate unchanged: with v2 off a coach's Today is the athlete Today, as now.
+
+Groups (assumption, the boards draw "need you" and "On track" only):
+- Needs you today = Pain or something off, Missed today, Missed yesterday, Behind this week. Always open.
+- Check in = New to review, No plan yet. Open.
+- On track = On track, Rest today. Collapsed row with a count.
+- Runs failed: one "Athletes" group, as now.
+
+Files:
+- [x] EDIT `Services/Coach/CoachTodaySnapshot.swift`: `CoachTodaySection` (needsYou, checkIn, onTrack, athletes) over the existing groups; row `weekLine` "0 of 3 this week, missed Tue"; day letter per day.
+- [x] EDIT `Features/CoachMode/CoachTodayView.swift`: three sections, day letters over the dots, words line, Quiet 3 days as a pill inside the card (praise tags stay under it).
+- [x] NEW `Features/V2/CoachTodaySection.swift`: the athletes block for the Today tab (refresh, 5 min check, analytics, push filter), plus "Set up coaching in Profile" card while no plan mode is saved.
+- [x] EDIT `Features/Today/TodayTabView.swift`: coach + v2 on: athletes block first; then "Your run" and the athlete Today, only if the coach has a plan of their own.
+- [x] EDIT `Features/CoachMode/CoachAthleteList.swift`, `CoachTabView.swift`: Today leaves the Athletes screen (roster + invite stay); plan-mode picker and group form leave it.
+- [x] NEW `Features/V2/CoachingSetupSection.swift` + EDIT `Features/Profile/ProfileTabView.swift`: "Coaching" section with the plan-mode question and group plan settings.
+- [x] EDIT `App/RunSmartLiteAppShell.swift`: coach pushes and the evening summary open Today (where Coach Today now lives).
+- [x] Tests: section mapping, week line, router targets; AX5 + default renders in `docs/qa/phase4`.
+
+Verify: build, full unit suite (baseline 1660 passed, 0 failed), renders, simulator smoke test.
 ## 2026-12-03: C8.15 Athlete skips or moves a coach-set workout (D1)
 
 Stacked on C8.4 (PR #275, branch `claude/c84-coach-edit-workouts`). Draft PR with that base.

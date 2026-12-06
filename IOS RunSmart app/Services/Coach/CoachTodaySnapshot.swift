@@ -192,12 +192,44 @@ enum CoachTodayGroup: Int, CaseIterable, Comparable {
     }
 }
 
+/// P4.2: the three parts of Coach Today, in screen order. Each holds one or more `CoachTodayGroup`s.
+enum CoachTodaySection: Int, CaseIterable, Comparable {
+    case needsYou, checkIn, onTrack
+    /// Used only while the runs call failed, like `CoachTodayGroup.athletes`.
+    case athletes
+
+    static func < (lhs: Self, rhs: Self) -> Bool { lhs.rawValue < rhs.rawValue }
+
+    init(_ group: CoachTodayGroup) {
+        switch group {
+        case .pain, .missedToday, .missedYesterday, .behind: self = .needsYou
+        case .newToReview, .noPlan: self = .checkIn
+        case .onTrack, .restToday: self = .onTrack
+        case .athletes: self = .athletes
+        }
+    }
+
+    /// On track starts collapsed. The others hold something for the coach to do.
+    var startsCollapsed: Bool { self == .onTrack }
+
+    func title(count: Int) -> String {
+        switch self {
+        case .needsYou: "Needs you today (\(count))"
+        case .checkIn: "Check in (\(count))"
+        case .onTrack: "On track (\(count))"
+        case .athletes: "Athletes (\(count))"
+        }
+    }
+}
+
 struct CoachTodayDay: Equatable, Identifiable {
     let iso: String
     let date: Date
     let state: CoachTodayDayState
     /// The sentence VoiceOver reads when the dots strip is stepped to this day.
     let spoken: String
+    /// P4.2: the weekday's letter over its dot ("T"), in the coach's locale.
+    var letter: String = ""
     var id: String { iso }
 }
 
@@ -225,7 +257,25 @@ struct CoachTodayRow: Identifiable, Equatable {
     var flags: [CoachRunFlag] = []
     /// C7.16: milestone tags, in tag order. Empty when none, and always empty with Coach v2 off.
     var milestones: [CoachMilestone] = []
+    /// P4.2: short weekday names of this week's missed days, oldest first ("Tue").
+    var missedWeekdays: [String] = []
     var id: UUID { athlete.athleteID }
+
+    /// P4.2: "0 of 3 this week, missed Tue". Nil while runs are unknown or there is no plan.
+    var weekLine: String? {
+        guard let weekProgress else { return nil }
+        switch missedWeekdays.count {
+        case 0: return weekProgress
+        case 1: return "\(weekProgress), missed \(missedWeekdays[0])"
+        case 2, 3:
+            return "\(weekProgress), missed \(missedWeekdays.dropLast().joined(separator: ", ")) and \(missedWeekdays.last!)"
+        default: return "\(weekProgress), missed \(missedWeekdays.count) days"
+        }
+    }
+
+    /// P4.2: "Quiet 3 days" sits inside the card. Tags the coach can praise stay under it.
+    var isQuiet: Bool { milestones.contains { $0.kind == .quiet3Days } }
+    var praiseMilestones: [CoachMilestone] { milestones.filter(\.kind.canPraise) }
 
     /// "Pain", "Something off", or "Pain · 2" with several open flags (UX spec A.7 item 6).
     var chipText: String? {
@@ -309,6 +359,16 @@ struct CoachTodaySnapshot: Equatable {
     }
 
     func rows(in group: CoachTodayGroup) -> [CoachTodayRow] { rows.filter { $0.group == group } }
+
+    /// P4.2: sections that have rows, in screen order.
+    var sections: [CoachTodaySection] {
+        CoachTodaySection.allCases.filter { section in rows.contains { CoachTodaySection($0.group) == section } }
+    }
+
+    /// P4.2: rows of a section, in the group order the builder set.
+    func rows(in section: CoachTodaySection) -> [CoachTodayRow] {
+        rows.filter { CoachTodaySection($0.group) == section }
+    }
 
     /// What changes the screen. If a refresh leaves this equal, nothing needs a "New updates" pill.
     var layoutSignature: [String] {
@@ -404,6 +464,16 @@ extension CoachTodaySnapshot {
         let boundary = WorkoutAdherence.missedBoundary(now: now, calendar: calendar)
         let weekStartISO = CoachReadDay.iso(week.interval.start, calendar: calendar)
         let weekEndISO = CoachReadDay.iso(week.lastDay, calendar: calendar)
+        let letterFormatter = DateFormatter()
+        letterFormatter.calendar = calendar
+        letterFormatter.timeZone = calendar.timeZone
+        letterFormatter.locale = locale
+        letterFormatter.dateFormat = "EEEEE"
+        let weekdayFormatter = DateFormatter()
+        weekdayFormatter.calendar = calendar
+        weekdayFormatter.timeZone = calendar.timeZone
+        weekdayFormatter.locale = locale
+        weekdayFormatter.dateFormat = "EEE"
 
         let built = athletes.map { athlete -> (row: CoachTodayRow, earliestMissed: String?) in
             let athleteWorkouts = workoutsByAthlete[athlete.athleteID, default: []]
@@ -486,7 +556,8 @@ extension CoachTodaySnapshot {
             let dayList = zip(days, states).map { day, state in
                 CoachTodayDay(
                     iso: day.iso, date: day.date, state: state,
-                    spoken: CoachTodayFormat.daySentence(day, state: state, calendar: calendar, locale: locale)
+                    spoken: CoachTodayFormat.daySentence(day, state: state, calendar: calendar, locale: locale),
+                    letter: letterFormatter.string(from: day.date)
                 )
             }
             let athleteMilestones = milestones[athlete.athleteID, default: []]
@@ -496,7 +567,9 @@ extension CoachTodaySnapshot {
                 weekProgress: runsLoaded && hasPlan ? "\(doneThisWeek) of \(plannedThisWeek) this week" : nil,
                 missedThisWeek: missedThisWeek, focusDayISO: focus,
                 newCount: newCount, oldestNewAt: newCount > 0 ? athleteNews?.oldestNewAt : nil,
-                flags: athleteFlags, milestones: athleteMilestones
+                flags: athleteFlags, milestones: athleteMilestones,
+                missedWeekdays: runsLoaded && hasPlan
+                    ? weekDays.filter { missedDays.contains($0.iso) }.map { weekdayFormatter.string(from: $0.date) } : []
             )
             return (row, missedDays.first)
         }

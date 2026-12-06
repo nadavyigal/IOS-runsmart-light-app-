@@ -46,6 +46,8 @@ final class AppRouter: ObservableObject {
     /// P4.1: a coach with a plan of their own keeps Plan; athletes sit in its Athletes segment.
     @Published var coachHasOwnPlan = false
     @Published var coachPlanSegment: CoachPlanSegment = .myPlan
+    /// P4.2: Coach Today sits at the top of Today for a coach with Coach v2 on. Off, it does not exist.
+    @Published var coachTodayOnToday = false
 
     /// Opens the coach's athlete list wherever it lives for this coach.
     func showAthletes() {
@@ -55,6 +57,11 @@ final class AppRouter: ObservableObject {
         } else {
             selectedTab = .coach
         }
+    }
+
+    /// P4.2: opens Coach Today. It lives on Today; with Coach v2 off the coach gets the athlete list.
+    func showCoachToday() {
+        if coachTodayOnToday { selectedTab = .today } else { showAthletes() }
     }
 
     private static func initialTab() -> RunSmartTab {
@@ -136,7 +143,7 @@ final class AppRouter: ObservableObject {
         case .coachToday:
             activeSheet = nil
             pendingCoachDestination = nil
-            if coachModeEnabled { showAthletes() } else { selectedTab = .today }
+            if coachModeEnabled { showCoachToday() } else { selectedTab = .today }
         case .coachTodayMissed(let dayISO):
             activeSheet = nil
             pendingCoachDestination = nil
@@ -144,7 +151,7 @@ final class AppRouter: ObservableObject {
                 selectedTab = .today
                 return
             }
-            showAthletes()
+            showCoachToday()
             pendingCoachTodayFilter = CoachTodayFilter(dayISO: dayISO)
         case .coachAthlete(let id, let name, let dayISO):
             activeSheet = nil
@@ -152,7 +159,7 @@ final class AppRouter: ObservableObject {
                 selectedTab = .today
                 return
             }
-            showAthletes()
+            showCoachToday()
             pendingCoachDestination = CoachAthleteDestination(
                 athleteID: id, name: name, focusDayISO: dayISO, coachV2: true
             )
@@ -420,6 +427,8 @@ struct RunSmartLiteAppShell: View {
             }
             Task { await refreshCoachOwnPlan() }
         }
+        // P4.2: coach pushes go where Coach Today is.
+        .task(id: showsCoachToday) { router.coachTodayOnToday = showsCoachToday }
         // P4.1: any path (push, link, code) that picks a tab this coach does not have lands on the one that holds it.
         .onChange(of: router.selectedTab) { _, tab in
             guard RunSmartFeatures.coachModeEnabled, coachMode.isCoach else { return }
@@ -694,6 +703,11 @@ struct RunSmartLiteAppShell: View {
             .animation(.spring(response: 0.34, dampingFraction: 0.86), value: router.isTabBarHidden)
     }
 
+    /// P4.2: Coach Today sits on Today for a coach with Coach v2 on.
+    private var showsCoachToday: Bool {
+        RunSmartFeatures.coachModeEnabled && coachMode.isCoach && coachAthletes.coachV2 == .on
+    }
+
     /// P4.1: a coach with a plan of their own sees My plan and Athletes inside Plan.
     private var showsCoachSegments: Bool {
         RunSmartFeatures.coachModeEnabled && coachMode.isCoach && router.coachHasOwnPlan
@@ -715,7 +729,13 @@ struct RunSmartLiteAppShell: View {
     @ViewBuilder
     private var tabContent: some View {
         switch router.selectedTab {
-        case .today:   TodayTabView()
+        case .today:
+            if showsCoachToday, let ownerID = coachRoleCheckUserID {
+                CoachTodayHost(ownerID: ownerID, athletes: coachAthletes, showsOwnRun: router.coachHasOwnPlan)
+                    .id(ownerID)
+            } else {
+                TodayTabView()
+            }
         case .plan:
             if showsCoachSegments, let ownerID = coachRoleCheckUserID {
                 CoachPlanSegmentsView(selection: $router.coachPlanSegment) {

@@ -74,4 +74,45 @@ final class P4CoachTabsScreenshotTests: XCTestCase {
             }
         }
     }
+
+    // MARK: P4.2
+
+    func testCoachToday() throws {
+        let out = try folder()
+        let snapshot = CoachTodaySnapshot.previewFixture(athletes: 10, withNews: true, withFlags: true, withMilestones: true)
+        // Windows past ~2200 pt draw blank, so tall screens render as 2000 pt pages.
+        let pages: [(DynamicTypeSize, String, [CGFloat])] = [(.large, "default", [0]), (.accessibility5, "ax5", [0, 2000, 4000])]
+        for (size, tag, offsets) in pages {
+            for (index, offset) in offsets.enumerated() {
+                let page = offsets.count > 1 ? "-\(index + 1)" : ""
+                try render(
+                    VStack(alignment: .leading, spacing: 14) {
+                        CoachTodayView(
+                            model: CoachAthleteListModel.previewModel(snapshot), onShareInvite: nil,
+                            open: { _ in }, retry: {}
+                        )
+                        SectionLabel(title: CoachTodayOwnRunCopy.label).padding(.top, 8)
+                    }
+                    .padding(.horizontal, 18)
+                    .padding(.top, 18)
+                    .frame(width: 390, alignment: .topLeading)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .offset(y: -offset)
+                    .frame(width: 390, height: 2000, alignment: .topLeading)
+                    .clipped(),
+                    name: "P4.2-coach-today-\(tag)\(page)", size: size, height: 2000, to: out
+                )
+            }
+        }
+    }
+
+    func testSetupPrompt() throws {
+        let out = try folder()
+        for (size, tag) in Self.sizes {
+            try render(
+                CoachSetupPromptCard(onOpenProfile: {}).padding(18),
+                name: "P4.2-setup-prompt-\(tag)", size: size, height: size == .large ? 260 : 700, to: out
+            )
+        }
+    }
 }

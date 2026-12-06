@@ -1,3 +1,12 @@
+# 2026-12-06: P4.2 Coach Today
+
+Current Phase: Phase 4 (coach screens for a coach who also runs), story P4.2 Coach Today, stacked on P4.1.
+Active Story: P4.2: Coach Today on Today (Needs you today, Check in, On track), then your run; setup question in Profile.
+Next Recommended Story: P4.3 Plan: My plan and Athletes segments, athlete list restyle.
+Blockers: None. Live check with a coach account not done (needs your sign-in).
+Last Validation: Unit tests 1671 passed, 0 failed, 34 skipped; renders in docs/qa/phase4; app launches on iPhone 17 sim.
+Last Updated: 2026-12-06
+
 # 2026-12-04: Release hand test fixes (round 1)
 
 Current Phase: Phase 4 (coach screens for a coach who also runs), story P4.1 coach tabs.
