@@ -1,20 +1,137 @@
-# 2026-12-01: #266 review fix, Garmin session-bound callback validation
+# 2026-12-04: Release hand test fixes (round 1)
 
-Current Phase: Analytics program Stage 1 (Garmin Starter fixes); iOS #266 draft, review P1 fixed.
-Active Story: 3a-iOS fix: each sign-in session validates its own callback; stale HTTPS completions ignored on scheme fallback.
-Next Recommended Story: #268 HealthKit background import account check (after founder go).
-Blockers: Ship only after web #197 is deployed; real Garmin round trip untested on device.
-Last Validation: GarminOAuthCallbackTests 12 passed, 0 failed on iPhone 17 Pro simulator; app target built.
+Current Phase: main holds the CoachRunner redesign, Coach v2 and Garmin 3a-iOS HTTPS callback (2026-12-06).
+Active Story: 3a-iOS: Garmin OAuth uses the HTTPS callback on iOS 17.4+, custom scheme on 17.0-17.3; web #197 is merged.
+Next Recommended Story: Founder approves phase 4 plan #285, then P4.1 coach tabs.
+Blockers: Garmin connect stays off (GARMIN_CONNECT_ENABLED) until the founder turns it on.
+Last Validation: Unit tests 1645 passed, 0 failed, 34 skipped (iPhone 17 sim), 2026-12-06.
+Last Updated: 2026-12-06
+
+# 2026-12-04: Light launch splash
+
+Current Phase: Release branch redesign/coachrunner-v1 holds redesign steps 0-3 and Coach v2; splash goes light in a PR.
+Active Story: Launch screen and in-app splash: cream background, berry RS mark. App icon unchanged until the rename.
+Next Recommended Story: One Codex hand test on both iPhones from the release branch, then TestFlight.
+Blockers: Codex out of credits for the phone test.
+Last Validation: Unit tests 1644 passed, 0 failed, 31 skipped; fresh install launch checked live on the iPhone 17 sim.
+Last Updated: 2026-12-04
+
+# 2026-12-04: Redesign step 3 review fixes (#281)
+
+Current Phase: Release branch redesign/coachrunner-v1 holds redesign steps 0-3 and Coach v2 C8.2, C8.4, C8.15.
+Active Story: Fixed the clipped toolbar Cancel (fixed 44 pt frame on iOS 26 glass buttons) and mid-sentence "Your coach".
+Next Recommended Story: One Codex hand test on both iPhones from the release branch, then TestFlight.
+Blockers: Codex out of credits; launch splash still shows the old dark lime logo.
+Last Validation: Unit tests 1644 passed, 0 failed, 31 skipped; live simulator check of the editor nav bar.
+Last Updated: 2026-12-04
+
+# 2026-12-04: Redesign step 3, coach screens restyle (look only)
+
+Current Phase: CoachRunner light redesign, step 3 of 6, draft PR into redesign/coachrunner-v1; main untouched.
+Active Story: Coach tab, athlete and day detail, editor, day picker, toasts, lock tags, C8.15 confirm in light tokens with Dynamic Type.
+Next Recommended Story: One Codex hand test on both iPhones, then internal TestFlight of redesign/coachrunner-v1.
+Blockers: Codex out of credits for the phone test; coach tab header and invite need a signed-in coach on device.
+Last Validation: Build passed; unit tests 1673 run, 1643 passed, 0 failed, 30 skipped on iPhone 17 sim; shots in docs/qa/redesign-step3.
+Last Updated: 2026-12-04
+
+# 2026-12-04: Integration, redesign steps 0-2 plus Coach v2 C8.2, C8.4, C8.15 on redesign/coachrunner-v1
+
+Current Phase: One release branch redesign/coachrunner-v1 holds redesign steps 0-2 and the coach batch; main untouched.
+Active Story: Redesign step 3, coach screens restyle (Coach tab, athlete detail, day detail, workout editor, toasts).
+Next Recommended Story: Simulator screenshot pass of athlete and coach screens, then one Codex hand test on both iPhones.
+Blockers: Codex out of credits for the phone test; C7.9 (#272) still waits for digest deploys.
+Last Validation: Merge build passed; unit tests 1642 passed, 0 failed, 18 skipped on iPhone 17 sim.
+Last Updated: 2026-12-04
+
+# 2026-12-04: Redesign step 2, Codex review fixes (#279)
+
+Current Phase: CoachRunner light redesign, step 2 of 6 in draft PR #279, stacked on step 1 (#278).
+Active Story: Week strip reaches every workout on a day (badge plus menu); workout detail text scales with Dynamic Type.
+Next Recommended Story: Founder hand test on both iPhones, including the two-workout week strip menu.
+Blockers: Demo app hung on the launch splash in the simulator; screenshots rendered by test instead.
+Last Validation: Build passed; unit tests 1578 run, 1563 passed, 0 failed, 15 skipped; shots in docs/qa/redesign-step2/codex-fixes.
+Last Updated: 2026-12-04
+
+# 2026-12-04: Redesign step 1, Codex review fixes (#278)
+
+Current Phase: CoachRunner light redesign, step 1 of 6 in draft PR #278 stacked on #277; shared branch redesign/coachrunner-v1.
+Active Story: Codex fixes: Night spinner on pale fills, cream benchmark chip, dark share sheet, tab labels scale to AX1 plus large content viewer.
+Next Recommended Story: Merge step 1 into #279 and fix its two Codex P2s (week strip, workout detail text).
+Blockers: None for step 1; founder hand test on both iPhones still pending.
+Last Validation: Build passed; unit tests 1570 run, 1561 passed, 0 failed, 9 skipped on iPhone 17 Pro sim.
+Last Updated: 2026-12-04
+
+# 2026-12-03: Redesign step 2, core screens restyle (look only)
+
+Current Phase: CoachRunner light redesign, step 2 of 6, stacked on step 1 (#278); shared branch redesign/coachrunner-v1.
+Active Story: Today, Plan, Workout restyled; post-run effort keys, Report and post-run numbers in Night, sign-in secondary button, no fake bell dot.
+Next Recommended Story: Full unit test run, Dynamic Type pass, draft PR into redesign/step1-foundation.
+Blockers: No demo switch for a coach-linked athlete; blue-pin variants need the founder hand test.
+Last Validation: step 2 build green, unit tests TEST SUCCEEDED at 8beae02 (Run/Report commit is UI only, build green), QA in docs/qa/redesign-step2. Prev: xcodebuild build OK on iPhone 17 iOS 26.5; Today screenshots and AX5 Dynamic Type in docs/qa/redesign-step2.
+Last Updated: 2026-12-03
+
+# 2026-12-03: Redesign step 1, foundation (light theme)
+
+Current Phase: CoachRunner light redesign, step 1 of 6 in draft PR stacked on #277; shared branch redesign/coachrunner-v1.
+Active Story: Light tokens, components, type, floating tab bar; 22 dark locks now light; 142 white/black lines fixed in 45 files.
+Next Recommended Story: Founder hand test on both iPhones; then step 2 once core boards are final.
+Blockers: iOS 26.3 simulator runtime not installed; tint-as-text contrast (green, blue numbers) left for step 2.
+Last Validation: Codex P2 fixed (dark text on blue/orange fills, 12a1f06); unit tests 1561 passed, 0 failed on iPhone 17 iOS 26.5.
+Last Updated: 2026-12-04
+
+# 2026-12-03: Redesign step 0, freeze (docs only)
+
+Current Phase: CoachRunner light redesign, step 0 of 6; shared branch redesign/coachrunner-v1 cut from main 468da58.
+Active Story: DESIGN.md tokens mapped to Swift names; rollout plan maps 69 boards; draft PR into redesign/coachrunner-v1.
+Next Recommended Story: Step 1 foundation: palette swap, remove 11 live dark locks, fix 203 white/black, type, tab bar. Coach edits stay direct save.
+Blockers: Founder OK on step 0; font choice (SF Pro vs rounded); destructive button style; share poster look.
+Last Validation: Docs only, no build needed; token counts measured by grep on 468da58; contrast ratios computed.
+Last Updated: 2026-12-03
+
+# 2026-12-02: Coach v2 Batch C applied to production (M6a, M6b)
+
+Current Phase: Coach Experience v2 R3; Batch C applied 15:08-15:10 Israel time; digest function not deployed, no digest cron.
+Active Story: Batch C apply verified: columns, triggers, RLS, grants, 23 function bodies match files; 0 locked rows.
+Next Recommended Story: Founder yes for #264 deploy, Vault URL and cron; then C7.9, C8.15, AC9 check, C8.2.
+Blockers: Build 51 app smoke after Batch C not run; #264 needs its own yes.
+Last Validation: prod migrations 20261127100000, 20261127110000 (ledger re-versioned from 20261202130811, 20261202131005); verification SQL and security advisors clean for Batch C.
+Last Updated: 2026-12-02
+
+# 2026-12-01: Coach v2 production apply plan (Batch C and #264), docs only
+
+Current Phase: Coach Experience v2 R3; Batch C not applied, digest function not deployed, no digest cron (checked 16:21 Israel time).
+Active Story: Apply plan docs/plans/2026-12-01-coach-v2-apply-plan.md in draft PR #271; nothing applied or deployed.
+Next Recommended Story: Founder yes for M6a, M6b, then #264 deploy and cron; then C7.9, C8.15, AC9 check, C8.2.
+Blockers: 2026-12-02 apply attempt stopped by deploy-guard: the founder's yes must be typed in this session, not relayed.
+Last Validation: Read-only prod SQL; web origin/main Batch C files identical to iOS main; check_migrations.py passed.
+Last Updated: 2026-12-02
+
+# 2026-11-30: Stage 4 iOS debrief, only metrics that exist
+
+Current Phase: Analytics program Stage 4; debrief PR stacked on core #269; edge function change written, not deployed.
+Active Story: RunDebriefMetrics to on-device debrief; cloud gets metrics only after consent (flag off); prompt rule + sanitizer + eval cases.
+Next Recommended Story: Stage 5 strength and mobility in the plan.
+Blockers: Nadav: consent decision before metrics go to cloud; deploying coach_message is Nadav's; run prompt_eval_live.ts first.
+Last Validation: 2026-12-02 server consent gate (metrics dropped unless verified): iOS 1555 passed, 0 failed, 8 skipped; deno 205 passed.
+Last Updated: 2026-12-02
+
+# 2026-11-30: Stage 4 iOS core, honest training load (slice 1)
+
+Current Phase: Analytics program Stage 4; iOS core PR open; debrief PR stacked next; web #200.
+Active Story: Run load (pace > HR > effort > none), thresholds entered or estimated, EWMA base/recent, shared vectors with web, neutral status words.
+Next Recommended Story: Stage 4 iOS debrief metrics + prompt rule (stacked), then Stage 5 strength and mobility.
+Blockers: None for code. Per-run load upload needs a consent yes and the migration freeze to lift.
+Last Validation: 2026-12-02 review fixes (120-day analytics history, per-account thresholds): iOS unit suite 1550 passed, 0 failed, 8 skipped.
+Last Updated: 2026-12-02
+
+# 2026-11-29: Stage 1.5 iOS, no invented readiness or zone numbers
+
+Current Phase: Analytics program Stage 1.5 (honest numbers); iOS PR open with web #198.
+Active Story: Zone analysis empty state; readiness only from body battery or Health sleep/HRV/resting HR, else 0 ("--"); no Health "body battery".
+Next Recommended Story: Stage 2: HealthKit background import (Phase 1b).
+Blockers: None. No migration. Personal zones and baselines wait for Stage 3/4.
+Last Validation: 2026-12-01 Codex P2 fix: readiness 0 no longer reads as low recovery; RunSmartReadinessTests + ReadinessScoreTests 256 passed, 0 failed.
 Last Updated: 2026-12-01
-
-# 2026-11-29: Stage 1 PR 4, Garmin 3a-iOS (HTTPS callback + 17.0 fallback)
-
-Current Phase: Analytics program Stage 1 (Garmin Starter fixes); all four draft PRs open (web #195, #196, #197; this iOS PR).
-Active Story: 3a-iOS: HTTPS callback from the gateway's redirect_uri on 17.4+, runsmart relay on 17.0-17.3, webcredentials domains.
-Next Recommended Story: Stage 1.5 honest-numbers quick fix (zone view empty state, remove readiness 72+km fallback, relabel web PMC).
-Blockers: Ship only after web #197 (3a-web) is deployed. Garmin connect stays off in production.
-Last Validation: iOS unit suite 1558 passed, 0 failed, 8 skipped; GarminOAuthCallbackTests 7 passed.
-Last Updated: 2026-11-29
 
 # 2026-11-27: C8.5 AI and athlete side respect coach locks (lane A)
 

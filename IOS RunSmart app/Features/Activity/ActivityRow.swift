@@ -31,7 +31,7 @@ struct ActivityRow: View {
         HStack(spacing: 12) {
             Image(systemName: "figure.run")
                 .font(.headline)
-                .foregroundStyle(Color.black)
+                .foregroundStyle(Color.onAccent)
                 .frame(width: 40, height: 40)
                 .background(Color.accentPrimary, in: Circle())
 

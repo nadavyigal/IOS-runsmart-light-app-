@@ -11,10 +11,10 @@ struct CoachMonogram: View {
 
     var body: some View {
         Text(LeaveCoachCopy.monogram(for: name))
-            .font(.labelLG)
-            .foregroundStyle(Color.accentPrimary)
+            .font(.labelLGScaled.weight(.heavy))
+            .foregroundStyle(Color.accentRecoveryText)
             .frame(width: size, height: size)
-            .background(Color.surfaceElevated, in: Circle())
+            .background(Color.accentRecoverySoft, in: Circle())
             .accessibilityHidden(true)
     }
 }
@@ -44,7 +44,7 @@ struct CoachedByStrip: View {
     var body: some View {
         CoachAvatarRow(coachName: coachName) {
             Text(verbatim: CoachPresenceCopy.coachedBy(coachName))
-                .font(.bodyMD.weight(.semibold))
+                .font(.bodyMDScaled.weight(.semibold))
                 .foregroundStyle(Color.textPrimary)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -71,7 +71,7 @@ struct TodayCoachSection: View {
                 Button(action: onMore) {
                     HStack {
                         Text(verbatim: CoachPresenceCopy.more(layer.moreCount, coach: layer.coachName))
-                            .font(.bodyMD.weight(.semibold))
+                            .font(.bodyMDScaled.weight(.semibold))
                             .foregroundStyle(Color.accentPrimary)
                         Spacer(minLength: 0)
                         Image(systemName: "chevron.forward")
@@ -108,11 +108,12 @@ struct TodayCoachCardView: View {
         CoachSignedCard(title: card.title, text: card.note.text, coachName: coachName) {
             Button(action: onRead) {
                 Text(CoachPresenceCopy.read)
-                    .font(.bodyMD.weight(.semibold))
+                    .font(.bodyMDScaled.weight(.semibold))
                     .frame(minWidth: 88, minHeight: 44)
             }
-            .buttonStyle(.borderedProminent)
-            .tint(Color.accentPrimary)
+            .buttonStyle(.plain)
+            .font(.bodySMScaled.weight(.bold))
+            .foregroundStyle(Color.accentRecoveryText)
             .accessibilityHint(readHint)
         }
         .accessibilityIdentifier("today-coach-card")
@@ -137,7 +138,7 @@ struct CoachSignedCard<Footer: View>: View {
         VStack(alignment: .leading, spacing: 10) {
             CoachAvatarRow(coachName: coachName, spacing: 8) {
                 Text(verbatim: title)
-                    .font(.labelLG)
+                    .font(.labelLGScaled.weight(.semibold))
                     .foregroundStyle(Color.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -149,8 +150,9 @@ struct CoachSignedCard<Footer: View>: View {
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.surfaceElevated.opacity(0.6), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Color.accentPrimary.opacity(0.35), lineWidth: 1))
+        // Human coach identity is blue (DESIGN.md, TodayCoach pin 3).
+        .background(Color.accentRecovery.opacity(0.08), in: RoundedRectangle(cornerRadius: RunSmartRadius.tile, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: RunSmartRadius.tile, style: .continuous).stroke(Color.accentRecovery.opacity(0.25), lineWidth: 1))
     }
 }
 
@@ -161,7 +163,7 @@ struct CoachRefreshErrorRow: View {
     var body: some View {
         HStack {
             Text(verbatim: CoachPresenceCopy.refreshFailed(coachName))
-                .font(.bodyMD)
+                .font(.bodyMDScaled)
                 .foregroundStyle(Color.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 8)
@@ -182,24 +184,25 @@ struct PlanCoachHeaderView: View {
     let soloTitle: String
     let onOpen: () -> Void
 
+    /// PlanCoach board pin 1: "D  Coached by Dana · 10K plan · Week 4 of 8" under the Plan title.
+    private var metaLine: String {
+        [CoachPresenceCopy.coachedBy(header.coachName), header.titleText, header.sublineText]
+            .compactMap { $0 }
+            .filter { !$0.isEmpty }
+            .joined(separator: " · ")
+    }
+
     var body: some View {
         Button(action: onOpen) {
             VStack(alignment: .leading, spacing: 6) {
-                CoachAvatarRow(coachName: header.coachName) {
-                    Text(verbatim: CoachPresenceCopy.coachedBy(header.coachName))
-                        .font(.bodyMD.weight(.semibold))
-                        .foregroundStyle(Color.textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                Text(verbatim: header.titleText ?? soloTitle)
-                    .font(.displayMD)
+                Text(verbatim: soloTitle)
+                    .font(.displayLGScaled)
                     .foregroundStyle(Color.textPrimary)
-                    .multilineTextAlignment(.leading)
-                    .fixedSize(horizontal: false, vertical: true)
-                if let subline = header.sublineText {
-                    Text(verbatim: subline)
-                        .font(.bodyMD)
+                CoachAvatarRow(coachName: header.coachName, spacing: 8) {
+                    Text(verbatim: metaLine)
+                        .font(.bodySMScaled)
                         .foregroundStyle(Color.textSecondary)
+                        .multilineTextAlignment(.leading)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -336,7 +339,7 @@ private struct CoachConsentNoticeSheet: View {
     private var noticeContent: some View {
         VStack(alignment: .leading, spacing: 16) {
             Text(verbatim: CoachConsentCopy.noticeTitle(coach: notice.coachName))
-                .font(.displayMD)
+                .font(.displayMDScaled)
                 .foregroundStyle(Color.textPrimary)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)

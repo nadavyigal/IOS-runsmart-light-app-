@@ -226,6 +226,8 @@ enum CoachMetricFormat {
         if day.workouts.isEmpty && day.extraRuns.isEmpty { return parts[0] + ", rest day." }
         for item in day.workouts {
             parts.append(workoutTitle(item.workout.type).lowercased())
+            // B.9: "Set by you, locked."
+            if item.workout.isCoachSet { parts.append("set by you, locked") }
             if item.workout.plannedDistance > 0 {
                 parts.append("planned \(spokenKm(item.workout.plannedDistance))")
             } else if let minutes = item.workout.plannedDurationMinutes, minutes > 0 {

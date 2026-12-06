@@ -78,7 +78,7 @@ struct FlexWeekDiffView: View {
                         .font(.bodyMD.weight(.bold))
                         .foregroundStyle(Color.textPrimary)
                         .frame(width: 40, height: 40)
-                        .background(Color.white.opacity(0.08), in: Circle())
+                        .background(Color.textPrimary.opacity(0.08), in: Circle())
                         .overlay(Circle().stroke(Color.border, lineWidth: 1))
                 }
                 .buttonStyle(.plain)
@@ -338,6 +338,6 @@ private struct FlexWeekUnchangedRow: View {
         onConfirm: {},
         onKeepOriginal: {}
     )
-    .preferredColorScheme(.dark)
+    .preferredColorScheme(.light)
 }
 #endif

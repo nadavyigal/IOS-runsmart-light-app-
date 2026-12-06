@@ -6,8 +6,9 @@ struct LiveTodayService: TodayProviding {
 
     func todayRecommendation() async -> TodayRecommendation {
         let dto = RunSmartDTO.TodayPayload(
-            readinessScore: 80,
-            readinessLabel: "High",
+            // Placeholder contract: no live data, so no readiness number.
+            readinessScore: 0,
+            readinessLabel: ReadinessScore.noDataLabel,
             workoutTitle: "Tempo Builder",
             plannedDistanceLabel: "8.0 km",
             targetPaceLabel: "5'20\" /km",
@@ -202,6 +203,10 @@ struct LiveRunSmartServices: RunSmartServiceProviding {
 
     func recentRuns() async -> [RecordedRun] {
         await runLoggingService.recentRuns()
+    }
+
+    func analyticsRuns() async -> [RecordedRun] {
+        await runLoggingService.analyticsRuns()
     }
 
     func saveManualRun(kind: WorkoutKind, date: Date, distanceKm: Double, durationMinutes: Int, averageHeartRateBPM: Int?, notes: String) async -> RecordedRun {

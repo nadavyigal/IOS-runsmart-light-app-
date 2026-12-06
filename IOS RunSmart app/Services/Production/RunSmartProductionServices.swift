@@ -456,6 +456,7 @@ final class RunSmartLocalStore {
             "runsmart.healthkit.dailySnapshot",
         ]
         for key in keys { defaults.removeObject(forKey: key) }
+        TrainingThresholdStore.shared.clearAllAccounts()
     }
 
     private func hideRun(_ run: RecordedRun) {
@@ -1574,12 +1575,14 @@ struct ProductionRunSmartServices: RunSmartServiceProviding, RouteProviding, Dev
 
     func todayRecommendation() async -> TodayRecommendation {
         let profile = store.loadOnboardingProfile() ?? .empty
-        let recentRuns = store.visibleRuns(store.loadRuns()).prefix(7)
-        let weeklyKm = recentRuns.reduce(0) { $0 + $1.distanceMeters } / 1_000
-        let readiness = min(95, max(55, 72 + min(18, Int(weeklyKm))))
+        // Real recovery inputs only; 0 (shown as "--") when there are none.
+        let (readiness, readinessLabel) = ReadinessScore.today(
+            bodyBattery: nil,
+            health: store.loadHealthKitDailySnapshot()
+        )
         return TodayRecommendation(
             readiness: readiness,
-            readinessLabel: readiness >= 80 ? "High" : "Ready",
+            readinessLabel: readinessLabel,
             workoutTitle: profile.goal.contains("Marathon") ? "Endurance Builder" : "Tempo Builder",
             distance: profile.weeklyRunDays >= 5 ? "8.0 km" : "6.0 km",
             pace: "GPS guided",
@@ -1664,13 +1667,17 @@ struct ProductionRunSmartServices: RunSmartServiceProviding, RouteProviding, Dev
         return [
             MetricTile(title: "Distance", value: last.map { String(format: "%.2f", $0.distanceMeters / 1_000) } ?? "0.00", unit: "km", symbol: "point.topleft.down.curvedto.point.bottomright.up", tint: Color.lime),
             MetricTile(title: "Pace", value: last.map { RunRecorder.paceLabel(secondsPerKm: $0.averagePaceSecondsPerKm) } ?? "--", unit: "/km", symbol: "timer", tint: Color.lime),
-            MetricTile(title: "Moving time", value: last.map { RunRecorder.timeLabel($0.movingTimeSeconds) } ?? "00:00", unit: "", symbol: "stopwatch", tint: .white),
+            MetricTile(title: "Moving time", value: last.map { RunRecorder.timeLabel($0.movingTimeSeconds) } ?? "00:00", unit: "", symbol: "stopwatch", tint: Color.textPrimary),
             MetricTile(title: "Source", value: last?.source.rawValue ?? "Ready", unit: "", symbol: "sensor.tag.radiowaves.forward", tint: .cyan)
         ]
     }
 
     func recentRuns() async -> [RecordedRun] {
         ActivityConsolidationService.userVisibleRecentRuns(store.visibleRuns(store.loadRuns()))
+    }
+
+    func analyticsRuns() async -> [RecordedRun] {
+        ActivityConsolidationService.analyticsRuns(store.visibleRuns(store.loadRuns()))
     }
 
     func recordedRun(forReportRunID runID: String) async -> RecordedRun? {

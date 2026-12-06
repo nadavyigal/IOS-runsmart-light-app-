@@ -38,7 +38,7 @@ struct ReportTabView: View {
             LazyVStack(alignment: .leading, spacing: 16) {
                 RunSmartHeader(title: "Report")
 
-                HeroCard(accent: .accentSuccess) {
+                HeroCard(accent: .accentPrimary, padding: RunSmartSpacing.heroPadding) {
                     VStack(alignment: .leading, spacing: 18) {
                         SectionLabel(title: "Last 14 days")
                         HStack(alignment: .firstTextBaseline) {
@@ -53,7 +53,7 @@ struct ReportTabView: View {
                             Spacer()
                             Image(systemName: "chart.line.uptrend.xyaxis")
                                 .font(.title2)
-                                .foregroundStyle(Color.accentSuccess)
+                                .foregroundStyle(Color.accentPrimary)
                         }
                         HStack(spacing: 10) {
                             ActivityMetricPill(title: "Runs", value: "\(runs.count)", tint: .accentSuccess)
@@ -199,7 +199,7 @@ struct ReportTabView: View {
                                     if report.hasGeneratedReport, report.score > 0 {
                                         Text("\(report.score)")
                                             .font(.caption.bold())
-                                            .foregroundStyle(Color.black)
+                                            .foregroundStyle(Color.onAccent)
                                             .frame(width: 30, height: 30)
                                             .background(Color.accentPrimary, in: Circle())
                                     } else if !report.hasGeneratedReport {
@@ -385,10 +385,13 @@ private struct ActivityMetricPill: View {
                     .font(.labelSM)
                     .tracking(1.1)
                     .foregroundStyle(Color.textSecondary)
+                // Values read in Night; the tint was too light as text on white (step 1 finding).
                 Text(value)
                     .font(.metricSM)
                     .monospacedDigit()
-                    .foregroundStyle(tint)
+                    .foregroundStyle(Color.textPrimary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }

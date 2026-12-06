@@ -317,7 +317,7 @@ struct CoachFeedbackComposer: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
                 Text(model.editing == nil ? "Feedback for \(model.athleteName)" : "Edit feedback")
-                    .font(.headingMD)
+                    .font(.headingMDScaled)
                     .foregroundStyle(Color.textPrimary)
                     .accessibilityAddTraits(.isHeader)
                 Spacer()
@@ -366,7 +366,7 @@ struct CoachFeedbackComposer: View {
                 }
             } label: {
                 if model.status == .sending {
-                    ProgressView().tint(Color.black)
+                    ButtonSpinner()
                 } else {
                     Text(model.editing == nil ? "Send" : "Save")
                 }
@@ -410,7 +410,7 @@ struct CoachFeedbackComposer: View {
         ForEach(CoachFeedbackText.chips, id: \.self) { chip in
             Button { model.insertChip(chip) } label: {
                 Text(chip)
-                    .font(.bodyMD)
+                    .font(.bodyMDScaled)
                     .foregroundStyle(Color.accentPrimary)
                     .padding(.horizontal, 12)
                     .frame(minHeight: 44)
@@ -427,21 +427,21 @@ struct CoachFeedbackComposer: View {
         switch model.status {
         case .sent:
             Text(CoachFeedbackCopy.sent(model.athleteName))
-                .font(.bodyMD).foregroundStyle(Color.accentSuccess)
+                .font(.bodyMDScaled).foregroundStyle(Color.accentSuccessText)
         case .notSent:
             HStack {
-                Text(CoachFeedbackCopy.notSent).font(.bodyMD).foregroundStyle(Color.textPrimary)
+                Text(CoachFeedbackCopy.notSent).font(.bodyMDScaled).foregroundStyle(Color.textPrimary)
                 Spacer()
                 Button("Retry") { Task { if let note = await model.send() { onSaved(note); dismiss() } } }
                     .foregroundStyle(Color.accentPrimary)
             }
         case .rejected:
-            Text(CoachFeedbackCopy.rejected).font(.bodyMD).foregroundStyle(Color.textPrimary)
+            Text(CoachFeedbackCopy.rejected).font(.bodyMDScaled).foregroundStyle(Color.textPrimary)
         case .conflict:
-            Text(CoachFeedbackCopy.conflict).font(.bodyMD).foregroundStyle(Color.textPrimary)
+            Text(CoachFeedbackCopy.conflict).font(.bodyMDScaled).foregroundStyle(Color.textPrimary)
         case .revoked:
             Text(CoachFeedbackCopy.left(model.athleteName))
-                .font(.bodyMD).foregroundStyle(Color.textPrimary)
+                .font(.bodyMDScaled).foregroundStyle(Color.textPrimary)
         case .idle, .sending:
             EmptyView()
         }
@@ -562,7 +562,7 @@ struct CoachFeedbackBody: View {
             ForEach(Array(CoachFeedbackText.paragraphs(text).enumerated()), id: \.offset) { _, paragraph in
                 let rtl = CoachFeedbackText.isRightToLeft(paragraph)
                 Text(verbatim: paragraph)
-                    .font(.bodyMD)
+                    .font(.bodyMDScaled)
                     .foregroundStyle(Color.textPrimary)
                     .multilineTextAlignment(.leading)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -583,7 +583,7 @@ struct CoachFeedbackNoteRow: View {
                     Text(verbatim: "You · " + CoachMetricFormat.isolate(Self.relative(note.createdAt)))
                     if note.editedAt != nil { Text("Edited") }
                 }
-                .font(.labelLG)
+                .font(.labelLGScaled.weight(.semibold))
                 .foregroundStyle(Color.textSecondary)
                 CoachFeedbackBody(text: note.text)
             }
@@ -632,7 +632,7 @@ struct CoachFeedbackSection: View {
                 }
             } label: {
                 Label(buttonTitle, systemImage: "square.and.pencil")
-                    .font(.buttonLabel)
+                    .font(.buttonLabelScaled)
                     .foregroundStyle(Color.accentPrimary)
                     .frame(minHeight: 44)
             }
@@ -652,11 +652,11 @@ struct CoachFeedbackRepliesList: View {
             ForEach(replies) { reply in
                 VStack(alignment: .leading, spacing: 4) {
                     Text(verbatim: FeedbackReplyCopy.athlete(athleteName, time: FeedbackReplyFormat.time(reply.createdAt)))
-                        .font(.labelLG)
+                        .font(.labelLGScaled.weight(.semibold))
                         .foregroundStyle(Color.textSecondary)
                     // Verbatim, in the athlete's own direction.
                     Text(verbatim: reply.text)
-                        .font(.bodyMD)
+                        .font(.bodyMDScaled)
                         .foregroundStyle(Color.textPrimary)
                         .naturalTextDirection(reply.text)
                         .fixedSize(horizontal: false, vertical: true)

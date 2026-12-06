@@ -40,20 +40,11 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
         let activePlan = await planRepo.activePlan(authUserID: userID)
         let todayWorkout = activePlan?.uncompletedTodayWorkout ?? activePlan?.nextActionableWorkout
 
-        let readiness: Int
-        let readinessLabel: String
-
-        if let bb = metrics?.bodyBattery {
-            readiness = min(100, bb)
-            readinessLabel = bb > 70 ? "Ready to train" : bb > 40 ? "Moderate energy" : "Low energy — easy day"
-        } else if let health = store.loadHealthKitDailySnapshot() {
-            readiness = healthReadiness(from: health)
-            readinessLabel = readiness > 80 ? "Ready from Health" : readiness > 60 ? "Moderate from Health" : "Low recovery signals"
-        } else {
-            let weeklyKm = activePlan?.completedKmThisWeek ?? 0
-            readiness = min(95, max(55, 72 + min(18, Int(weeklyKm))))
-            readinessLabel = readiness > 80 ? "Ready to train" : "Moderate"
-        }
+        // Real recovery inputs only; 0 (shown as "--") when there are none.
+        let (readiness, readinessLabel) = ReadinessScore.today(
+            bodyBattery: metrics?.bodyBattery,
+            health: store.loadHealthKitDailySnapshot()
+        )
 
         let coachMessage = await latestCoachMessage(profileID: userID)
             ?? "Ready for your next run. Let's make today count."
@@ -368,6 +359,15 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
         return amended
     }
 
+    /// C8.15: the athlete skipped or moved a coach-set workout (or the server row turned out to
+    /// differ). Reload the plan, the Watch schedule and the tabs.
+    func refreshAfterAthleteCoachChange() async {
+        await refreshAppleWorkoutExports()
+        await MainActor.run {
+            NotificationCenter.default.post(name: .runSmartPlanDidChange, object: nil)
+        }
+    }
+
     func removeWorkout(workoutID: UUID) async -> Bool {
         let removed = await planRepo.removeWorkout(workoutID: workoutID)
         if removed {
@@ -587,17 +587,7 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
     }
 
     private func healthReadiness(from snapshot: HealthKitDailySnapshot) -> Int {
-        var score = 65
-        if let sleep = snapshot.sleepSeconds {
-            score += sleep >= 25_200 ? 15 : sleep >= 21_600 ? 8 : -8
-        }
-        if let hrv = snapshot.hrvMilliseconds {
-            score += hrv >= 50 ? 10 : hrv >= 35 ? 4 : -6
-        }
-        if let resting = snapshot.restingHeartRateBPM {
-            score += resting <= 55 ? 6 : resting <= 70 ? 2 : -5
-        }
-        return max(20, min(95, score))
+        ReadinessScore.fromHealth(snapshot)
     }
 
     func achievements() async -> [Achievement] {
@@ -619,7 +609,7 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
         return [
             MetricTile(title: "Distance", value: String(format: "%.2f", last.distanceMeters / 1_000), unit: "km", symbol: "point.topleft.down.curvedto.point.bottomright.up", tint: Color.lime),
             MetricTile(title: "Pace", value: RunRecorder.paceLabel(secondsPerKm: last.averagePaceSecondsPerKm), unit: "/km", symbol: "timer", tint: Color.lime),
-            MetricTile(title: "Moving time", value: RunRecorder.timeLabel(last.movingTimeSeconds), unit: "", symbol: "stopwatch", tint: .white),
+            MetricTile(title: "Moving time", value: RunRecorder.timeLabel(last.movingTimeSeconds), unit: "", symbol: "stopwatch", tint: Color.textPrimary),
             MetricTile(title: "Source", value: last.source.rawValue, unit: "", symbol: "sensor.tag.radiowaves.forward", tint: .cyan)
         ]
     }
@@ -627,6 +617,16 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
     func recentRuns() async -> [RecordedRun] {
         await recentRuns(limit: 100)
     }
+
+    /// 120 days of consolidated runs for load, trends and thresholds. No list cap:
+    /// a cap would drop the oldest days and make them read as rest.
+    func analyticsRuns() async -> [RecordedRun] {
+        let runs = await storedAndGarminRuns(garminLimit: Self.analyticsGarminActivityLimit)
+        return ActivityConsolidationService.analyticsRuns(runs)
+    }
+
+    /// Garmin rows to read for 120 days of history (about three activities a day).
+    static let analyticsGarminActivityLimit = 400
 
     func recordedRun(forReportRunID runID: String) async -> RecordedRun? {
         await store.rematchStoredRuns()
@@ -637,9 +637,14 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
     }
 
     private func recentRuns(limit: Int) async -> [RecordedRun] {
+        let runs = await storedAndGarminRuns(garminLimit: limit * 2)
+        return Array(ActivityConsolidationService.userVisibleRecentRuns(runs).prefix(limit))
+    }
+
+    private func storedAndGarminRuns(garminLimit: Int) async -> [RecordedRun] {
         var runs = store.visibleRuns(store.loadRuns())
         if let userID = currentUserID {
-            let activities = await GarminBridge.shared.recentActivities(authUserID: userID, limit: limit * 2)
+            let activities = await GarminBridge.shared.recentActivities(authUserID: userID, limit: garminLimit)
             let garminRuns = await GarminImportProcessor.normalizedRuns(
                 from: activities,
                 isHidden: store.isRunHidden,
@@ -647,8 +652,7 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
             )
             runs.append(contentsOf: garminRuns)
         }
-
-        return Array(ActivityConsolidationService.userVisibleRecentRuns(runs).prefix(limit))
+        return runs
     }
 
     private func garminDeviceNameFallback() async -> String? {
@@ -1441,7 +1445,15 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
             averagePaceMinPerKm: paceMinPerKm,
             averageHeartRateBPM: run.averageHeartRateBPM,
             workoutType: Self.debriefWorkoutType(planned: plannedKind, for: run),
-            recentRunsLast7Days: recentCount
+            recentRunsLast7Days: recentCount,
+            metrics: {
+                let history = store.visibleRuns(store.loadRuns())
+                return RunDebriefMetrics.make(
+                    run: run,
+                    history: history,
+                    thresholds: TrainingThresholdStore.shared.resolved(runs: history)
+                )
+            }()
         )
     }
 
@@ -1784,7 +1796,8 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
             let readiness = healthReadiness(from: health)
             return RecoverySnapshot(
                 readiness: readiness,
-                bodyBattery: readiness,
+                // Body battery is a Garmin measurement; Apple Health has none.
+                bodyBattery: 0,
                 sleep: sleep,
                 hrv: hrv,
                 hrvSource: resolvedHRV?.source ?? .unknown,

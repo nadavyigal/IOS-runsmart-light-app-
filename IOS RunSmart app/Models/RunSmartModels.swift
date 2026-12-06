@@ -93,6 +93,26 @@ struct WorkoutSummary: Identifiable, Hashable {
     var adjustedReason: String?
     /// C8.5: a coach-set row (`workouts.locked`). The athlete can't amend, move, remove or swap it here.
     var coachLocked: Bool = false
+    /// C8.2: the coach created this row (`source = 'coach'`, not edited from an AI workout). Shows "From {Coach}".
+    var coachCreated: Bool = false
+    /// C8.4: a RunSmart workout the coach changed. Shows "Edited by {Coach}" (permanent, G7).
+    var coachEdited: Bool = false
+    /// C8.4 AC3: the coach deleted this day's workout. Shows "Rest (from {Coach})".
+    var coachRest: Bool = false
+    /// C8.4 AC7: when the coach row last changed (`workouts.updated_at`), for the 48 h "Updated" pill.
+    var coachUpdatedAt: Date?
+    /// C8.15: `workouts.coach_revision`, sent back as the revision the athlete saw. Nil before Batch C.
+    var coachRevision: Int?
+    /// C8.15: "skipped" or "moved" when the athlete changed a coach-set row ("Changed by you").
+    var athleteChange: String?
+
+    /// C8.4 AC7: the pill shows for 48 h after a change, on a row not yet run.
+    func showsCoachUpdatedPill(now: Date = .now) -> Bool {
+        // C8.15: the athlete's own skip or move also bumps updated_at; that is not a coach update.
+        guard coachLocked, !isComplete, athleteChange == nil, let coachUpdatedAt else { return false }
+        let age = now.timeIntervalSince(coachUpdatedAt)
+        return age >= -300 && age < 48 * 3600
+    }
 }
 
 struct TrainingGoalRequest: Hashable {
@@ -597,7 +617,8 @@ struct PlanExplanation: Hashable {
         let stressText = recovery.stress.lowercased()
         return (recovery.readiness > 0 && recovery.readiness < 45) ||
             (recovery.bodyBattery > 0 && recovery.bodyBattery < 35) ||
-            recommendation.readiness < 45 ||
+            // 0 is the "no data" sentinel (ReadinessScore), not a low score.
+            (recommendation.readiness > 0 && recommendation.readiness < 45) ||
             stressText.contains("high") ||
             stressText.contains("elevated") ||
             recoveryText.contains("low") ||
@@ -612,7 +633,10 @@ struct PlanExplanation: Hashable {
         if recovery.bodyBattery > 0 {
             return "Body battery is \(recovery.bodyBattery) with \(recovery.hrv.lowercased()) HRV."
         }
-        return "Today's readiness is \(recommendation.readiness) (\(recommendation.readinessLabel))."
+        if recommendation.readiness > 0 {
+            return "Today's readiness is \(recommendation.readiness) (\(recommendation.readinessLabel))."
+        }
+        return "Coach sees low recovery signals today."
     }
 
     private static func isRestRecommendation(_ recommendation: TodayRecommendation) -> Bool {

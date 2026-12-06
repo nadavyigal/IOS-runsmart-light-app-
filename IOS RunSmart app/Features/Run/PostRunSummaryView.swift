@@ -64,7 +64,7 @@ struct PostRunSummaryView: View {
     var body: some View {
         ZStack {
             ScrollView(showsIndicators: false) {
-                VStack(alignment: .leading, spacing: 14) {
+                VStack(alignment: .leading, spacing: RunSmartSpacing.cardGap) {
                     heroCard.modifier(AthleteMapControl(run: displayRun, detail: false))
 
                     // Story 3.2 (A9): "{Coach} will review this run" while linked.
@@ -95,12 +95,12 @@ struct PostRunSummaryView: View {
                     actionButtons
                 }
                 .foregroundStyle(Color.textPrimary)
-                .padding(.horizontal, 18)
+                .padding(.horizontal, RunSmartSpacing.md)
                 .padding(.top, 16)
                 .padding(.bottom, 24)
             }
             .scrollDismissesKeyboard(.interactively)
-            .background(Color.black.opacity(0.52).ignoresSafeArea())
+            .background(Color.surfaceBase.ignoresSafeArea())
 
             if showAchievementMoment, let achievementContext {
                 AchievementMomentView(
@@ -146,19 +146,19 @@ struct PostRunSummaryView: View {
         .sheet(isPresented: $showSaveRouteSheet) {
             if let run {
                 SaveRouteSheet(run: run)
-                    .preferredColorScheme(.dark)
+                    .preferredColorScheme(.light)
             }
         }
         .fullScreenCover(isPresented: $showFullMap) {
             PostRunFullMapView(points: displayRun?.routePoints ?? [])
-                .preferredColorScheme(.dark)
+                .preferredColorScheme(.light)
         }
     }
 
     // MARK: Sections
 
     private var heroCard: some View {
-        HeroCard(accent: .accentSuccess) {
+        HeroCard(accent: .accentPrimary, padding: RunSmartSpacing.heroPadding) {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(spacing: 8) {
                     SectionLabel(title: isShortActivity ? "Activity saved" : "Run saved")
@@ -657,7 +657,7 @@ private struct PostRunFullMapView: View {
             RouteMapView(points: points, title: nil)
                 .padding(.horizontal, 12)
                 .padding(.bottom, 12)
-                .background(Color.black.ignoresSafeArea())
+                .background(Color.surfaceBase.ignoresSafeArea())
                 .navigationTitle("Route")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
@@ -739,7 +739,7 @@ private struct PostActivityPlanCard: View {
                                 .font(.buttonLabel)
                                 .frame(maxWidth: .infinity)
                                 .frame(height: 50)
-                                .foregroundStyle(needsReview ? Color.textSecondary : Color.black)
+                                .foregroundStyle(needsReview ? Color.textSecondary : Color.onAccent)
                                 .background(needsReview ? Color.surfaceCard : Color.accentPrimary, in: Capsule())
                         }
                         .buttonStyle(.plain)
@@ -853,16 +853,16 @@ private struct PostRunStatPill: View {
                 .font(.labelSM)
                 .foregroundStyle(Color.textSecondary)
             Text(value)
-                .font(.metricXS)
+                .font(.metricSM)
                 .monospacedDigit()
-                .foregroundStyle(tint)
+                .foregroundStyle(Color.textPrimary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.72)
         }
         .padding(.horizontal, 10)
         .frame(maxWidth: .infinity, minHeight: 58, alignment: .leading)
-        .background(Color.surfaceCard.opacity(0.76), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Color.border, lineWidth: 1))
+        .background(Color.surfaceCard, in: RoundedRectangle(cornerRadius: RunSmartRadius.tile, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: RunSmartRadius.tile, style: .continuous).stroke(Color.border, lineWidth: 1))
     }
 }
 

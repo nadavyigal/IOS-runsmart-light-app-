@@ -23,7 +23,7 @@ struct CoachDisplayNameSheet: View {
         NavigationStack {
             VStack(alignment: .leading, spacing: 16) {
                 Text("Your name as a coach")
-                    .font(.bodyMD.weight(.semibold))
+                    .font(.bodyMDScaled.weight(.semibold))
                     .foregroundStyle(Color.textSecondary)
                 TextField("For example, Coach Dana", text: $name)
                     .textContentType(.name)
@@ -45,7 +45,7 @@ struct CoachDisplayNameSheet: View {
                 if saveFailed {
                     Text("Couldn't save your name. Check your connection and try again.")
                         .font(.caption.weight(.semibold))
-                        .foregroundStyle(RunSmartBrand.error)
+                        .foregroundStyle(Color.accentHeartText)
                         .accessibilityIdentifier("coachName.error")
                 }
                 Spacer()
@@ -98,14 +98,14 @@ struct CoachDisplayNameCard: View {
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 6) {
                 Text("Add the name your athletes see")
-                    .font(.bodyLG.weight(.semibold))
+                    .font(.bodyLGScaled.weight(.semibold))
                     .foregroundStyle(Color.textPrimary)
                 Text("Without it, athletes see \u{201C}Your coach\u{201D} on your notes.")
-                    .font(.bodyMD)
+                    .font(.bodyMDScaled)
                     .foregroundStyle(Color.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
                 Button("Add name", action: onAdd)
-                    .font(.bodyMD.weight(.semibold))
+                    .font(.bodyMDScaled.weight(.semibold))
                     .buttonStyle(.bordered)
                     .tint(Color.accentPrimary)
                     .accessibilityIdentifier("coachName.add")
