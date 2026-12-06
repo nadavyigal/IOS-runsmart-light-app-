@@ -21,7 +21,7 @@ struct ChallengesListView: View {
                     if isLoading {
                         ForEach(0..<3, id: \.self) { _ in
                             RoundedRectangle(cornerRadius: 18)
-                                .fill(Color.white.opacity(0.06))
+                                .fill(Color.textPrimary.opacity(0.06))
                                 .frame(height: 110)
                         }
                     } else if challenges.isEmpty {
@@ -40,7 +40,7 @@ struct ChallengesListView: View {
                 }
                 .padding(.horizontal, 18)
                 .padding(.top, 16)
-                .foregroundStyle(.white)
+                .foregroundStyle(Color.textPrimary)
             }
         }
         .navigationTitle("Challenges")
@@ -96,11 +96,11 @@ private struct ChallengeCard: View {
                 HStack(spacing: 14) {
                     ZStack {
                         Circle()
-                            .fill(challenge.isEnrolled ? Color.lime.opacity(0.2) : Color.white.opacity(0.08))
+                            .fill(challenge.isEnrolled ? Color.lime.opacity(0.2) : Color.textPrimary.opacity(0.08))
                             .frame(width: 52, height: 52)
                         Image(systemName: challenge.isEnrolled ? "checkmark.seal.fill" : "trophy.fill")
                             .font(.title2.bold())
-                            .foregroundStyle(challenge.isEnrolled ? Color.lime : .white)
+                            .foregroundStyle(challenge.isEnrolled ? Color.lime : Color.textPrimary)
                     }
                     VStack(alignment: .leading, spacing: 5) {
                         Text(challenge.title)
@@ -116,7 +116,7 @@ private struct ChallengeCard: View {
                             if challenge.isEnrolled {
                                 Text("Active")
                                     .font(.caption2.bold())
-                                    .foregroundStyle(.black)
+                                    .foregroundStyle(Color.onAccent)
                                     .padding(.horizontal, 8)
                                     .padding(.vertical, 3)
                                     .background(Color.lime)

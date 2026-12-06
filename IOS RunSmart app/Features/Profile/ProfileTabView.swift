@@ -551,7 +551,7 @@ private struct ProfileOptimizationTile: View {
     }
 }
 
-private struct ConnectedServiceTile: View {
+struct ConnectedServiceTile: View {
     var title: String
     var detail: String
     var status: String
@@ -561,6 +561,11 @@ private struct ConnectedServiceTile: View {
     var showsStatusDot = true
     var statusTint: Color? = nil
     var action: () -> Void
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    /// At accessibility sizes the status moves under the detail and the text wraps,
+    /// so "Garmin" and "Disconnected" are never cut to "Gar…" (release hand test 2026-12-04).
+    private var isLargeType: Bool { typeSize.isAccessibilitySize }
 
     var body: some View {
         Button(action: action) {
@@ -585,31 +590,23 @@ private struct ConnectedServiceTile: View {
                     Text(title)
                         .font(.bodyMD.weight(.semibold))
                         .foregroundStyle(Color.textPrimary)
-                        .lineLimit(1)
+                        .lineLimit(isLargeType ? nil : 1)
                         .minimumScaleFactor(0.72)
                     Text(detail)
                         .font(.caption)
                         .foregroundStyle(Color.textSecondary)
-                        .lineLimit(1)
+                        .lineLimit(isLargeType ? nil : 1)
+                    if isLargeType { statusLabel }
                 }
-                Spacer()
-                HStack(spacing: 6) {
-                    if showsStatusDot {
-                        Circle()
-                            .fill(resolvedStatusTint)
-                            .frame(width: 7, height: 7)
-                    }
-                    Text(status)
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(resolvedStatusTint)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.72)
-                }
+                .fixedSize(horizontal: false, vertical: isLargeType)
+                Spacer(minLength: 4)
+                if !isLargeType { statusLabel }
                 Image(systemName: "chevron.right")
                     .font(.caption.bold())
                     .foregroundStyle(Color.textSecondary)
             }
             .padding(.horizontal, 12)
+            .padding(.vertical, isLargeType ? 10 : 0)
             .frame(maxWidth: .infinity, minHeight: 56)
             .background(Color.surfaceCard.opacity(0.78), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Color.border, lineWidth: 1))
@@ -617,9 +614,28 @@ private struct ConnectedServiceTile: View {
         .buttonStyle(.plain)
     }
 
+    private var statusLabel: some View {
+        HStack(spacing: 6) {
+            if showsStatusDot {
+                Circle()
+                    .fill(resolvedStatusTint)
+                    .frame(width: 7, height: 7)
+            }
+            Text(status)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(resolvedStatusTint)
+                .lineLimit(isLargeType ? nil : 1)
+                .minimumScaleFactor(isLargeType ? 1 : 0.72)
+                .fixedSize(horizontal: false, vertical: isLargeType)
+        }
+    }
+
     private var resolvedStatusTint: Color {
         if let statusTint { return statusTint }
-        return status.lowercased().contains("connected") || status == "On" ? .accentPrimary : .textSecondary
+        let lowered = status.lowercased()
+        // "Disconnected" contains "connected", so rule it out first.
+        if lowered.contains("disconnect") || lowered.contains("not connected") { return .textSecondary }
+        return lowered.contains("connected") || status == "On" ? .accentPrimary : .textSecondary
     }
 }
 

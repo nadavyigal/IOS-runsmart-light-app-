@@ -359,6 +359,15 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
         return amended
     }
 
+    /// C8.15: the athlete skipped or moved a coach-set workout (or the server row turned out to
+    /// differ). Reload the plan, the Watch schedule and the tabs.
+    func refreshAfterAthleteCoachChange() async {
+        await refreshAppleWorkoutExports()
+        await MainActor.run {
+            NotificationCenter.default.post(name: .runSmartPlanDidChange, object: nil)
+        }
+    }
+
     func removeWorkout(workoutID: UUID) async -> Bool {
         let removed = await planRepo.removeWorkout(workoutID: workoutID)
         if removed {
@@ -600,7 +609,7 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
         return [
             MetricTile(title: "Distance", value: String(format: "%.2f", last.distanceMeters / 1_000), unit: "km", symbol: "point.topleft.down.curvedto.point.bottomright.up", tint: Color.lime),
             MetricTile(title: "Pace", value: RunRecorder.paceLabel(secondsPerKm: last.averagePaceSecondsPerKm), unit: "/km", symbol: "timer", tint: Color.lime),
-            MetricTile(title: "Moving time", value: RunRecorder.timeLabel(last.movingTimeSeconds), unit: "", symbol: "stopwatch", tint: .white),
+            MetricTile(title: "Moving time", value: RunRecorder.timeLabel(last.movingTimeSeconds), unit: "", symbol: "stopwatch", tint: Color.textPrimary),
             MetricTile(title: "Source", value: last.source.rawValue, unit: "", symbol: "sensor.tag.radiowaves.forward", tint: .cyan)
         ]
     }

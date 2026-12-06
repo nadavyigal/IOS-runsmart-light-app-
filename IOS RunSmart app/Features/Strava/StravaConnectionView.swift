@@ -39,7 +39,7 @@ struct StravaConnectionView: View {
                 .padding(.top, 8)
                 .padding(.bottom, 24)
             }
-            .background(Color.black.opacity(0.52).ignoresSafeArea())
+            .background(Color.surfaceBase.ignoresSafeArea())
             .navigationTitle("Strava")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -48,7 +48,7 @@ struct StravaConnectionView: View {
                 }
             }
         }
-        .preferredColorScheme(.dark)
+        .preferredColorScheme(.light)
     }
 
     @ViewBuilder
@@ -81,7 +81,7 @@ struct StravaConnectionView: View {
                 Task { await strava.connect() }
             } label: {
                 if strava.isWorking {
-                    ProgressView().tint(.black)
+                    ButtonSpinner()
                 } else {
                     Text("Connect Strava")
                 }

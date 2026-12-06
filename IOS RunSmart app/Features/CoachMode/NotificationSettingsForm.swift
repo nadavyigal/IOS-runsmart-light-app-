@@ -26,7 +26,7 @@ struct NotificationSettingsContent: View {
             if model.saveFailed {
                 Text(NotificationSettingsCopy.saveFailed)
                     .font(.body.weight(.semibold))
-                    .foregroundStyle(Color.accentAmber)
+                    .foregroundStyle(Color.accentEnergyText)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("notification-settings-save-failed")
             }
@@ -126,7 +126,7 @@ struct NotificationSettingsContent: View {
                 if let error = model.quietHoursError {
                     Text(error)
                         .font(.body.weight(.semibold))
-                        .foregroundStyle(Color.accentAmber)
+                        .foregroundStyle(Color.accentEnergyText)
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityIdentifier("notification-quiet-error")
                 }

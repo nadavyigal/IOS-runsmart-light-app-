@@ -78,7 +78,6 @@ struct CoachWelcomeEditor: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Done") { dismiss() }
-                        .frame(minWidth: 44, minHeight: 44)
                         .disabled(isSaving)
                 }
             }
@@ -113,7 +112,7 @@ struct CoachWelcomeEditor: View {
 
             if !draft.trimmed.isEmpty {
                 Text("Today preview")
-                    .font(.headingMD)
+                    .font(.headingMDScaled)
                     .accessibilityAddTraits(.isHeader)
                 let firstName = athlete?.name.split(whereSeparator: \.isWhitespace).first.map(String.init) ?? "Yoni"
                 CoachSignedCard(
@@ -124,7 +123,7 @@ struct CoachWelcomeEditor: View {
             }
 
             if let savedMessage {
-                Text(savedMessage).foregroundStyle(Color.accentSuccess)
+                Text(savedMessage).foregroundStyle(Color.accentSuccessText)
             }
             if settings.canEdit {
                 if saveFailed {

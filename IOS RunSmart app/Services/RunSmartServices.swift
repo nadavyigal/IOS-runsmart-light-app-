@@ -488,7 +488,7 @@ struct DemoRunSmartServices: TodayProviding, PlanProviding, CoachChatting, Profi
         [
             MetricTile(title: "Distance", value: "5.24", unit: "km", symbol: "point.topleft.down.curvedto.point.bottomright.up", tint: Color.lime),
             MetricTile(title: "Pace", value: "5:08", unit: "/km", symbol: "timer", tint: Color.lime),
-            MetricTile(title: "Moving time", value: "26:54", unit: "", symbol: "stopwatch", tint: .white),
+            MetricTile(title: "Moving time", value: "26:54", unit: "", symbol: "stopwatch", tint: Color.textPrimary),
             MetricTile(title: "Heart Rate", value: "154", unit: "bpm", symbol: "heart", tint: .red)
         ]
     }
