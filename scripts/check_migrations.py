@@ -34,6 +34,8 @@ ANY_VERSION = re.compile(r"^(\d+)_([A-Za-z0-9_]+)\.sql$")
 BACKFILLED_APPLIED = {
     # prod version 20261120094612, applied 2026-11-20 (ledger section 1)
     "20261120100000_athlete_display_name_placeholder.sql",
+    # run by hand via SQL on 2026-12-01 (cron.unschedule), not in schema_migrations (ledger section 3)
+    "20261122180000_pause_garmin_worker_drain.sql",
 }
 
 errors: list[str] = []

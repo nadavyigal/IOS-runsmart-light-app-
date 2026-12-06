@@ -1,3 +1,12 @@
+# 2026-12-06: #243 Garmin worker record migration, main merged in
+
+Current Phase: Garmin fixes before the Supabase key swap; #243 conflicts resolved on cursor/garmin-worker-243.
+Active Story: Merged origin/main (only tasks/progress.md conflicted). Migration CI failed: the 2026-11-22 file is older than main's newest, so it is listed in BACKFILLED_APPLIED like the 2026-11-20 backfill, with a ledger row.
+Next Recommended Story: Founder yes to merge. Web mirror #174 needs the same ledger row (identical copy rule).
+Blockers: Founder decision. Supabase key swap waits for web #191. `supabase migration repair` for this version is Nadav's call.
+Last Validation: scripts/check_migrations.py --base origin/main: 0 errors. No app code changed.
+Last Updated: 2026-12-06
+
 # 2026-12-06: P4.3 Plan: My plan and Athletes
 
 Current Phase: Phase 4 (coach screens for a coach who also runs), story P4.3, PR #289 into main.
