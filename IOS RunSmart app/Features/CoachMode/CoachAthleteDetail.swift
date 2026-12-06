@@ -285,6 +285,10 @@ struct CoachAthleteDetailView: View {
             await feedback.loadReplies()
         }
         .task { await loadFlags() }
+        // A sent (or undone) Mark handled leaves the queue: reread, so a handled flag stops showing.
+        .onChange(of: flagStore.pending.count) { old, new in
+            if new < old { Task { await loadFlags() } }
+        }
         .refreshable {
             await flushWorkouts()
             await model.load()
@@ -486,7 +490,9 @@ struct CoachAthleteDetailView: View {
     }
 
     private func loadFlags() async {
-        guard destination.coachV2, let fresh = try? await flagStore.load(athleteIDs: [destination.athleteID]) else { return }
+        guard destination.coachV2 else { return }
+        if let coachID = CoachFeedbackSession.currentCoachID() { await flagStore.flush(coachID: coachID) }
+        guard let fresh = try? await flagStore.load(athleteIDs: [destination.athleteID]) else { return }
         flags = fresh.filter { $0.athleteID == destination.athleteID }
     }
 
@@ -662,7 +668,8 @@ struct CoachWeekStrip: View {
     }
 
     private func offersAdd(_ day: CoachDay) -> Bool {
-        guard onAdd != nil, let addWorkout else { return false }
+        // An athlete on an old app opens the day detail, where Add explains the update.
+        guard onAdd != nil, let addWorkout, !addWorkout.needsLatestApp else { return false }
         // A day with a run still opens its detail, so the run stays one tap away.
         let isEmpty = day.workouts.isEmpty && day.extraRuns.isEmpty && day.notCountedRuns.isEmpty
         return addWorkout.offersAdd(on: day.date, isEmpty: isEmpty)
@@ -1018,6 +1025,7 @@ struct CoachDayDetailContent: View {
             }
             ForEach(day.notCountedRuns, id: \.id) { run in
                 notCountedCard(run)
+                feedbackSection(run)
             }
         }
     }
@@ -1040,11 +1048,11 @@ struct CoachDayDetailContent: View {
                     .font(.bodyMDScaled)
                     .foregroundStyle(Color.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("coachDay.notCounted")
+                sharingLines(run)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .accessibilityElement(children: .combine)
-        .accessibilityIdentifier("coachDay.notCounted")
     }
 
     private func workoutCard(_ item: CoachDayWorkout) -> some View {

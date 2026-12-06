@@ -222,6 +222,20 @@ final class CoachAthleteDetailTests: XCTestCase {
         XCTAssertEqual(day("2026-11-14", in: result)?.extraRuns.map(\.id), [4], "60 s counts")
     }
 
+    func testShortLinkedRunStillBlocksMatchedByDate() throws {
+        let completed = UUID()
+        let result = CoachAthleteDays.weeks(
+            workouts: [try workout(completed, date: "2026-11-16", completed: true)],
+            runs: try [run(1, on: "2026-11-16", linkedTo: completed, distance: 0.1, seconds: 20), run(2, on: "2026-11-16")],
+            now: now, week: week
+        )
+        let monday = try XCTUnwrap(day("2026-11-16", in: result))
+        XCTAssertFalse(monday.workouts[0].matchedByDate, "a real link, even a short one, is not replaced by a date match")
+        XCTAssertNil(monday.workouts[0].run)
+        XCTAssertEqual(monday.extraRuns.map(\.id), [2])
+        XCTAssertEqual(monday.notCountedRuns.map(\.id), [1])
+    }
+
     func testDayCellNamesTheWorkoutOrOffersAdd() throws {
         let result = CoachAthleteDays.weeks(
             workouts: try [workout(date: "2026-11-16", type: "long"), workout(date: "2026-11-17", type: "race-pace")],

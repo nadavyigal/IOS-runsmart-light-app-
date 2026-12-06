@@ -127,7 +127,8 @@ enum CoachAthleteDays {
             let runsInRange = allInRange.filter { $0.durationSeconds >= CoachAthleteDays.minimumCountedSeconds }
             notCounted = allInRange.filter { $0.durationSeconds < CoachAthleteDays.minimumCountedSeconds }
                 .sorted { $0.completedAt < $1.completedAt }
-            let linkedIDs = Set(runsInRange.compactMap(\.workoutID))
+            // A short run's link still blocks "Matched by date", so another run on that day is not paired instead.
+            let linkedIDs = Set(allInRange.compactMap(\.workoutID))
             let workoutIDs = Set(counted.map(\.id))
             byWorkout = Dictionary(grouping: runsInRange.filter { $0.workoutID != nil }, by: \.workoutID)
 
