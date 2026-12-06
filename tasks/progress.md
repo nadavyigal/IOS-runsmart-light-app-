@@ -1,9 +1,9 @@
 # 2026-12-04: Release hand test fixes (round 1)
 
 Current Phase: Release 1.2.7 build 52 uploaded to TestFlight from redesign/coachrunner-v1 (5817dae + build bump).
-Active Story: TestFlight build 52: redesign steps 0-3, Coach v2, hand-test fixes, R4 Connected status fix.
-Next Recommended Story: Founder smoke test of build 52, then merge #280 into main, then the phase 4 plan.
-Blockers: Phase 4 story list (P4.1-P4.6) not written down yet; founder to share or approve a draft.
+Active Story: Phase 4 plan drafted (P4.1-P4.6) in docs/plans/2026-12-06-phase4-coach-screens.md; waiting for approval.
+Next Recommended Story: Founder approves P4 plan, then P4.1 coach tabs. #280 into main after CodeRabbit review.
+Blockers: None. Build 52 smoke test on a phone is the founder's.
 Last Validation: Archive and App Store Connect upload succeeded 2026-12-06; unit tests 1644 passed, 0 failed.
 Last Updated: 2026-12-06
 
