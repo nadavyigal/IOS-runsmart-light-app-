@@ -100,7 +100,7 @@ struct RunSmartLaunchLogo: View {
                 .blur(radius: 44)
                 .frame(width: size * 0.9, height: size * 0.9)
 
-            Image("RunSmartLaunchLogo")
+            Image("LaunchMarkLight")
                 .resizable()
                 .scaledToFit()
                 .frame(width: size, height: size)

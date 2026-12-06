@@ -84,7 +84,7 @@
 		<key>UIColorName</key>
 		<string>LaunchBackground</string>
 		<key>UIImageName</key>
-		<string>RunSmartLaunchLogo</string>
+		<string>LaunchMarkLight</string>
 		<key>UIImageRespectsSafeAreaInsets</key>
 		<false/>
 	</dict>
