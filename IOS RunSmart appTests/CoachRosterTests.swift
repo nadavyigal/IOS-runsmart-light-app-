@@ -72,4 +72,61 @@ final class CoachRosterTests: XCTestCase {
         navigation.prepare(for: UUID())
         XCTAssertTrue(navigation.path.isEmpty)
     }
+
+    func testNavigationResetClearsOwnerAndPath() {
+        let navigation = CoachAthletesNavigation()
+        let owner = UUID()
+        navigation.prepare(for: owner)
+        navigation.path.append(CoachAthleteDestination(athleteID: UUID(), name: "Noa"))
+        navigation.reset()
+        XCTAssertNil(navigation.ownerID)
+        XCTAssertTrue(navigation.path.isEmpty)
+    }
+
+    func testPillCountHidesFalseZero() {
+        let owner = UUID()
+        let loaded = Date()
+        XCTAssertEqual(
+            CoachAthletesPillCount.resolve(
+                ownerID: owner, rosterOwnerID: owner, updatedAt: loaded, rowCount: 3,
+                runsLoaded: true, failure: false
+            ),
+            3
+        )
+        // A true empty roster after a full load.
+        XCTAssertEqual(
+            CoachAthletesPillCount.resolve(
+                ownerID: owner, rosterOwnerID: owner, updatedAt: loaded, rowCount: 0,
+                runsLoaded: true, failure: false
+            ),
+            0
+        )
+        // Runs failed on first load: rows stay empty, updatedAt is set. Do not say "Athletes · 0".
+        XCTAssertNil(
+            CoachAthletesPillCount.resolve(
+                ownerID: owner, rosterOwnerID: owner, updatedAt: loaded, rowCount: 0,
+                runsLoaded: false, failure: false
+            )
+        )
+        XCTAssertNil(
+            CoachAthletesPillCount.resolve(
+                ownerID: owner, rosterOwnerID: owner, updatedAt: loaded, rowCount: 0,
+                runsLoaded: nil, failure: true
+            )
+        )
+        // Cached rows still count when a later runs read fails.
+        XCTAssertEqual(
+            CoachAthletesPillCount.resolve(
+                ownerID: owner, rosterOwnerID: owner, updatedAt: loaded, rowCount: 4,
+                runsLoaded: false, failure: false
+            ),
+            4
+        )
+        XCTAssertNil(
+            CoachAthletesPillCount.resolve(
+                ownerID: owner, rosterOwnerID: nil, updatedAt: loaded, rowCount: 2,
+                runsLoaded: true, failure: false
+            )
+        )
+    }
 }

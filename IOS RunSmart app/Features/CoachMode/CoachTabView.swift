@@ -37,7 +37,9 @@ struct CoachTabView: View {
 
     var body: some View {
         if RunSmartFeatures.coachModeEnabled {
-            NavigationStack(path: $navigation.path) {
+            // P4.2 / P4.3: hold a restored path until Plan Mode has loaded, so group-plan delete
+            // wording and the detail use the resolved mode.
+            NavigationStack(path: stackPath) {
                 coachScreen
                     .navigationDestination(for: CoachAthleteDestination.self) { athlete in
                         // C7.11: a removed athlete leaves the roster as soon as the detail closes.
@@ -56,10 +58,26 @@ struct CoachTabView: View {
                 openPendingPush()
                 openPendingFilter()
             }
+            .onChange(of: model.didLoad) { _, loaded in
+                if loaded {
+                    openPendingPush()
+                    openPendingFilter()
+                }
+            }
             .onChange(of: router.pendingCoachDestination) { _, _ in openPendingPush() }
             .onChange(of: router.coachPlanResolved) { _, _ in openPendingPush() }
             .onChange(of: router.pendingCoachTodayFilter) { _, _ in openPendingFilter() }
         }
+    }
+
+    /// Empty until setup has loaded, so a restored athlete does not open with the wrong plan mode.
+    private var stackPath: Binding<NavigationPath> {
+        Binding(
+            get: { model.didLoad ? navigation.path : NavigationPath() },
+            set: { newValue in
+                if model.didLoad { navigation.path = newValue }
+            }
+        )
     }
 
     /// C7.10 AC8: a tapped coach push opens that athlete (day detail when the push names a day).

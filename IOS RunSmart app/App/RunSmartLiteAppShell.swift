@@ -457,11 +457,20 @@ struct RunSmartLiteAppShell: View {
         }
         .onChange(of: coachRoleCheckUserID) { _, userID in
             coachAthletes.reset(for: userID)
+            // P4.3: clear the shared Athletes path here, before the next CoachTabView appears.
+            if let userID {
+                coachAthletesNavigation.prepare(for: userID)
+            } else {
+                coachAthletesNavigation.reset()
+            }
             router.resetCoachSession()
             Task { await refreshCoachOwnPlan() }
         }
         .onChange(of: coachMode.isCoach) { _, isCoach in
-            if !isCoach { coachAthletes.reset(for: nil) }
+            if !isCoach {
+                coachAthletes.reset(for: nil)
+                coachAthletesNavigation.reset()
+            }
             // A tab that stops existing (sign-out, unflagged coach) must not stay selected.
             if (!isCoach || !RunSmartFeatures.coachModeEnabled), router.selectedTab == .coach {
                 router.selectedTab = .today
@@ -755,10 +764,16 @@ struct RunSmartLiteAppShell: View {
         RunSmartFeatures.coachModeEnabled && coachMode.isCoach && router.coachHasOwnPlan
     }
 
-    /// P4.3: the count on the Athletes pill, once this coach's roster has loaded.
+    /// P4.3: the count on the Athletes pill, once this coach's roster is honest to show.
     private var athleteCount: Int? {
-        guard coachAthletes.updatedAt != nil, coachAthletes.ownerID == coachRoleCheckUserID else { return nil }
-        return coachAthletes.rows.count
+        CoachAthletesPillCount.resolve(
+            ownerID: coachRoleCheckUserID,
+            rosterOwnerID: coachAthletes.ownerID,
+            updatedAt: coachAthletes.updatedAt,
+            rowCount: coachAthletes.rows.count,
+            runsLoaded: coachAthletes.today?.runsLoaded,
+            failure: coachAthletes.failure
+        )
     }
 
     /// P4.1: whether this coach has a plan of their own. Athletes and plain runners skip the check.

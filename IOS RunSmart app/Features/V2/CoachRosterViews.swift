@@ -16,6 +16,32 @@ final class CoachAthletesNavigation {
         ownerID = owner
         path = NavigationPath()
     }
+
+    /// Sign-out or the account is no longer a coach: drop any open athlete.
+    func reset() {
+        ownerID = nil
+        path = NavigationPath()
+    }
+}
+
+/// P4.3: the count on the Athletes pill. Nil until the roster is honest to show.
+enum CoachAthletesPillCount {
+    /// A real zero is fine. An empty list after a failed runs read, or a failed load with no rows, is not.
+    static func resolve(
+        ownerID: UUID?,
+        rosterOwnerID: UUID?,
+        updatedAt: Date?,
+        rowCount: Int,
+        runsLoaded: Bool?,
+        failure: Bool
+    ) -> Int? {
+        guard updatedAt != nil, rosterOwnerID == ownerID else { return nil }
+        if rowCount == 0 {
+            if failure { return nil }
+            if runsLoaded == false { return nil }
+        }
+        return rowCount
+    }
 }
 
 /// P4.3: the roster groups, in screen order. Empty groups are left out.
