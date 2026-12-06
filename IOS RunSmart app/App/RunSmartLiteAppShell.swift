@@ -420,6 +420,12 @@ struct RunSmartLiteAppShell: View {
             }
             Task { await refreshCoachOwnPlan() }
         }
+        // P4.1: any path (push, link, code) that picks a tab this coach does not have lands on the one that holds it.
+        .onChange(of: router.selectedTab) { _, tab in
+            guard RunSmartFeatures.coachModeEnabled, coachMode.isCoach else { return }
+            if tab == .plan, !router.coachHasOwnPlan { router.selectedTab = .coach }
+            if tab == .coach, router.coachHasOwnPlan { router.showAthletes() }
+        }
         .onChange(of: scenePhase) { _, phase in
             // Strava: finish uploads that failed or were still processing. Quiet, no UI.
             guard phase == .active, !RunSmartDemoMode.isEnabled else { return }

@@ -4,7 +4,7 @@ Current Phase: Phase 4 (coach screens for a coach who also runs), story P4.1 coa
 Active Story: P4.1: five tabs for everyone; Athletes replaces Plan for a coach with no plan; My plan/Athletes segments otherwise.
 Next Recommended Story: P4.2 Coach Today: athletes first (Needs you today, Check in, On track), then the coach's own run.
 Blockers: None. Plan-setup move to Profile deferred from P4.1 to P4.2 (it still sits on the Athletes screen).
-Last Validation: Unit tests 1660 passed, 0 failed, 34 skipped; P4.1 renders in docs/qa/phase4.
+Last Validation: Unit tests 1660 passed, 0 failed, 36 skipped; agent review fix applied; renders in docs/qa/phase4.
 Last Updated: 2026-12-06
 
 # 2026-12-04: Light launch splash
