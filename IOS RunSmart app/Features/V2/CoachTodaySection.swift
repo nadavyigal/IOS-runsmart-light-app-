@@ -78,18 +78,27 @@ struct CoachTodayHost: View {
     }
 
     private func open(_ destination: CoachAthleteDestination, _ row: CoachTodayRow) {
+        guard let nextPath = Self.pathOpeningAthlete(destination, from: path, setup: setup) else { return }
         athletes.trackRowOpened(row)
-        path.append(destination)
+        path = nextPath
     }
 
     /// C7.10 AC8: a tapped coach push opens that athlete (day detail when the push names a day).
     private func openPendingPush() {
-        // Keep the push pending until delete confirmation can use the resolved plan mode.
-        guard setup.didLoad, let destination = router.pendingCoachDestination else { return }
+        guard let destination = router.pendingCoachDestination,
+              let nextPath = Self.pathOpeningAthlete(destination, from: NavigationPath(), setup: setup) else { return }
         router.pendingCoachDestination = nil
-        var fresh = NavigationPath()
-        fresh.append(destination)
-        path = fresh
+        path = nextPath
+    }
+
+    static func pathOpeningAthlete(
+        _ destination: CoachAthleteDestination, from path: NavigationPath, setup: CoachPlanSetupModel
+    ) -> NavigationPath? {
+        // Wait until delete confirmation can use the resolved plan mode.
+        guard setup.didLoad else { return nil }
+        var nextPath = path
+        nextPath.append(destination)
+        return nextPath
     }
 
     /// C7.6 AC5: a tapped evening summary pops to Coach Today and filters it to "Missed today" (T2).
@@ -122,8 +131,8 @@ private struct CoachTodayAthletesSection: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
-            // Athletes already on screen stay, as on the Athletes screen.
-            if athletes.ownerID == ownerID, athletes.updatedAt != nil { today }
+            // Keep cached rows only when the plan mode was already resolved.
+            if setup.didLoad, athletes.ownerID == ownerID, athletes.updatedAt != nil { today }
         } else if !setup.didLoad {
             ProgressView()
                 .tint(Color.accentPrimary)

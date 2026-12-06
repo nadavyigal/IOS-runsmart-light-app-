@@ -1,6 +1,6 @@
 ## 2026-12-06 — Route coach pushes from live eligibility and wait for plan scope
 
-A cold-launch push can arrive before a SwiftUI task copies the Coach Today flag into the router. Read the same live eligibility as the shell when routing the push. Hold athlete detail until plan setup loads so group-plan delete confirmations describe their scope. A failed runs read can leave a nonempty roster without status rows. Show Retry instead of an empty-roster message.
+A cold-launch push can arrive before a SwiftUI task copies the Coach Today flag into the router. Read the same live eligibility as the shell when routing the push. Use the same plan-setup guard for push and cached-row entry into athlete detail so group-plan delete confirmations describe their scope. A failed runs read can leave a nonempty roster without status rows. Show Retry instead of an empty-roster message.
 
 ## 2026-11-19 — LiveActivityIntent must compile into the app target
 
