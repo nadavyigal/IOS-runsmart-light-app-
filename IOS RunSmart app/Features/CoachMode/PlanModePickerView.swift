@@ -13,7 +13,7 @@ struct PlanModePickerView: View {
         ContentCard {
             VStack(alignment: .leading, spacing: 14) {
                 Text("How do you want to coach?")
-                    .font(.headingMD)
+                    .font(.headingMDScaled)
                     .foregroundStyle(Color.textPrimary)
                     .accessibilityAddTraits(.isHeader)
 
@@ -23,15 +23,15 @@ struct PlanModePickerView: View {
                     } label: {
                         HStack(alignment: .top, spacing: 12) {
                             Image(systemName: selection == mode ? "largecircle.fill.circle" : "circle")
-                                .font(.bodyLG)
+                                .font(.bodyLGScaled)
                                 .foregroundStyle(selection == mode ? Color.accentPrimary : Color.textSecondary)
                                 .padding(.top, 2)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(mode.title)
-                                    .font(.bodyLG.weight(.semibold))
+                                    .font(.bodyLGScaled.weight(.semibold))
                                     .foregroundStyle(Color.textPrimary)
                                 Text(mode.explanation)
-                                    .font(.bodyMD)
+                                    .font(.bodyMDScaled)
                                     .foregroundStyle(Color.textSecondary)
                                     .fixedSize(horizontal: false, vertical: true)
                             }
@@ -47,12 +47,12 @@ struct PlanModePickerView: View {
 
                 if locked {
                     Text(GroupPlanRules.lockedCaption)
-                        .font(.bodyMD.weight(.semibold))
+                        .font(.bodyMDScaled.weight(.semibold))
                         .foregroundStyle(Color.textSecondary)
                         .accessibilityIdentifier("coach-plan-mode-locked")
                 } else if let notice {
                     Text(notice)
-                        .font(.bodyMD)
+                        .font(.bodyMDScaled)
                         .foregroundStyle(Color.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityIdentifier("coach-plan-mode-notice")
@@ -60,8 +60,8 @@ struct PlanModePickerView: View {
 
                 if let errorMessage {
                     Text(errorMessage)
-                        .font(.bodyMD)
-                        .foregroundStyle(Color.accentHeart)
+                        .font(.bodyMDScaled)
+                        .foregroundStyle(Color.accentHeartText)
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityIdentifier("coach-plan-mode-error")
                 }
@@ -70,8 +70,7 @@ struct PlanModePickerView: View {
                     Button(action: onContinue) {
                         HStack {
                             if isSaving {
-                                ProgressView()
-                                    .tint(.black)
+                                ButtonSpinner()
                             }
                             Text("Continue")
                         }

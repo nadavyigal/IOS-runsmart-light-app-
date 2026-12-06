@@ -139,7 +139,7 @@ struct MyCoachView: View {
         guard note.isRunNote else {
             router.planFocusDate = note.weekStartDate(calendar: .current)
             router.activeSheet = nil
-            router.selectedTab = .plan
+            router.showMyPlan()
             return
         }
         openTask?.cancel()
@@ -290,7 +290,7 @@ struct LeaveCoachSheet: View {
             if let errorMessage = model.isOnline ? model.errorMessage : LeaveCoachCopy.offline {
                 Text(errorMessage)
                     .font(.callout.weight(.semibold))
-                    .foregroundStyle(Color.accentAmber)
+                    .foregroundStyle(Color.accentEnergyText)
                     .fixedSize(horizontal: false, vertical: true)
             }
 
@@ -300,6 +300,7 @@ struct LeaveCoachSheet: View {
                     if let onCancel { onCancel() } else { dismiss() }
                 }
                 .buttonStyle(.bordered)
+                .tint(Color.accentPrimary)
                 .disabled(model.isWorking)
                 .frame(maxWidth: .infinity)
 
@@ -312,8 +313,7 @@ struct LeaveCoachSheet: View {
                         Text("Leave \(coachName)")
                     }
                 }
-                .buttonStyle(.borderedProminent)
-                .tint(.red)
+                .buttonStyle(NeonButtonStyle(isDestructive: true))
                 .frame(maxWidth: .infinity)
                 .disabled(!model.isOnline || model.isWorking)
             }
@@ -381,12 +381,12 @@ struct CoachLinkNoticeCard: View {
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
             Text(verbatim: CoachRemovalCopy.notice(coach: notice.coachName))
-                .font(.bodyMD)
+                .font(.bodyMDScaled)
                 .foregroundStyle(Color.textPrimary)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
             Button(CoachRemovalCopy.noticeOK, action: onOK)
-                .font(.bodyMD.weight(.semibold))
+                .font(.bodyMDScaled.weight(.semibold))
                 .frame(minWidth: 44, minHeight: 44)
         }
         .padding(.leading, 14)

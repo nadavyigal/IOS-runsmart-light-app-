@@ -439,7 +439,7 @@ struct GuestValueFlowView: View {
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 12)
                             .background(profile.preferredDays.contains(day) ? Color.accentPrimary : Color.surfaceElevated)
-                            .foregroundStyle(profile.preferredDays.contains(day) ? Color.black : Color.textPrimary)
+                            .foregroundStyle(profile.preferredDays.contains(day) ? Color.onAccent : Color.textPrimary)
                             .clipShape(Circle())
                     }
                     .buttonStyle(.plain)
@@ -554,21 +554,21 @@ private struct GuestFirstWorkoutCard: View {
         VStack(alignment: .leading, spacing: 12) {
             Label("YOUR FIRST RECOMMENDED RUN", systemImage: "sparkles")
                 .font(.caption.bold())
-                .foregroundStyle(Color.black)
+                .foregroundStyle(Color.onAccent)
             HStack(alignment: .firstTextBaseline) {
                 VStack(alignment: .leading, spacing: 5) {
                     Text("\(workout.weekday) · \(workout.title)")
                         .font(.title3.bold())
                     Text(workout.detail)
                         .font(.caption)
-                        .foregroundStyle(Color.black.opacity(0.72))
+                        .foregroundStyle(Color.onAccent.opacity(0.85))
                 }
                 Spacer(minLength: 12)
                 Text(workout.distanceKm.formatted(.number.precision(.fractionLength(1))) + " km")
                     .font(.metricSM)
             }
         }
-        .foregroundStyle(Color.black)
+        .foregroundStyle(Color.onAccent)
         .padding(18)
         .background(Color.accentPrimary, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
         .shadow(color: Color.accentPrimary.opacity(0.25), radius: 18)

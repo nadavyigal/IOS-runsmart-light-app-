@@ -2,15 +2,68 @@ import SwiftUI
 
 // C8.5: what the athlete sees when a coach lock blocks a change (spec §C.5 P3–P5).
 
-/// P3 lock glyph with "Set by {Coach}".
+/// P3 lock glyph with "Set by {Coach}", or "From {Coach}" for a workout the coach created (C8.2 AC4).
+/// C8.4 (G7): "Edited by {Coach}" for a RunSmart workout the coach changed, "Rest (from {Coach})"
+/// for a day the coach cleared, and a 48 h "Updated" pill beside the permanent tag.
 struct CoachLockTag: View {
     var coachName: String
+    var fromCoach = false
+    var edited = false
+    var rest = false
+    var recentlyUpdated = false
+    /// C8.15 AC3: the athlete skipped or moved this coach-set row.
+    var changedByYou = false
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    static func text(coachName: String, fromCoach: Bool, edited: Bool, rest: Bool, changedByYou: Bool = false) -> String {
+        let base: String
+        if rest {
+            base = CoachWorkoutCopy.restFrom(coachName)
+        } else if fromCoach {
+            base = CoachWorkoutCopy.fromCoach(coachName)
+        } else if edited {
+            base = CoachWorkoutCopy.editedBy(coachName)
+        } else {
+            base = CoachLockCopy.setBy(coach: coachName)
+        }
+        return changedByYou && !rest ? "\(base) · \(AthleteCoachWorkoutCopy.changedByYou)" : base
+    }
 
     var body: some View {
-        Label(CoachLockCopy.setBy(coach: coachName), systemImage: "lock.fill")
-            .font(.caption.weight(.semibold))
-            .foregroundStyle(Color.textSecondary)
-            .accessibilityIdentifier("coachLock.tag")
+        // The "Updated" pill goes under the tag at accessibility sizes.
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
+            : AnyLayout(HStackLayout(spacing: 6))
+        layout {
+            Label(Self.text(coachName: coachName, fromCoach: fromCoach, edited: edited, rest: rest,
+                            changedByYou: changedByYou),
+                  systemImage: "lock.fill")
+                .font(.caption.weight(.bold))
+                .foregroundStyle(Color.accentRecoveryText)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+                .background(Color.accentRecovery.opacity(0.16), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .accessibilityIdentifier("coachLock.tag")
+            if recentlyUpdated {
+                Text(CoachWorkoutCopy.updatedPill)
+                    .font(.caption2.weight(.bold))
+                    .foregroundStyle(Color.onAccent)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .fixedSize()
+                    .background(Color.accentPrimary, in: Capsule())
+                    .accessibilityIdentifier("coachLock.updated")
+            }
+        }
+    }
+}
+
+extension CoachLockTag {
+    /// The tag for one athlete row.
+    init(coachName: String, workout: WorkoutSummary) {
+        self.init(coachName: coachName, fromCoach: workout.coachCreated, edited: workout.coachEdited,
+                  rest: workout.coachRest, recentlyUpdated: workout.showsCoachUpdatedPill(),
+                  changedByYou: workout.athleteChange != nil)
     }
 }
 
@@ -21,11 +74,12 @@ struct CoachLockedWorkoutNotice: View {
     var coachName: String
 
     var body: some View {
-        GlassCard {
+        ContentCard {
             VStack(alignment: .leading, spacing: 12) {
                 CoachLockTag(coachName: coachName)
                 Text(workout.title)
                     .font(.title3.bold())
+                    .foregroundStyle(Color.textPrimary)
                 Text(CoachLockCopy.workoutLocked(coach: coachName))
                     .font(.callout)
                     .foregroundStyle(Color.textSecondary)
@@ -67,7 +121,7 @@ struct CoachPlanLockedBlock: View {
         .padding(24)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Color.surfaceCard.ignoresSafeArea())
-        .preferredColorScheme(.dark)
+        .preferredColorScheme(.light)
         .accessibilityIdentifier("coachLock.planBlock")
     }
 }

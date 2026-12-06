@@ -5,11 +5,14 @@ struct ProfileTabView: View {
     @Environment(\.coachAssistantActive) private var coachAssistantActive
     @EnvironmentObject private var router: AppRouter
     @EnvironmentObject private var session: SupabaseSession
+    /// P4.2: coaches get the Coaching section (the plan-setup question moved here).
+    @EnvironmentObject private var coachMode: CoachModeStore
 
     @State private var runner = RunnerProfile(name: "", goal: "Loading", streak: "--", level: "--", totalRuns: 0, totalDistance: 0, totalTime: "0h 0m")
     @State private var achievements: [Achievement] = []
     @State private var deviceStatuses: [ConnectedDeviceStatus] = []
     @State private var recentRuns: [RecordedRun] = []
+    @State private var optimization: ProfileOptimizationSummary = .loading
     @State private var challenge: ChallengeSummary = .loading
     @State private var navPath: [SecondaryDestination] = []
     @State private var showStravaSheet = false
@@ -25,6 +28,9 @@ struct ProfileTabView: View {
 
                     identityHeader
                     statsBar
+                    if RunSmartFeatures.coachModeEnabled, coachMode.isCoach {
+                        CoachingSetupSection()
+                    }
                     connectedSection
                     trainingDataCard
                     coachSettingsGrid
@@ -65,13 +71,18 @@ struct ProfileTabView: View {
         async let statusesTask = services.deviceStatuses()
         async let runsTask = services.recentRuns()
         async let challengeTask = services.activeChallenge()
-        (runner, achievements, deviceStatuses, recentRuns, challenge) = await (
+        async let historyTask = TrainingAnalyticsHistory.load(from: services)
+        let history: TrainingAnalyticsHistory
+        (runner, achievements, deviceStatuses, recentRuns, challenge, history) = await (
             runnerTask,
             achievementsTask,
             statusesTask,
             runsTask,
-            challengeTask
+            challengeTask,
+            historyTask
         )
+        // 120-day history: best 5 km (90 days), 8 weeks of consistency, base load.
+        optimization = history.optimizationSummary(goal: runner.goal)
     }
 
     private func refreshProfileData() {
@@ -270,9 +281,10 @@ struct ProfileTabView: View {
             VStack(alignment: .leading, spacing: 12) {
                 SectionLabel(title: "Coach Optimizing For")
                 HStack(spacing: 10) {
-                    ProfileOptimizationTile(title: runner.goal, value: "49:12 -> 46:30", detail: "Target PR", symbol: "chart.line.uptrend.xyaxis", tint: .accentPrimary)
-                    ProfileOptimizationTile(title: "Consistency", value: "92%", detail: "On track", symbol: "chart.bar.fill", tint: .accentSuccess)
-                    ProfileOptimizationTile(title: "Recovery", value: "85%", detail: "Optimal", symbol: "heart", tint: .accentPrimary)
+                    // Real values only (Stage 4): best 5 km, active weeks, base load.
+                    ProfileOptimizationTile(tile: optimization.goal, symbol: "chart.line.uptrend.xyaxis", tint: .accentPrimary)
+                    ProfileOptimizationTile(tile: optimization.consistency, symbol: "chart.bar.fill", tint: .accentSuccess)
+                    ProfileOptimizationTile(tile: optimization.base, symbol: "waveform.path.ecg", tint: .accentPrimary)
                 }
             }
         }
@@ -505,11 +517,13 @@ private struct ProfileActionTile: View {
 }
 
 private struct ProfileOptimizationTile: View {
-    var title: String
-    var value: String
-    var detail: String
+    var tile: ProfileOptimizationSummary.Tile
     var symbol: String
     var tint: Color
+
+    private var title: String { tile.title }
+    private var value: String { tile.value }
+    private var detail: String { tile.detail }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -521,8 +535,12 @@ private struct ProfileOptimizationTile: View {
             Image(systemName: symbol)
                 .foregroundStyle(tint)
                 .frame(height: 28)
-            RunSmartSparkline(values: [2, 4, 3, 5, 7, 6, 8], tint: tint)
-                .frame(height: 28)
+            if let values = tile.sparkline {
+                RunSmartSparkline(values: values, tint: tint)
+                    .frame(height: 28)
+            } else {
+                Color.clear.frame(height: 28)
+            }
             Text(value)
                 .font(.bodyMD.weight(.semibold))
                 .lineLimit(1)
@@ -538,7 +556,7 @@ private struct ProfileOptimizationTile: View {
     }
 }
 
-private struct ConnectedServiceTile: View {
+struct ConnectedServiceTile: View {
     var title: String
     var detail: String
     var status: String
@@ -548,6 +566,11 @@ private struct ConnectedServiceTile: View {
     var showsStatusDot = true
     var statusTint: Color? = nil
     var action: () -> Void
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    /// At accessibility sizes the status moves under the detail and the text wraps,
+    /// so "Garmin" and "Disconnected" are never cut to "Gar…" (release hand test 2026-12-04).
+    private var isLargeType: Bool { typeSize.isAccessibilitySize }
 
     var body: some View {
         Button(action: action) {
@@ -572,31 +595,23 @@ private struct ConnectedServiceTile: View {
                     Text(title)
                         .font(.bodyMD.weight(.semibold))
                         .foregroundStyle(Color.textPrimary)
-                        .lineLimit(1)
+                        .lineLimit(isLargeType ? nil : 1)
                         .minimumScaleFactor(0.72)
                     Text(detail)
                         .font(.caption)
                         .foregroundStyle(Color.textSecondary)
-                        .lineLimit(1)
+                        .lineLimit(isLargeType ? nil : 1)
+                    if isLargeType { statusLabel }
                 }
-                Spacer()
-                HStack(spacing: 6) {
-                    if showsStatusDot {
-                        Circle()
-                            .fill(resolvedStatusTint)
-                            .frame(width: 7, height: 7)
-                    }
-                    Text(status)
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(resolvedStatusTint)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.72)
-                }
+                .fixedSize(horizontal: false, vertical: isLargeType)
+                Spacer(minLength: 4)
+                if !isLargeType { statusLabel }
                 Image(systemName: "chevron.right")
                     .font(.caption.bold())
                     .foregroundStyle(Color.textSecondary)
             }
             .padding(.horizontal, 12)
+            .padding(.vertical, isLargeType ? 10 : 0)
             .frame(maxWidth: .infinity, minHeight: 56)
             .background(Color.surfaceCard.opacity(0.78), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Color.border, lineWidth: 1))
@@ -604,9 +619,28 @@ private struct ConnectedServiceTile: View {
         .buttonStyle(.plain)
     }
 
+    private var statusLabel: some View {
+        HStack(spacing: 6) {
+            if showsStatusDot {
+                Circle()
+                    .fill(resolvedStatusTint)
+                    .frame(width: 7, height: 7)
+            }
+            Text(status)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(resolvedStatusTint)
+                .lineLimit(isLargeType ? nil : 1)
+                .minimumScaleFactor(isLargeType ? 1 : 0.72)
+                .fixedSize(horizontal: false, vertical: isLargeType)
+        }
+    }
+
     private var resolvedStatusTint: Color {
         if let statusTint { return statusTint }
-        return status.lowercased().contains("connected") || status == "On" ? .accentPrimary : .textSecondary
+        let lowered = status.lowercased()
+        // "Disconnected" contains "connected", so rule it out first.
+        if lowered.contains("disconnect") || lowered.contains("not connected") { return .textSecondary }
+        return lowered.contains("connected") || status == "On" ? .accentPrimary : .textSecondary
     }
 }
 

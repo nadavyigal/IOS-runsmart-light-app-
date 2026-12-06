@@ -11,6 +11,20 @@ enum ActivityConsolidationService {
         groups(for: runs, calendar: calendar).map(\.canonicalRun)
     }
 
+    /// Days of history the analytics read. Run load's base needs 120 days
+    /// (`TrainingLoadCalculator.historyDays`), which also covers the 90-day
+    /// threshold estimate. A shorter list makes missing history read as rest.
+    static let analyticsLookbackDays = 120
+
+    /// Consolidated, user-visible runs from the analytics window (not the 14-day screen list).
+    static func analyticsRuns(
+        _ runs: [RecordedRun],
+        now: Date = Date(),
+        calendar: Calendar = .current
+    ) -> [RecordedRun] {
+        userVisibleRecentRuns(runs, now: now, lookbackDays: analyticsLookbackDays, calendar: calendar)
+    }
+
     static func userVisibleRecentRuns(
         _ runs: [RecordedRun],
         now: Date = Date(),

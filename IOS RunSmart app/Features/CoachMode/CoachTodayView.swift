@@ -23,9 +23,9 @@ private enum CoachTodayItem: Identifiable {
     case skeleton(Int)
     case errorNoCache
     case empty
-    case groupHeader(CoachTodayGroup, total: Int)
+    case groupHeader(CoachTodaySection, total: Int)
     case row(CoachTodayRow)
-    case showAll(CoachTodayGroup, total: Int)
+    case showAll(CoachTodaySection, total: Int)
     /// C7.6 T2: "Missed today · {n}" with ✕ "Show all".
     case filterChip(String)
     /// C7.6 T2: everyone on the 20:00 list has logged a run since.
@@ -54,7 +54,7 @@ private enum CoachTodayItem: Identifiable {
     }
 }
 
-/// Rows shown in a group before "Show all {n}" (UX spec A.7 item 10).
+/// Rows shown in a section before "Show all {n}" (UX spec A.7 item 10).
 let coachTodayGroupLimit = 8
 
 struct CoachTodayView: View {
@@ -67,8 +67,8 @@ struct CoachTodayView: View {
     let open: (CoachTodayRow) -> Void
     let retry: () async -> Void
 
-    @State private var expandedGroups: Set<CoachTodayGroup> = []
-    @State private var fullGroups: Set<CoachTodayGroup> = []
+    @State private var expandedGroups: Set<CoachTodaySection> = []
+    @State private var fullGroups: Set<CoachTodaySection> = []
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.locale) private var locale
 
@@ -115,7 +115,8 @@ struct CoachTodayView: View {
             return list
         }
 
-        let groups = snapshot.groups
+        // P4.2: Needs you today, Check in, On track.
+        let groups = snapshot.sections
         for group in groups {
             let rows = snapshot.rows(in: group)
             list.append(.groupHeader(group, total: rows.count))
@@ -134,9 +135,9 @@ struct CoachTodayView: View {
         return "Today, " + formatter.string(from: Date())
     }
 
-    /// Groups that need the coach are always open. The others start collapsed, except when a group is
-    /// the only one on screen (nobody has a plan yet), where a collapsed header would leave a blank screen.
-    private func isExpanded(_ group: CoachTodayGroup, onlyGroup: Bool) -> Bool {
+    /// Needs you today and Check in are always open. On track starts collapsed, except when it is the
+    /// only section on screen, where a collapsed header would leave a blank screen.
+    private func isExpanded(_ group: CoachTodaySection, onlyGroup: Bool) -> Bool {
         !group.startsCollapsed || onlyGroup || expandedGroups.contains(group)
     }
 
@@ -150,7 +151,7 @@ struct CoachTodayView: View {
                 model.applyPendingUpdate()
             } label: {
                 Text("New updates · Refresh")
-                    .font(.labelLG)
+                    .font(.labelLGScaled.weight(.semibold))
                     .foregroundStyle(Color.accentPrimary)
                     .padding(.horizontal, 16)
                     .frame(minHeight: 44)
@@ -191,10 +192,13 @@ struct CoachTodayView: View {
                 flagStore.undo(flagID)
             } label: {
                 Text(RunFlagCopy.markedHandledToast)
-                    .font(.labelLG)
-                    .foregroundStyle(Color.textPrimary)
+                    .font(.labelLGScaled.weight(.semibold))
+                    .foregroundStyle(Color.surfaceCard)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 20)
+                    .padding(.vertical, 10)
                     .frame(maxWidth: .infinity, minHeight: 44)
-                    .background(Color.surfaceElevated, in: Capsule())
+                    .background(Color.textPrimary, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
             }
             .buttonStyle(.plain)
             .accessibilityHint("Undo marks the flag open again")
@@ -209,14 +213,14 @@ struct CoachTodayView: View {
         case .header(let title, let summary, let detail):
             VStack(alignment: .leading, spacing: 4) {
                 Text(title)
-                    .font(.headingLG)
+                    .font(.headingLGScaled)
                     .foregroundStyle(Color.textPrimary)
                     .accessibilityAddTraits(.isHeader)
                 if let summary {
-                    Text(summary).font(.bodyLG).foregroundStyle(Color.textPrimary)
+                    Text(summary).font(.bodyLGScaled).foregroundStyle(Color.textPrimary)
                 }
                 if let detail {
-                    Text(detail).font(.bodyMD).foregroundStyle(Color.textSecondary)
+                    Text(detail).font(.bodyMDScaled).foregroundStyle(Color.textSecondary)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -236,7 +240,7 @@ struct CoachTodayView: View {
         case .empty:
             ContentCard {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("No athletes yet").font(.headingMD).foregroundStyle(Color.textPrimary)
+                    Text("No athletes yet").font(.headingMDScaled).foregroundStyle(Color.textPrimary)
                     Text("Share your invite link. Athletes show up here once they join.")
                         .foregroundStyle(Color.textSecondary)
                     if let onShareInvite {
@@ -255,9 +259,10 @@ struct CoachTodayView: View {
                     markHandled: row.flags.isEmpty ? nil : { model.markHandled(row) }
                 )
                 // C7.16: under the row, outside its button, so the praise buttons are their own targets.
-                if !row.milestones.isEmpty {
+                // P4.2: "Quiet 3 days" is inside the card, so only tags to praise are here.
+                if !row.praiseMilestones.isEmpty {
                     CoachMilestoneStrip(
-                        athleteName: row.name, milestones: row.milestones,
+                        athleteName: row.name, milestones: row.praiseMilestones,
                         isReacted: model.isReacted, hasFailed: model.reactionFailed,
                         react: { model.react(to: $0, with: $1) }
                     )
@@ -268,7 +273,7 @@ struct CoachTodayView: View {
         case .filterEmptied:
             ContentCard {
                 Text(CoachTodayFilterCopy.emptied)
-                    .font(.bodyLG)
+                    .font(.bodyLGScaled)
                     .foregroundStyle(Color.textPrimary)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -278,7 +283,7 @@ struct CoachTodayView: View {
                 fullGroups.insert(group)
             } label: {
                 Text("Show all \(total)")
-                    .font(.labelLG)
+                    .font(.labelLGScaled.weight(.semibold))
                     .foregroundStyle(Color.accentPrimary)
                     .frame(maxWidth: .infinity, minHeight: 44)
             }
@@ -289,7 +294,7 @@ struct CoachTodayView: View {
     private func filterChip(_ title: String) -> some View {
         HStack(spacing: 8) {
             Text(title)
-                .font(.labelLG)
+                .font(.labelLGScaled.weight(.semibold))
                 .foregroundStyle(Color.textPrimary)
                 .accessibilityAddTraits(.isHeader)
             Spacer(minLength: 8)
@@ -297,7 +302,7 @@ struct CoachTodayView: View {
                 model.todayFilter = nil
             } label: {
                 Label(CoachTodayFilterCopy.showAll, systemImage: "xmark")
-                    .font(.labelLG)
+                    .font(.labelLGScaled.weight(.semibold))
                     .foregroundStyle(Color.accentPrimary)
                     .padding(.horizontal, 14)
                     .frame(minHeight: 44)
@@ -319,7 +324,7 @@ struct CoachTodayView: View {
     /// Non-dismissable (UX spec A.5, offline).
     private func strip(_ text: String) -> some View {
         Text(text)
-            .font(.labelLG)
+            .font(.labelLGScaled.weight(.semibold))
             .foregroundStyle(Color.textSecondary)
             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
             .padding(.horizontal, 12)
@@ -327,15 +332,15 @@ struct CoachTodayView: View {
     }
 
     @ViewBuilder
-    private func groupHeader(_ group: CoachTodayGroup, total: Int) -> some View {
+    private func groupHeader(_ group: CoachTodaySection, total: Int) -> some View {
         let title = group.title(count: total)
-        if group.startsCollapsed, total > 0, model.today?.groups.count != 1 {
+        if group.startsCollapsed, total > 0, model.today?.sections.count != 1 {
             let open = expandedGroups.contains(group)
             Button {
                 toggle(group)
             } label: {
                 HStack {
-                    Text(title).font(.headingMD).foregroundStyle(Color.textPrimary)
+                    Text(title).font(.headingMDScaled).foregroundStyle(Color.textPrimary)
                     Spacer()
                     // The chevron mirrors in RTL; "forward" and "down" are direction-neutral names.
                     Image(systemName: open ? "chevron.down" : "chevron.forward")
@@ -349,14 +354,14 @@ struct CoachTodayView: View {
             .accessibilityValue(open ? "Expanded" : "Collapsed")
         } else {
             Text(title)
-                .font(.headingMD)
+                .font(.headingMDScaled)
                 .foregroundStyle(Color.textPrimary)
                 .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                 .accessibilityAddTraits(.isHeader)
         }
     }
 
-    private func toggle(_ group: CoachTodayGroup) {
+    private func toggle(_ group: CoachTodaySection) {
         let change = {
             if expandedGroups.contains(group) { expandedGroups.remove(group) } else { expandedGroups.insert(group) }
         }
@@ -432,7 +437,7 @@ struct CoachTodayRowView: View {
             ContentCard {
                 HStack(alignment: .top, spacing: 12) {
                     Text(LeaveCoachCopy.monogram(for: row.name))
-                        .font(.labelLG)
+                        .font(.labelLGScaled.weight(.semibold))
                         .foregroundStyle(Color.accentPrimary)
                         .frame(width: 44, height: 44)
                         .background(Color.surfaceElevated, in: Circle())
@@ -446,23 +451,24 @@ struct CoachTodayRowView: View {
                         if let preview = row.flagPreview {
                             // The athlete's own words, coach-only, in their own direction (C7.15).
                             Text(verbatim: preview)
-                                .font(.bodyMD)
+                                .font(.bodyMDScaled)
                                 .foregroundStyle(Color.textPrimary)
                                 .naturalTextDirection(preview)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                         Text(row.todayLine)
-                            .font(.bodyMD)
+                            .font(.bodyMDScaled)
                             .foregroundStyle(Color.textSecondary)
                             .fixedSize(horizontal: false, vertical: true)
                         if needsLatestApp {
                             // Same mixed-version line as the roster (C7.0 AC6).
                             Text(CoachAthleteUpdateCopy.needsUpdate(row.name))
-                                .font(.bodyMD)
+                                .font(.bodyMDScaled)
                                 .foregroundStyle(Color.textSecondary)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                         daysLine
+                        if row.isQuiet { quietPill }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
@@ -489,9 +495,22 @@ struct CoachTodayRowView: View {
     }
 
     private var spokenLabel: String {
-        needsLatestApp
-            ? row.spokenSentence + " " + CoachAthleteUpdateCopy.needsUpdate(row.name)
-            : row.spokenSentence
+        var label = row.spokenSentence
+        if needsLatestApp { label += " " + CoachAthleteUpdateCopy.needsUpdate(row.name) }
+        if row.isQuiet { label += " " + CoachTodayRowCopy.quietSpoken }
+        return label
+    }
+
+    /// P4.2: "Quiet 3 days · only you see this", inside the card (board CoachToday).
+    private var quietPill: some View {
+        Label(CoachTodayRowCopy.quiet, systemImage: CoachMilestoneKind.quiet3Days.icon)
+            .font(.labelLGScaled.weight(.semibold))
+            .foregroundStyle(Color.textSecondary)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 5)
+            .background(Color.surfaceElevated, in: Capsule())
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.top, 2)
     }
 
     @ViewBuilder
@@ -501,12 +520,12 @@ struct CoachTodayRowView: View {
         layout {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text(row.name)
-                    .font(.bodyLG.weight(.semibold))
+                    .font(.bodyLGScaled.weight(.semibold))
                     .foregroundStyle(Color.textPrimary)
                 if let newLabel = row.newLabel {
                     // Pairs with the dot on the monogram (UX spec A.3 item 4).
                     Text(newLabel)
-                        .font(.labelSM)
+                        .font(.labelSMScaled)
                         .foregroundStyle(Color.accentPrimary)
                         .fixedSize()
                 }
@@ -515,11 +534,11 @@ struct CoachTodayRowView: View {
             if let reason = row.reason, let chip = row.chipText {
                 // Icon plus text: the chip never relies on color.
                 Label(chip, systemImage: reason.icon)
-                    .font(.labelLG)
-                    .foregroundStyle(reason.color)
+                    .font(.labelLGScaled.weight(.semibold))
+                    .foregroundStyle(Color.chipText(for: reason.color))
                     .padding(.horizontal, 8)
                     .padding(.vertical, 6)
-                    .background(reason.color.opacity(0.12), in: Capsule())
+                    .background(reason.color.opacity(0.16), in: Capsule())
             }
         }
     }
@@ -536,34 +555,48 @@ struct CoachTodayRowView: View {
     private var daysLine: some View {
         if textOnlyDays {
             VStack(alignment: .leading, spacing: 2) {
-                Text(row.daysSummaryText).font(.bodyMD).foregroundStyle(Color.textPrimary)
+                Text(row.daysSummaryText).font(.bodyMDScaled).foregroundStyle(Color.textPrimary)
                 progress
             }
         } else {
-            let layout = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
-                : AnyLayout(HStackLayout(alignment: .center, spacing: 8))
-            layout {
+            // P4.2: the week in words on its own line, then the days, so the letters never get squeezed.
+            VStack(alignment: .leading, spacing: 6) {
+                progress
                 // Oldest at the leading edge, today at the trailing edge. An HStack mirrors in RTL.
                 HStack(spacing: 6) {
                     ForEach(row.days) { day in
-                        Image(systemName: day.state.glyph)
-                            .font(.system(size: 15, weight: day.state == .planned ? .heavy : .semibold))
-                            .foregroundStyle(day.state.color)
-                            .frame(width: 20, height: 20)
+                        VStack(spacing: 2) {
+                            Text(verbatim: day.letter)
+                                .font(.system(size: 11, weight: .bold))
+                                .foregroundStyle(day.id == row.days.last?.id ? Color.accentPrimary : Color.textSecondary)
+                                .fixedSize()
+                            Image(systemName: day.state.glyph)
+                                .font(.system(size: 15, weight: day.state == .planned ? .heavy : .semibold))
+                                .foregroundStyle(Color.chipText(for: day.state.color))
+                                .frame(width: 20, height: 20)
+                        }
+                        .frame(width: 20)
                     }
                 }
-                if !stacked { Spacer(minLength: 8) }
-                progress
+                .fixedSize()
             }
         }
     }
 
     @ViewBuilder
     private var progress: some View {
-        if let text = row.weekProgress {
-            Text(text).font(.labelSM).foregroundStyle(Color.textSecondary)
+        // P4.2: the week in words, "0 of 3 this week, missed Tue".
+        if let text = row.weekLine {
+            Text(text).font(.labelSMScaled).foregroundStyle(Color.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
+}
+
+/// P4.2 copy for the Coach Today card.
+enum CoachTodayRowCopy {
+    static let quiet = "Quiet 3 days · only you see this"
+    static let quietSpoken = "Quiet 3 days. Only you see this."
 }
 
 /// C7.4: "Mark handled" as a long-press menu item and a VoiceOver custom action, on flag rows only.

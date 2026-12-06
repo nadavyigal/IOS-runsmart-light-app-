@@ -50,7 +50,7 @@ struct RunSmartWeeklyProvider: TimelineProvider {
 struct RunSmartWeeklyWidgetView: View {
     let entry: RunSmartWeeklyEntry
 
-    private static let lime = Color(red: 0.800, green: 1.000, blue: 0.000)
+    private static let berry = Color(red: 0.824, green: 0.212, blue: 0.412)
     private static let muted = Color.white.opacity(0.62)
 
     private var content: RunSmartWeeklyWidgetContent { entry.content }
@@ -60,7 +60,7 @@ struct RunSmartWeeklyWidgetView: View {
             Text(content.isRunInProgress ? "RUN IN PROGRESS" : "THIS WEEK")
                 .font(.caption2.weight(.bold))
                 .tracking(0.6)
-                .foregroundStyle(content.isRunInProgress ? Self.lime : Self.muted)
+                .foregroundStyle(content.isRunInProgress ? Self.berry : Self.muted)
 
             Spacer(minLength: 6)
 
@@ -90,7 +90,7 @@ struct RunSmartWeeklyWidgetView: View {
                     Circle().stroke(Color.white.opacity(0.16), lineWidth: 6)
                     Circle()
                         .trim(from: 0, to: progress)
-                        .stroke(Self.lime, style: StrokeStyle(lineWidth: 6, lineCap: .round))
+                        .stroke(Self.berry, style: StrokeStyle(lineWidth: 6, lineCap: .round))
                         .rotationEffect(.degrees(-90))
                     Text("\(Int((progress * 100).rounded()))%")
                         .font(.caption.weight(.bold).monospacedDigit())

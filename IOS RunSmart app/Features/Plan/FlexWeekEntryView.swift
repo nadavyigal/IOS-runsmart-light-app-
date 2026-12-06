@@ -87,14 +87,15 @@ struct FlexWeekEntryView: View {
         async let weekTask = services.weeklyPlan()
         async let todayTask = services.todayRecommendation()
         async let recoveryTask = services.recoverySnapshot()
-        async let runsTask = services.recentRuns()
-        let (week, today, recovery, runs) = await (weekTask, todayTask, recoveryTask, runsTask)
+        // 120-day history, not the 14-day list: missing weeks must not read as rest.
+        async let historyTask = TrainingAnalyticsHistory.load(from: services)
+        let (week, today, recovery, history) = await (weekTask, todayTask, recoveryTask, historyTask)
 
         currentWeek = week
         readinessContext = ReadinessContext.make(
             recovery: recovery,
             recommendation: today,
-            load: TrainingLoadCalculator.snapshot(runs: runs)
+            load: history.loadMetrics()
         )
         loadFailed = week.isEmpty
         isLoading = false
@@ -102,50 +103,55 @@ struct FlexWeekEntryView: View {
 }
 
 struct FlexWeekAdjustPill: View {
+    @Environment(\.coachAssistantActive) private var coachAssistantActive
     var onTap: () -> Void
+
+    /// "AI Coach" alone; next to a human coach the AI goes by the app name.
+    private var aiName: String {
+        coachAssistantActive ? RunSmartBrand.appName : "AI Coach"
+    }
 
     var body: some View {
         Button(action: onTap) {
             HStack(spacing: 12) {
                 Image(systemName: "calendar.badge.clock")
-                    .font(.bodyMD.weight(.bold))
+                    .font(.system(size: 18, weight: .semibold))
                     .foregroundStyle(Color.accentPrimary)
-                    .frame(width: 34, height: 34)
-                    .background(Color.accentPrimary.opacity(0.14), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .frame(width: 40, height: 40)
+                    .background(Color.accentPrimarySoft, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .accessibilityHidden(true)
 
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Need to adjust?")
-                        .font(.bodyMD.weight(.semibold))
+                    Text("Life got in the way?")
+                        .font(.headingMD.weight(.bold))
                         .foregroundStyle(Color.textPrimary)
-                    Text("Tell Coach what changed and rewrite this week.")
-                        .font(.caption.weight(.semibold))
+                    Text("\(aiName) rewrites the rest of this week.")
+                        .font(.labelLG.weight(.regular))
                         .foregroundStyle(Color.textSecondary)
-                        .lineLimit(2)
-                        .minimumScaleFactor(0.82)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
 
                 Spacer(minLength: 0)
 
-                Text("Flex Week")
-                    .font(.caption.weight(.black))
-                    .foregroundStyle(Color.black)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 6)
+                Text("Flex week")
+                    .font(.bodySM.weight(.heavy))
+                    .foregroundStyle(Color.onAccent)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 8)
                     .background(Color.accentPrimary, in: Capsule())
-
-                Image(systemName: "chevron.right")
-                    .font(.caption.weight(.bold))
-                    .foregroundStyle(Color.textTertiary)
+                    .fixedSize()
             }
-            .padding(14)
-            .background(Color.surfaceElevated.opacity(0.88), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .padding(.horizontal, 16)
+            .padding(.vertical, 14)
+            .background(Color.surfaceCard, in: RoundedRectangle(cornerRadius: RunSmartRadius.md, style: .continuous))
             .overlay(
-                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                RoundedRectangle(cornerRadius: RunSmartRadius.md, style: .continuous)
                     .stroke(Color.border, lineWidth: 1)
             )
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("Need to adjust? Open Flex Week")
+        .accessibilityLabel("Life got in the way? Open Flex week")
     }
 }
 
@@ -153,21 +159,12 @@ struct FlexWeekTodayLink: View {
     var onTap: () -> Void
 
     var body: some View {
-        Button(action: onTap) {
-            HStack(spacing: 8) {
-                Image(systemName: "figure.run.circle")
-                    .font(.bodyMD.weight(.semibold))
-                Text("Not feeling 100%?")
-                    .font(.bodyMD.weight(.semibold))
-                Spacer(minLength: 0)
-                Image(systemName: "chevron.right")
-                    .font(.caption.weight(.bold))
-            }
-            .foregroundStyle(Color.accentRecovery)
-            .padding(.horizontal, 4)
-            .frame(minHeight: 44)
+        NudgeRow(text: "Not feeling 100%? Reshape the rest of this week.", actionTitle: "Adjust", action: onTap) {
+            Image(systemName: "calendar")
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(Color.accentPrimary)
+                .accessibilityHidden(true)
         }
-        .buttonStyle(.plain)
         .accessibilityLabel("Not feeling 100 percent? Adjust your week")
     }
 }
@@ -179,6 +176,6 @@ struct FlexWeekTodayLink: View {
         onDismiss: {}
     )
     .environment(\.runSmartServices, MockRunSmartServices())
-    .preferredColorScheme(.dark)
+    .preferredColorScheme(.light)
 }
 #endif

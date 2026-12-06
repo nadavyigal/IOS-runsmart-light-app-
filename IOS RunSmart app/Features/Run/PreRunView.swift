@@ -14,6 +14,10 @@ struct PreRunView: View {
     var onStartWithoutGPS: () -> Void = {}
     var onRoute: () -> Void
     var onAudio: () -> Void
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    /// At accessibility sizes rows stack and text wraps instead of truncating (release hand test 2026-12-04).
+    private var isLargeType: Bool { typeSize.isAccessibilitySize }
 
     var body: some View {
         GeometryReader { proxy in
@@ -29,18 +33,23 @@ struct PreRunView: View {
                                 SectionLabel(title: "Ready")
                                 Text(plannedWorkout?.title ?? "Free Run")
                                     .font(.displayMD)
-                                    .lineLimit(1)
+                                    .lineLimit(isLargeType ? nil : 1)
                                     .minimumScaleFactor(0.72)
+                                    .fixedSize(horizontal: false, vertical: isLargeType)
                                 Text(workoutDetail)
                                     .font(.metricSM)
                                     .foregroundStyle(Color.accentPrimary)
-                                    .lineLimit(1)
+                                    .lineLimit(isLargeType ? nil : 1)
                                     .minimumScaleFactor(0.78)
+                                    .fixedSize(horizontal: false, vertical: isLargeType)
                             }
 
-                            HStack(alignment: .center, spacing: 16) {
+                            let startLayout = isLargeType
+                                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 14))
+                                : AnyLayout(HStackLayout(alignment: .center, spacing: 16))
+                            startLayout {
                                 StartRunButton(title: startTitle, isWaiting: phase == .requestingPermission || phase == .acquiringLocation, action: onStart)
-                                Spacer()
+                                if !isLargeType { Spacer() }
                                 VStack(alignment: .leading, spacing: 9) {
                                     Label("GPS route", systemImage: "location.fill")
                                     Label("Pace", systemImage: "timer")
@@ -48,7 +57,7 @@ struct PreRunView: View {
                                 }
                                 .font(.bodyMD.weight(.semibold))
                                 .foregroundStyle(Color.textSecondary)
-                                .frame(width: 132, alignment: .leading)
+                                .frame(width: isLargeType ? nil : 132, alignment: .leading)
                             }
 
                             if phase == .acquiringLocation {
@@ -59,7 +68,10 @@ struct PreRunView: View {
                                 )
                             }
 
-                            HStack(spacing: 10) {
+                            let optionLayout = isLargeType
+                                ? AnyLayout(VStackLayout(spacing: 10))
+                                : AnyLayout(HStackLayout(spacing: 10))
+                            optionLayout {
                                 RunOptionButton(title: "Route", symbol: "map.fill", tint: .accentRecovery, action: onRoute)
                                 RunOptionButton(title: "Audio", symbol: "speaker.wave.2.fill", tint: .accentPrimary, action: onAudio)
                             }
@@ -102,7 +114,7 @@ struct PreRunView: View {
                 .frame(maxWidth: .infinity, minHeight: proxy.size.height, alignment: .top)
             }
         }
-        .background(Color.black.opacity(0.52).ignoresSafeArea())
+        .background(Color.surfaceBase.ignoresSafeArea())
     }
 
     private var workoutDetail: String {
@@ -182,7 +194,9 @@ private struct RunOptionButton: View {
                         .foregroundStyle(tint)
                     Text(title)
                         .font(.bodyMD.weight(.semibold))
-                    Spacer()
+                        .lineLimit(1)
+                        .layoutPriority(1)
+                    Spacer(minLength: 4)
                     Image(systemName: "chevron.right")
                         .foregroundStyle(Color.textTertiary)
                 }
@@ -242,7 +256,7 @@ private struct StartRunButton: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.72)
             }
-            .foregroundStyle(Color.black)
+            .foregroundStyle(Color.onAccent)
             .frame(width: 132, height: 132)
             .background(Color.accentPrimary, in: Circle())
             .shadow(color: Color.accentPrimary.opacity(0.46), radius: 24)
@@ -260,6 +274,7 @@ struct GPSStatusPill: View {
     var status: String
     var detail: String
     var phase: RunRecordingPhase
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         HStack(spacing: 10) {
@@ -276,13 +291,15 @@ struct GPSStatusPill: View {
                 Text(detail)
                     .font(.caption)
                     .foregroundStyle(Color.textSecondary)
-                    .lineLimit(1)
+                    .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
                     .minimumScaleFactor(0.78)
+                    .fixedSize(horizontal: false, vertical: typeSize.isAccessibilitySize)
             }
-            Spacer()
+            Spacer(minLength: 0)
         }
         .padding(.horizontal, 12)
-        .frame(height: 58)
+        .padding(.vertical, 10)
+        .frame(minHeight: 58)
         .background(Color.surfaceElevated.opacity(0.72), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(tint.opacity(0.35), lineWidth: 1))
     }

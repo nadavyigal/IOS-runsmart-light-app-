@@ -458,6 +458,8 @@ enum RunSmartDTO {
         let planPhase: String?
         let recentLoadDays: Int
         let limitations: [String]
+        /// Omitted from the JSON when nil (sent only when DebriefMetricsSharing allows it).
+        var metrics: RunDebriefMetrics? = nil
     }
 
     struct RunDebriefResponseDTO: Decodable {

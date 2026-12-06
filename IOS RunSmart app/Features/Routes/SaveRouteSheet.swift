@@ -47,7 +47,7 @@ struct SaveRouteSheet: View {
                 .padding(.top, 8)
                 .padding(.bottom, 24)
             }
-            .background(Color.black.opacity(0.52).ignoresSafeArea())
+            .background(Color.surfaceBase.ignoresSafeArea())
             .navigationTitle("Save Route")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -155,7 +155,7 @@ struct SaveRouteSheet: View {
                         } label: {
                             Text(tag)
                                 .font(.caption.weight(.semibold))
-                                .foregroundStyle(isSelected ? Color.black : Color.textSecondary)
+                                .foregroundStyle(isSelected ? Color.onAccent : Color.textSecondary)
                                 .padding(.horizontal, 12)
                                 .padding(.vertical, 7)
                                 .background(isSelected ? Color.accentPrimary : Color.surfaceCard.opacity(0.6), in: Capsule())
@@ -351,7 +351,7 @@ private struct FlowLayout: Layout {
     .sheet(isPresented: .constant(true)) {
         SaveRouteSheet(run: RunSmartPreviewData.recordedRuns[0])
             .environment(\.runSmartServices, MockRunSmartServices())
-            .preferredColorScheme(.dark)
+            .preferredColorScheme(.light)
     }
 }
 #endif
