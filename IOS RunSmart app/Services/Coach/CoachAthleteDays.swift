@@ -43,6 +43,8 @@ struct CoachDay: Identifiable, Equatable {
     let iso: String
     let workouts: [CoachDayWorkout]
     let extraRuns: [CoachRunSummary]
+    /// P4.4: runs under `CoachAthleteDays.minimumCountedSeconds`. Shown as "Not counted", never paired.
+    var notCountedRuns: [CoachRunSummary] = []
     var id: String { iso }
 
     var marker: CoachDayMarker {
@@ -61,6 +63,9 @@ struct CoachAthleteWeekDays: Equatable {
 }
 
 enum CoachAthleteDays {
+    /// P4.4: a run shorter than this is shown as "Not counted" and never marks a workout done or partial.
+    static let minimumCountedSeconds = 60
+
     /// Builds the current and previous week for one athlete, in the coach's week order.
     /// Rest rows are dropped (they are not workouts). Runs are placed on the coach's local day.
     static func weeks(
@@ -106,6 +111,7 @@ enum CoachAthleteDays {
         let counted: [CoachWorkoutSummary]
         let byWorkout: [UUID?: [CoachRunSummary]]
         let unlinked: [CoachRunSummary]
+        let notCounted: [CoachRunSummary]
         let pairs: [UUID: CoachRunSummary]
         /// `classify` treats a workout dated before this day as missed. Today normally, tomorrow after the cutoff.
         let missedBoundary: String
@@ -117,7 +123,10 @@ enum CoachAthleteDays {
             self.calendar = calendar
             self.missedBoundary = missedBoundary
             let counted = workouts.filter(WorkoutAdherence.counts)
-            let runsInRange = runs.filter { $0.completedAt >= rangeStart && $0.completedAt < rangeEnd && $0.completedAt <= now }
+            let allInRange = runs.filter { $0.completedAt >= rangeStart && $0.completedAt < rangeEnd && $0.completedAt <= now }
+            let runsInRange = allInRange.filter { $0.durationSeconds >= CoachAthleteDays.minimumCountedSeconds }
+            notCounted = allInRange.filter { $0.durationSeconds < CoachAthleteDays.minimumCountedSeconds }
+                .sorted { $0.completedAt < $1.completedAt }
             let linkedIDs = Set(runsInRange.compactMap(\.workoutID))
             let workoutIDs = Set(counted.map(\.id))
             byWorkout = Dictionary(grouping: runsInRange.filter { $0.workoutID != nil }, by: \.workoutID)
@@ -158,7 +167,8 @@ enum CoachAthleteDays {
                 return CoachDayWorkout(workout: workout, state: state, run: run, matchedByDate: false)
             }
             let extras = unlinked.filter { CoachReadDay.iso($0.completedAt, calendar: calendar) == iso }
-            return CoachDay(date: date, iso: iso, workouts: dayWorkouts, extraRuns: extras)
+            let short = notCounted.filter { CoachReadDay.iso($0.completedAt, calendar: calendar) == iso }
+            return CoachDay(date: date, iso: iso, workouts: dayWorkouts, extraRuns: extras, notCountedRuns: short)
         }
     }
 }
@@ -214,6 +224,15 @@ enum CoachMetricFormat {
         }
     }
 
+    /// P4.4: the one-word name a week cell has room for.
+    static func shortWorkoutName(_ type: String) -> String {
+        switch type.lowercased() {
+        case "race-pace": "Race"
+        case "hill": "Hills"
+        default: type.capitalized
+        }
+    }
+
     /// One VoiceOver sentence per day cell, for example
     /// "Tuesday 11 November, tempo run, planned 5 kilometres, completed 4.8 kilometres, partial."
     static func spokenDay(_ day: CoachDay, calendar: Calendar, locale: Locale = .current) -> String {
@@ -223,7 +242,7 @@ enum CoachMetricFormat {
         formatter.locale = locale
         formatter.setLocalizedDateFormatFromTemplate("EEEEdMMMM")
         var parts = [formatter.string(from: day.date)]
-        if day.workouts.isEmpty && day.extraRuns.isEmpty { return parts[0] + ", rest day." }
+        if day.workouts.isEmpty && day.extraRuns.isEmpty && day.notCountedRuns.isEmpty { return parts[0] + ", rest day." }
         for item in day.workouts {
             parts.append(workoutTitle(item.workout.type).lowercased())
             // B.9: "Set by you, locked."
@@ -239,6 +258,7 @@ enum CoachMetricFormat {
         for run in day.extraRuns {
             parts.append("extra run, \(spokenKm(run.distanceKm))")
         }
+        if !day.notCountedRuns.isEmpty { parts.append("run under a minute, not counted") }
         return parts.joined(separator: ", ") + "."
     }
 

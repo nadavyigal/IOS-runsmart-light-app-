@@ -41,7 +41,7 @@ final class CoachAthleteDetailModel: ObservableObject {
 
     var hasRuns: Bool {
         [current, previous].compactMap { $0 }.flatMap(\.days)
-            .contains { !$0.extraRuns.isEmpty || $0.workouts.contains { $0.run != nil } }
+            .contains { !$0.extraRuns.isEmpty || !$0.notCountedRuns.isEmpty || $0.workouts.contains { $0.run != nil } }
     }
 
     /// The week strips show with a plan, or without one when the athlete still has recorded runs.
@@ -202,6 +202,9 @@ struct CoachAthleteDetailView: View {
     private let onRemoved: () -> Void
     /// C8.4 AC3: the coach runs a group plan, so a delete says only this athlete's plan changes.
     private let isGroupPlan: Bool
+    /// P4.4: this athlete's pain and "something off" flags, shown on top. Coach v2 only.
+    @ObservedObject private var flagStore = CoachFlagStore.shared
+    @State private var flags: [CoachRunFlag] = []
 
     init(destination: CoachAthleteDestination, service: any CoachReadServing = CoachReadService(),
          feedbackService: any CoachFeedbackServing = SupabaseCoachFeedbackService(),
@@ -230,7 +233,6 @@ struct CoachAthleteDetailView: View {
     var body: some View {
         ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: 14) {
-                header
                 content
                 // Story 4.2 adds the edit action and draft bar here. Nothing renders yet.
             }
@@ -282,11 +284,13 @@ struct CoachAthleteDetailView: View {
             await feedback.load()
             await feedback.loadReplies()
         }
+        .task { await loadFlags() }
         .refreshable {
             await flushWorkouts()
             await model.load()
             await feedback.load()
             await feedback.loadReplies()
+            await loadFlags()
         }
         .onAppear { feedback.startReachability() }
         .onDisappear { feedback.stopReachability() }
@@ -451,6 +455,10 @@ struct CoachAthleteDetailView: View {
                 .task(id: held.id) {
                     UIAccessibility.post(notification: .announcement, argument: CoachWorkoutCopy.toastWithUndo(held.toast))
                 }
+        } else if let flagID = flagStore.toastFlagID, flags.contains(where: { $0.id == flagID }) {
+            CoachUndoToast(text: "Marked handled") { flagStore.undo(flagID) }
+                .padding(.bottom, 100)
+                .padding(.horizontal, 18)
         } else if let workoutToast {
             CoachUndoToast(text: workoutToast)
                 .padding(.bottom, 100)
@@ -477,23 +485,43 @@ struct CoachAthleteDetailView: View {
         focusedDayISO = iso
     }
 
-    private var header: some View {
-        HStack(spacing: 12) {
-            Text(LeaveCoachCopy.monogram(for: destination.name))
-                .font(.labelLGScaled.weight(.semibold))
-                .foregroundStyle(Color.accentPrimary)
-                .frame(width: 44, height: 44)
-                .background(Color.surfaceElevated, in: Circle())
-                .accessibilityHidden(true)
-            Text(destination.name)
-                .font(.headingLGScaled)
-                .foregroundStyle(Color.textPrimary)
-                .accessibilityAddTraits(.isHeader)
+    private func loadFlags() async {
+        guard destination.coachV2, let fresh = try? await flagStore.load(athleteIDs: [destination.athleteID]) else { return }
+        flags = fresh.filter { $0.athleteID == destination.athleteID }
+    }
+
+    /// Open flags, newest first. A flag marked handled on this phone stays as "Waiting to sync" until sent.
+    private var openFlags: [CoachRunFlag] {
+        flags.filter(\.isOpen).sorted { $0.createdAt > $1.createdAt }
+    }
+
+    @ViewBuilder
+    private var flagBlocks: some View {
+        if !model.revoked, !feedback.revoked {
+            ForEach(openFlags) { flag in
+                CoachFlagBlock(
+                    flag: flag, athleteName: destination.name, calendar: model.calendar,
+                    waiting: flagStore.isWaiting(flag.id),
+                    markHandled: {
+                        guard let coachID = CoachFeedbackSession.currentCoachID() else { return }
+                        flagStore.knownNames[destination.athleteID] = destination.name
+                        flagStore.markHandled(flag, coachID: coachID)
+                    },
+                    reply: { composer = .painReply(runID: flag.runDeleted ? nil : flag.runID, weekStart: currentWeekStart) }
+                )
+            }
         }
+    }
+
+    private var currentWeekStart: String {
+        if let current = model.current { return CoachReadDay.iso(current.start, calendar: model.calendar) }
+        let week = CoachAthleteWeek(now: .now)
+        return CoachReadDay.iso(week.interval.start, calendar: week.calendar)
     }
 
     @ViewBuilder
     private var content: some View {
+        flagBlocks
         // Queued and refused workouts show whatever the link or plan state, so a link-ended
         // or no-plan refusal always keeps its reason and its Discard.
         CoachPendingWorkoutsList(items: pendingWorkouts, athleteName: destination.name,
@@ -554,7 +582,8 @@ struct CoachAthleteDetailView: View {
             }
             Text("This week").font(.headingMDScaled).accessibilityAddTraits(.isHeader)
             CoachWeekStrip(week: current, calendar: model.calendar, name: destination.name, feedback: feedback,
-                           sharing: sharing, addWorkout: addWorkoutContext, actions: actionsContext)
+                           sharing: sharing, addWorkout: addWorkoutContext, actions: actionsContext,
+                           onAdd: { editorRequest = CoachWorkoutEditorRequest(date: $0) })
             addWorkoutSection
             weekNote(current)
             if let previous = model.previous {
@@ -611,22 +640,49 @@ struct CoachWeekStrip: View {
     var addWorkout: CoachAddWorkoutContext?
     /// C8.4: Edit / Move / Delete in the day detail. Nil: read-only.
     var actions: CoachWorkoutActionsContext?
+    /// P4.4: "+ Add" on an empty day opens the editor for that date. Nil: the day opens its detail.
+    var onAdd: ((Date) -> Void)?
     @Environment(\.dynamicTypeSize) private var size
 
     var body: some View {
         if size >= .xxLarge {
             VStack(spacing: 8) {
-                ForEach(week.days) { day in link(day) { CoachDayRow(day: day, calendar: calendar) } }
+                ForEach(week.days) { day in
+                    link(day) { CoachDayRow(day: day, calendar: calendar, offersAdd: offersAdd(day)) }
+                }
             }
         } else {
             // Spacing 4 keeps each cell at least 44 pt wide on a 375 pt phone.
             HStack(spacing: 4) {
-                ForEach(week.days) { day in link(day) { CoachDayCell(day: day, calendar: calendar) } }
+                ForEach(week.days) { day in
+                    link(day) { CoachDayCell(day: day, calendar: calendar, offersAdd: offersAdd(day)) }
+                }
             }
         }
     }
 
+    private func offersAdd(_ day: CoachDay) -> Bool {
+        guard onAdd != nil, let addWorkout else { return false }
+        // A day with a run still opens its detail, so the run stays one tap away.
+        let isEmpty = day.workouts.isEmpty && day.extraRuns.isEmpty && day.notCountedRuns.isEmpty
+        return addWorkout.offersAdd(on: day.date, isEmpty: isEmpty)
+    }
+
+    @ViewBuilder
     private func link<Label: View>(_ day: CoachDay, @ViewBuilder label: () -> Label) -> some View {
+        if offersAdd(day), let onAdd {
+            Button { onAdd(day.date) } label: { label() }
+                .buttonStyle(.plain)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(CoachMetricFormat.spokenDay(day, calendar: calendar))
+                .accessibilityHint("Adds a workout")
+                .accessibilityAddTraits(.isButton)
+        } else {
+            detailLink(day, label: label)
+        }
+    }
+
+    private func detailLink<Label: View>(_ day: CoachDay, @ViewBuilder label: () -> Label) -> some View {
         NavigationLink {
             CoachDayDetailView(day: day, calendar: calendar, name: name, feedback: feedback,
                                weekStart: CoachReadDay.iso(week.start, calendar: calendar), sharing: sharing,
@@ -653,24 +709,36 @@ private extension CoachDayMarker {
     }
 }
 
+/// P4.4: what a day cell says. The workout's name when there is one, "Add" on an empty day the coach
+/// can fill, otherwise the marker ("Rest", "Extra"). The marker icon shows done, missed or planned.
+enum CoachDayCellText {
+    static func title(_ day: CoachDay, offersAdd: Bool) -> String {
+        if let workout = day.workouts.first?.workout { return CoachMetricFormat.shortWorkoutName(workout.type) }
+        if offersAdd { return "Add" }
+        return day.marker == .rest ? "Rest" : day.marker.label
+    }
+}
+
 private struct CoachDayCell: View {
     let day: CoachDay
     let calendar: Calendar
+    var offersAdd = false
 
     var body: some View {
         let marker = day.marker
+        let tint = offersAdd ? Color.accentPrimary : Color.chipText(for: marker.color)
         VStack(spacing: 4) {
             Text(day.date, format: Date.FormatStyle(calendar: calendar).weekday(.narrow))
                 .font(.labelSMScaled)
                 .foregroundStyle(Color.textSecondary)
-            Image(systemName: marker.icon)
+            Image(systemName: offersAdd ? "plus" : marker.icon)
                 .font(.system(size: 18, weight: .semibold))
-                .foregroundStyle(Color.chipText(for: marker.color))
-            Text(marker == .rest ? "Rest" : marker.label)
+                .foregroundStyle(tint)
+            Text(CoachDayCellText.title(day, offersAdd: offersAdd))
                 .font(.labelSMScaled)
-                .foregroundStyle(Color.chipText(for: marker.color))
+                .foregroundStyle(day.workouts.isEmpty ? tint : Color.textPrimary)
                 .lineLimit(1)
-                .minimumScaleFactor(0.7)
+                .minimumScaleFactor(0.6)
             if day.workouts.contains(where: { $0.workout.isCoachSet }) {
                 // C8.4: the coach's own locked workout.
                 Image(systemName: "lock.fill")
@@ -687,19 +755,28 @@ private struct CoachDayCell: View {
 private struct CoachDayRow: View {
     let day: CoachDay
     let calendar: Calendar
+    var offersAdd = false
 
     var body: some View {
         let marker = day.marker
+        let tint = offersAdd ? Color.accentPrimary : Color.chipText(for: marker.color)
         HStack(spacing: 12) {
-            Image(systemName: marker.icon).foregroundStyle(Color.chipText(for: marker.color))
+            Image(systemName: offersAdd ? "plus" : marker.icon).foregroundStyle(tint)
             VStack(alignment: .leading, spacing: 2) {
                 Text(day.date, format: Date.FormatStyle(calendar: calendar).weekday(.wide).day().month(.wide))
                     .font(.bodyLGScaled)
                     .foregroundStyle(Color.textPrimary)
-                Text(marker.label).font(.bodyMDScaled).foregroundStyle(Color.chipText(for: marker.color))
+                if let workout = day.workouts.first?.workout {
+                    Text(CoachMetricFormat.workoutTitle(workout.type)).font(.bodyMDScaled).foregroundStyle(Color.textPrimary)
+                    Text(marker.label).font(.bodyMDScaled).foregroundStyle(Color.chipText(for: marker.color))
+                } else {
+                    Text(offersAdd ? "Add workout" : marker.label).font(.bodyMDScaled).foregroundStyle(tint)
+                }
             }
             Spacer()
-            Image(systemName: "chevron.forward").foregroundStyle(Color.textSecondary)
+            if !offersAdd {
+                Image(systemName: "chevron.forward").foregroundStyle(Color.textSecondary)
+            }
         }
         .padding(12)
         .frame(minHeight: 44)
@@ -915,7 +992,7 @@ struct CoachDayDetailContent: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            if day.workouts.isEmpty && day.extraRuns.isEmpty {
+            if day.workouts.isEmpty && day.extraRuns.isEmpty && day.notCountedRuns.isEmpty {
                 ContentCard {
                     Text("Rest day").foregroundStyle(Color.textPrimary)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -939,7 +1016,35 @@ struct CoachDayDetailContent: View {
                 mapBlock(run)
                 feedbackSection(run)
             }
+            ForEach(day.notCountedRuns, id: \.id) { run in
+                notCountedCard(run)
+            }
         }
+    }
+
+    /// P4.4: a run under a minute. Shown so the coach sees it, never counted toward the plan.
+    private func notCountedCard(_ run: CoachRunSummary) -> some View {
+        ContentCard {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Text("Run").font(.headingMDScaled).foregroundStyle(Color.textPrimary)
+                    Spacer()
+                    Text("Not counted")
+                        .font(.labelLGScaled.weight(.semibold))
+                        .foregroundStyle(Color.textSecondary)
+                }
+                Text("\(CoachMetricFormat.duration(seconds: run.durationSeconds)) · \(CoachMetricFormat.distance(run.distanceKm))")
+                    .font(.bodyMDScaled)
+                    .foregroundStyle(Color.textPrimary)
+                Text("Under 1 minute, so it doesn't count toward the plan.")
+                    .font(.bodyMDScaled)
+                    .foregroundStyle(Color.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("coachDay.notCounted")
     }
 
     private func workoutCard(_ item: CoachDayWorkout) -> some View {
@@ -966,39 +1071,48 @@ struct CoachDayDetailContent: View {
                 if item.matchedByDate {
                     Text("Matched by date").font(.labelLGScaled.weight(.semibold)).foregroundStyle(Color.textSecondary)
                 }
-                columnsHeader
-                metricRow("Date", planned: dayText(day.date), actual: run.map { dayText($0.completedAt) })
-                metricRow(
-                    "Distance",
-                    planned: workout.plannedDistance > 0 ? CoachMetricFormat.distance(workout.plannedDistance) : nil,
-                    actual: run.map { CoachMetricFormat.distance($0.distanceKm) },
-                    difference: run.flatMap {
-                        CoachMetricFormat.distanceDifference(planned: workout.plannedDistance, actual: $0.distanceKm)
-                    }
-                )
-                metricRow(
-                    "Duration",
-                    planned: workout.plannedDurationMinutes.flatMap { $0 > 0 ? CoachMetricFormat.duration(seconds: $0 * 60) : nil },
-                    actual: run.map { CoachMetricFormat.duration(seconds: $0.durationSeconds) },
-                    difference: run.flatMap { run in
-                        workout.plannedDurationMinutes.flatMap {
+                let plannedDuration = workout.plannedDurationMinutes.flatMap { $0 > 0 ? CoachMetricFormat.duration(seconds: $0 * 60) : nil }
+                let plannedDistance = workout.plannedDistance > 0 ? CoachMetricFormat.distance(workout.plannedDistance) : nil
+                let plannedPace = workout.targetPace.flatMap { $0 > 0 ? CoachMetricFormat.pace(secondsPerKm: $0) : nil }
+                if let run {
+                    // P4.4: time first, then distance.
+                    columnsHeader
+                    metricRow("Date", planned: dayText(day.date), actual: dayText(run.completedAt))
+                    metricRow(
+                        "Duration", planned: plannedDuration,
+                        actual: CoachMetricFormat.duration(seconds: run.durationSeconds),
+                        difference: workout.plannedDurationMinutes.flatMap {
                             CoachMetricFormat.durationDifference(plannedMinutes: $0, actualSeconds: run.durationSeconds)
                         }
-                    }
-                )
-                metricRow(
-                    "Pace",
-                    planned: workout.targetPace.flatMap { $0 > 0 ? CoachMetricFormat.pace(secondsPerKm: $0) : nil },
-                    actual: run.flatMap(CoachMetricFormat.paceSeconds).map(CoachMetricFormat.pace)
-                )
-                metricRow("Avg HR", planned: nil, actual: run?.averageHeartRate.map(CoachMetricFormat.heartRate))
-                if let run { sharingLines(run) }
-                if run == nil {
-                    Text(item.state == .missed ? "Missed" : "Not run yet")
-                        .font(.bodyMDScaled)
-                        .foregroundStyle(item.state == .missed ? Color.accentHeartText : Color.textSecondary)
+                    )
+                    metricRow(
+                        "Distance", planned: plannedDistance, actual: CoachMetricFormat.distance(run.distanceKm),
+                        difference: CoachMetricFormat.distanceDifference(planned: workout.plannedDistance, actual: run.distanceKm)
+                    )
+                    metricRow("Pace", planned: plannedPace,
+                              actual: CoachMetricFormat.paceSeconds(for: run).map(CoachMetricFormat.pace))
+                    metricRow("Avg HR", planned: nil, actual: run.averageHeartRate.map(CoachMetricFormat.heartRate))
+                    sharingLines(run)
+                } else {
+                    // P4.4: nothing run yet, so one Planned card: no Actual column, the state shown once above.
+                    plannedRow("Duration", plannedDuration)
+                    plannedRow("Distance", plannedDistance)
+                    plannedRow("Pace", plannedPace)
                 }
             }
+        }
+    }
+
+    @ViewBuilder
+    private func plannedRow(_ title: String, _ value: String?) -> some View {
+        if let value {
+            HStack(alignment: .firstTextBaseline) {
+                Text(title).font(.bodyMDScaled).foregroundStyle(Color.textSecondary).frame(width: 76, alignment: .leading)
+                Text(value).font(.bodyMDScaled).foregroundStyle(Color.textPrimary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("\(title), planned \(value).")
         }
     }
 

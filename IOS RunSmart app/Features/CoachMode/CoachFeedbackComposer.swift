@@ -119,6 +119,15 @@ struct CoachFeedbackRequest: Identifiable, Equatable {
     let week: CoachFeedbackTarget
     let initial: CoachFeedbackTarget
     let editing: CoachFeedback?
+    /// P4.4: a Reply from the pain card is free text only.
+    var showsChips = true
+
+    /// P4.4: Reply on a pain flag. On the flagged run when it still exists, otherwise on the week.
+    static func painReply(runID: Int?, weekStart: String) -> Self {
+        var request = runID.map { onRun(Int64($0), weekStart: weekStart) } ?? onWeek(weekStart)
+        request.showsChips = false
+        return request
+    }
 
     static func onRun(_ runID: Int64, weekStart: String) -> Self {
         Self(run: .run(runID), week: .week(weekStart), initial: .run(runID), editing: nil)
@@ -345,7 +354,9 @@ struct CoachFeedbackComposer: View {
             // Text, target, and chips stay fixed until the send resolves.
             .disabled(model.isSending)
 
-            chips.disabled(model.isSending)
+            if model.request.showsChips {
+                chips.disabled(model.isSending)
+            }
             statusLine
 
             Button {

@@ -192,4 +192,56 @@ final class CoachAthleteDetailTests: XCTestCase {
         XCTAssertNotNil(model.current)
         XCTAssertNotNil(model.updatedAt)
     }
+
+    // MARK: P4.4
+
+    func testRunUnderAMinuteIsNotCountedAndNeverPaired() throws {
+        let missed = UUID(), legacy = UUID()
+        let workouts = try [
+            workout(missed, date: "2026-11-16"),
+            workout(legacy, date: "2026-11-17", completed: true)
+        ]
+        let runs = try [
+            run(1, on: "2026-11-16", linkedTo: missed, distance: 0.1, seconds: 30),
+            run(2, on: "2026-11-17", distance: 0.1, seconds: 59),
+            run(3, on: "2026-11-15", distance: 0.1, seconds: 45),
+            run(4, on: "2026-11-14", distance: 0.2, seconds: 60)
+        ]
+        let result = CoachAthleteDays.weeks(workouts: workouts, runs: runs, now: now, week: week)
+        let monday = try XCTUnwrap(day("2026-11-16", in: result))
+        XCTAssertEqual(monday.marker, .missed, "a 30 s run does not make a workout partial")
+        XCTAssertNil(monday.workouts[0].run)
+        XCTAssertEqual(monday.notCountedRuns.map(\.id), [1])
+        let tuesday = try XCTUnwrap(day("2026-11-17", in: result))
+        XCTAssertFalse(tuesday.workouts[0].matchedByDate, "a short run is never matched by date")
+        XCTAssertEqual(tuesday.notCountedRuns.map(\.id), [2])
+        let sunday = try XCTUnwrap(day("2026-11-15", in: result))
+        XCTAssertEqual(sunday.marker, .rest)
+        XCTAssertEqual(sunday.extraRuns, [])
+        XCTAssertTrue(CoachMetricFormat.spokenDay(sunday, calendar: week.calendar).contains("not counted"))
+        XCTAssertEqual(day("2026-11-14", in: result)?.extraRuns.map(\.id), [4], "60 s counts")
+    }
+
+    func testDayCellNamesTheWorkoutOrOffersAdd() throws {
+        let result = CoachAthleteDays.weeks(
+            workouts: try [workout(date: "2026-11-16", type: "long"), workout(date: "2026-11-17", type: "race-pace")],
+            runs: [], now: now, week: week
+        )
+        XCTAssertEqual(CoachDayCellText.title(try XCTUnwrap(day("2026-11-16", in: result)), offersAdd: false), "Long")
+        XCTAssertEqual(CoachDayCellText.title(try XCTUnwrap(day("2026-11-17", in: result)), offersAdd: true), "Race",
+                       "a day with a workout names it even where Add could show")
+        let empty = try XCTUnwrap(day("2026-11-20", in: result))
+        XCTAssertEqual(CoachDayCellText.title(empty, offersAdd: true), "Add")
+        XCTAssertEqual(CoachDayCellText.title(empty, offersAdd: false), "Rest")
+    }
+
+    func testPainReplyIsFreeTextOnTheFlaggedRunOrTheWeek() {
+        let onRun = CoachFeedbackRequest.painReply(runID: 7, weekStart: "2026-11-16")
+        XCTAssertFalse(onRun.showsChips)
+        XCTAssertEqual(onRun.initial, .run(7))
+        let onWeek = CoachFeedbackRequest.painReply(runID: nil, weekStart: "2026-11-16")
+        XCTAssertFalse(onWeek.showsChips)
+        XCTAssertEqual(onWeek.initial, .week("2026-11-16"))
+        XCTAssertTrue(CoachFeedbackRequest.onWeek("2026-11-16").showsChips)
+    }
 }

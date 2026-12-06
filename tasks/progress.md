@@ -1,3 +1,12 @@
+# 2026-12-06: P4.4 Athlete page and day
+
+Current Phase: Phase 4 (coach screens for a coach who also runs), story P4.4, PR into main from cursor/p4-4-athlete-page. P4.3 merged as 912d5a7.
+Active Story: P4.4 week cells name the workout, "+ Add" on empty days from today opens the editor, pain flag card on top with Reply (no chips) and the doctor or physio line, name once (nav title only), one Planned card with the state once and time first, runs under 60 s shown as Not counted and never paired.
+Next Recommended Story: CodeRabbit review, then founder yes to merge. P4.5 empty states may start stacked on this branch.
+Blockers: Founder must type "yes" before merging. Open question: roster and Coach Today counts (CoachAthleteRow.make) still count a sub-60 s run; changing them is a 4th unexpected file. Device, TestFlight, coach-account and Garmin tests wait for one full pass after P4.6.
+Last Validation: UTC full unit suite on iPhone 17: 1,690 passed, 0 failed, 34 skipped (`xcresulttool`). Renders in docs/qa/phase4 (P4.4-*).
+Last Updated: 2026-12-06
+
 # 2026-12-06: P4.3 Plan: My plan and Athletes
 
 Current Phase: Phase 4 (coach screens for a coach who also runs), story P4.3, PR #289 into main.
