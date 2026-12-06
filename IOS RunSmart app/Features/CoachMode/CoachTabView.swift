@@ -50,15 +50,16 @@ struct CoachTabView: View {
             }
             .onAppear(perform: openPendingPush)
             .onChange(of: router.pendingCoachDestination) { _, _ in openPendingPush() }
+            .onChange(of: router.coachPlanResolved) { _, _ in openPendingPush() }
             .onAppear(perform: openPendingFilter)
             .onChange(of: router.pendingCoachTodayFilter) { _, _ in openPendingFilter() }
         }
     }
 
     /// C7.10 AC8: a tapped coach push opens that athlete (day detail when the push names a day).
+    /// Waits until the shell knows whether the list lives on Coach or Plan (P4.1).
     private func openPendingPush() {
-        guard let destination = router.pendingCoachDestination else { return }
-        router.pendingCoachDestination = nil
+        guard let destination = router.takePendingCoachDestination() else { return }
         var fresh = NavigationPath()
         fresh.append(destination)
         path = fresh
