@@ -34,8 +34,8 @@ nonisolated enum HealthKitObserverWake {
                 try? await Task.sleep(for: budget)
                 if once.claim() { completion() }
             }
-            // Whichever path finishes first has called the handler. Cancel the other:
-            // past the budget iOS suspends the app anyway, and pending uploads retry later.
+            // Whichever path finishes first has called the handler. sync() does not check
+            // cancellation, so it runs on until iOS suspends the app; pending uploads retry later.
             await group.next()
             group.cancelAll()
         }

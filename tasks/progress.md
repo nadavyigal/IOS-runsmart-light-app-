@@ -1,3 +1,12 @@
+# 2026-12-06: Stage 2 HealthKit background import (supersedes #268)
+
+Current Phase: Stage 2 HealthKit background import; branch cursor/healthkit-bg-268 (main merged in, no rebase).
+Active Story: Review fixes: a background wake while signed out imports nothing (nil == nil passed the account check); one Health import at a time across manual and background (HealthSyncGate), which also stops two imports racing on the anchor; corrected the timeout comment (sync is not cancelled).
+Next Recommended Story: Founder yes to merge.
+Blockers: Founder must type "yes" before merging. Background delivery stays registered after sign-out; it now does nothing until someone signs in. Background delivery needs a device to verify (single test pass after P4.6).
+Last Validation: UTC full unit suite on iPhone 17: 1,708 passed, 0 failed, 39 skipped.
+Last Updated: 2026-12-06
+
 # 2026-12-06: P4.3 Plan: My plan and Athletes
 
 Current Phase: Phase 4 (coach screens for a coach who also runs), story P4.3, PR #289 into main.

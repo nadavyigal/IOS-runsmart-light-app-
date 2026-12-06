@@ -10,6 +10,35 @@ enum RunSmartCoachPersistenceError: Error {
 
 // MARK: - SupabaseRunSmartServices
 
+/// One Health import at a time, manual or background. Two at once would both count the same
+/// workout as new and race on the per-account anchor.
+final class HealthSyncGate: @unchecked Sendable {
+    static let shared = HealthSyncGate()
+
+    private let lock = NSLock()
+    private var inFlight = false
+
+    /// A background wake with nobody signed in must not stage runs into the device store,
+    /// where the next account to sign in would see them.
+    static func allows(trigger: HealthKitImportTrigger, signedInUserID: UUID?) -> Bool {
+        trigger != .background || signedInUserID != nil
+    }
+
+    func claim() -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        guard !inFlight else { return false }
+        inFlight = true
+        return true
+    }
+
+    func release() {
+        lock.lock()
+        inFlight = false
+        lock.unlock()
+    }
+}
+
 final class SupabaseRunSmartServices: RunSmartServiceProviding {
     static let shared = SupabaseRunSmartServices()
 
@@ -1190,6 +1219,13 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
 
     func syncHealthData(trigger: HealthKitImportTrigger) async -> ConnectedDeviceStatus {
         let syncingUserID = currentUserID
+        guard HealthSyncGate.allows(trigger: trigger, signedInUserID: syncingUserID),
+              HealthSyncGate.shared.claim() else {
+            return store.loadDeviceStatuses().first { $0.provider == HealthKitSyncService.providerName }
+                ?? ConnectedDeviceStatus(provider: HealthKitSyncService.providerName, state: .disconnected,
+                                         lastSuccessfulSync: nil, permissions: [], message: "Not synced")
+        }
+        defer { HealthSyncGate.shared.release() }
         let result = await healthSync.importHealthData(
             localStore: store,
             completionOwnerID: syncingUserID,

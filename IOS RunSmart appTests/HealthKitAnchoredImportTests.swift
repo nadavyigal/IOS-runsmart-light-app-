@@ -2,6 +2,21 @@ import XCTest
 @testable import IOS_RunSmart_app
 
 final class HealthKitAnchoredImportTests: XCTestCase {
+    func testBackgroundWakeWhileSignedOutImportsNothing() {
+        XCTAssertFalse(HealthSyncGate.allows(trigger: .background, signedInUserID: nil))
+        XCTAssertTrue(HealthSyncGate.allows(trigger: .background, signedInUserID: UUID()))
+        XCTAssertTrue(HealthSyncGate.allows(trigger: .manual, signedInUserID: UUID()))
+    }
+
+    func testOnlyOneHealthImportRunsAtATime() {
+        let gate = HealthSyncGate()
+        XCTAssertTrue(gate.claim())
+        XCTAssertFalse(gate.claim(), "a manual sync must not overlap a background one")
+        gate.release()
+        XCTAssertTrue(gate.claim())
+        gate.release()
+    }
+
     private final class MemoryAnchors: HealthKitAnchorStoring {
         var values: [String: Data] = [:]
         var log: [String]
