@@ -8,8 +8,9 @@ import UIKit
 final class GarminBridge: NSObject {
     static let shared = GarminBridge()
 
-    private static let callbackURLScheme = "runsmart"
-    private static let redirectURI = "runsmart://garmin/callback"
+    /// Sent to the web gateway, which maps it to Garmin's registered HTTPS
+    /// redirect and relays the result back here (see GarminOAuthCallback).
+    private static let redirectURI = GarminOAuthCallback.appReturnURI
 
     private let supabase = SupabaseManager.client
     private var webAuthSession: ASWebAuthenticationSession?
@@ -48,47 +49,75 @@ final class GarminBridge: NSObject {
             accessToken: authSession.accessToken
         )
 
-        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
-            let webSession = ASWebAuthenticationSession(
-                url: startURL,
-                callbackURLScheme: Self.callbackURLScheme
-            ) { callbackURL, error in
-                if let error {
-                    if (error as NSError).code == ASWebAuthenticationSessionError.canceledLogin.rawValue {
+        let callback = GarminOAuthCallback.resolve(
+            authorizationURL: startURL,
+            supportsHTTPSCallback: Self.supportsHTTPSCallback
+        )
+
+        try await withCheckedThrowingContinuation { (rawContinuation: CheckedContinuation<Void, Error>) in
+            let continuation = GarminResumeOnce(rawContinuation)
+            let accessToken = authSession.accessToken
+            // Each session (HTTPS, then the scheme fallback) validates against its
+            // own callback; completions from a session that did not start are ignored.
+            let runner = GarminCallbackSessionRunner(
+                isCancellation: { ($0 as NSError).code == ASWebAuthenticationSessionError.canceledLogin.rawValue },
+                finish: { outcome in
+                    switch outcome {
+                    case .callback(let url):
+                        Task {
+                            do {
+                                try await self.completeAuthorizationCallback(url, accessToken: accessToken)
+                                continuation.resume()
+                            } catch {
+                                continuation.resume(throwing: error)
+                            }
+                        }
+                    case .canceled:
                         continuation.resume(throwing: GarminError.canceled)
-                    } else {
+                    case .failed(let error):
                         continuation.resume(throwing: error)
-                    }
-                    return
-                }
-                guard let url = callbackURL, Self.isGarminCallback(url) else {
-                    continuation.resume(throwing: GarminError.gatewayFailed("Garmin authorization returned an unexpected callback."))
-                    return
-                }
-                Task {
-                    do {
-                        try await self.completeAuthorizationCallback(url, accessToken: authSession.accessToken)
-                        continuation.resume()
-                    } catch {
-                        continuation.resume(throwing: error)
+                    case .unexpectedCallback:
+                        continuation.resume(throwing: GarminError.gatewayFailed("Garmin authorization returned an unexpected callback."))
+                    case .couldNotStart:
+                        continuation.resume(throwing: GarminError.gatewayFailed("Garmin sign-in could not be opened."))
                     }
                 }
+            )
+            runner.run(primary: callback) { sessionCallback, completion in
+                let webSession = Self.makeWebAuthSession(url: startURL, callback: sessionCallback, completion: completion)
+                webSession.presentationContextProvider = self
+                webSession.prefersEphemeralWebBrowserSession = true
+                self.webAuthSession = webSession
+                return webSession.start()
             }
-            webSession.presentationContextProvider = self
-            webSession.prefersEphemeralWebBrowserSession = true
-            self.webAuthSession = webSession
-            webSession.start()
         }
 
         try await waitForConnectedAccount(authUserID: authUserID)
     }
 
-    private static func isGarminCallback(_ url: URL) -> Bool {
-        if url.scheme?.caseInsensitiveCompare(callbackURLScheme) == .orderedSame {
-            return url.host == "garmin" || url.path.hasSuffix("/garmin/callback")
+    private static var supportsHTTPSCallback: Bool {
+        if #available(iOS 17.4, *) { return true }
+        return false
+    }
+
+    private static func makeWebAuthSession(
+        url: URL,
+        callback: GarminOAuthCallback,
+        completion: @escaping ASWebAuthenticationSession.CompletionHandler
+    ) -> ASWebAuthenticationSession {
+        if #available(iOS 17.4, *) {
+            switch callback {
+            case .https(let host, let path):
+                return ASWebAuthenticationSession(url: url, callback: .https(host: host, path: path), completionHandler: completion)
+            case .customScheme(let scheme):
+                return ASWebAuthenticationSession(url: url, callback: .customScheme(scheme), completionHandler: completion)
+            }
         }
-        return url.host?.contains("runsmart-ai.com") == true
-            && (url.path.hasSuffix("/garmin/callback") || url.query?.contains("screen=profile") == true)
+        return ASWebAuthenticationSession(
+            url: url,
+            callbackURLScheme: GarminOAuthCallback.appScheme,
+            completionHandler: completion
+        )
     }
 
     private func waitForConnectedAccount(authUserID: UUID, attempts: Int = 12) async throws {
@@ -397,6 +426,25 @@ private struct DBGarminActivityPoint: Codable {
         case timestamp
         case horizontalAccuracy = "horizontal_accuracy"
         case altitude
+    }
+}
+
+/// Resumes a continuation at most once.
+private final class GarminResumeOnce {
+    private var continuation: CheckedContinuation<Void, Error>?
+
+    init(_ continuation: CheckedContinuation<Void, Error>) {
+        self.continuation = continuation
+    }
+
+    func resume() {
+        continuation?.resume()
+        continuation = nil
+    }
+
+    func resume(throwing error: Error) {
+        continuation?.resume(throwing: error)
+        continuation = nil
     }
 }
 

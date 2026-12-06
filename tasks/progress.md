@@ -1,10 +1,10 @@
 # 2026-12-04: Release hand test fixes (round 1)
 
-Current Phase: Release 1.2.7 build 52 uploaded to TestFlight from redesign/coachrunner-v1 (5817dae + build bump).
-Active Story: Athlete change timer sends only for the signed-in account (review follow-up on #280).
-Next Recommended Story: Founder yes to merge #280 into main; approve phase 4 plan #285; then P4.1 coach tabs.
-Blockers: Phase 4 story list (P4.1-P4.6) not written down yet; founder to share or approve a draft.
-Last Validation: Unit tests 1645 passed, 0 failed, 34 skipped (iPhone 17 sim), 2026-12-06.
+Current Phase: main holds the CoachRunner redesign, Coach v2 and Garmin 3a-iOS HTTPS callback (2026-12-06).
+Active Story: 3a-iOS: Garmin OAuth uses the HTTPS callback on iOS 17.4+, custom scheme on 17.0-17.3; web #197 is merged.
+Next Recommended Story: Founder approves phase 4 plan #285, then P4.1 coach tabs.
+Blockers: Garmin connect stays off (GARMIN_CONNECT_ENABLED) until the founder turns it on.
+Last Validation: Unit tests 1657 passed, 0 failed, 34 skipped (iPhone 17 sim) after merging main, 2026-12-06.
 Last Updated: 2026-12-06
 
 # 2026-12-04: Light launch splash
