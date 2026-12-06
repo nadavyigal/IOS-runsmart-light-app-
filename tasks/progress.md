@@ -1,10 +1,10 @@
 # 2026-12-04: Release hand test fixes (round 1)
 
-Current Phase: Fix branch redesign/handtest-fixes-1 (PR #283) into redesign/coachrunner-v1; device testing stopped 2026-12-06.
-Active Story: R4 fix: Connected status wraps at max text instead of "Disconnect…"; Disconnected now grey, not berry.
-Next Recommended Story: Non-author review of #283, merge into v1, TestFlight, then the phase 4 plan (P4.1-P4.6).
-Blockers: Phase 4 plan document not in the repo yet; founder to share it.
-Last Validation: Unit tests 1644 passed, 0 failed, 34 skipped; AX5 Connected render at real Profile insets.
+Current Phase: Release 1.2.7 build 52 uploaded to TestFlight from redesign/coachrunner-v1 (5817dae + build bump).
+Active Story: TestFlight build 52: redesign steps 0-3, Coach v2, hand-test fixes, R4 Connected status fix.
+Next Recommended Story: Founder smoke test of build 52, then merge #280 into main, then the phase 4 plan.
+Blockers: Phase 4 story list (P4.1-P4.6) not written down yet; founder to share or approve a draft.
+Last Validation: Archive and App Store Connect upload succeeded 2026-12-06; unit tests 1644 passed, 0 failed.
 Last Updated: 2026-12-06
 
 # 2026-12-04: Light launch splash
