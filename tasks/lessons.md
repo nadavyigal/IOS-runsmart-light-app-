@@ -1,3 +1,7 @@
+## 2026-12-06 — Route coach pushes from live eligibility and wait for plan scope
+
+A cold-launch push can arrive before a SwiftUI task copies the Coach Today flag into the router. Read the same live eligibility as the shell when routing the push. Use the same plan-setup guard for push and cached-row entry into athlete detail so group-plan delete confirmations describe their scope. A failed runs read can leave a nonempty roster without status rows. Show Retry instead of an empty-roster message.
+
 ## 2026-11-19 — LiveActivityIntent must compile into the app target
 
 The Lock Screen Pause/Finish buttons were defined only in the widget extension target. iOS runs a `LiveActivityIntent` in the app's process, so the app never received the tap. Put Live Activity intents in `RunSmartShared/` (compiled into app and extension) and verify by tapping Pause in the simulator's expanded Dynamic Island, not only by unit tests.
@@ -758,3 +762,6 @@ An inherited Cursor build still held its Xcode database. Use fresh DerivedData a
 Onboarding never asked for a name and saved "RunSmart Runner" instead. 24 of 25 production profiles had no real name, Today said "Good morning, RunSmart Runner", and every unnamed athlete looked identical in the coach list. Save an empty value and decide the fallback at display time, in one place (`Services/RunnerName.swift`). When a placeholder already shipped, treat it as empty on every read, client and server.
 
 - **A migration file added after production already ran it trips the "new file must be newer than main" CI rule.** On 2026-11-26 the `athlete_display_name_placeholder` file (applied 2026-11-20 from a PR that never merged) had to land after Batch B. Renaming it to a newer timestamp would change replay order. Rule: keep the original timestamp, add it to `BACKFILLED_APPLIED` in `scripts/check_migrations.py`, and record it as applied in the ledger. Better: never apply a migration from an unmerged PR.
+
+## 2026-12-06 — Screenshot tests: page tall screens, never squeeze them
+A `UIWindow` render taller than about 2200 pt came out blank (P4.2 AX5 Coach Today, both 5200 and 3900 pt). Render 2000 pt pages with `.offset(y: -page)` and `.clipped()`, as `CoachTodayScreenshotTests` does. Give the content its natural height with `.fixedSize(horizontal: false, vertical: true)`: a fixed `.frame(height:)` shorter than the content squeezes the cards, so their text spills into the next card and looks like an app bug. Also: a compressible `Text` in an `HStack` beside fixed-size images loses its width first (day letters showed "I" for "M"), so give such labels `.fixedSize()`.

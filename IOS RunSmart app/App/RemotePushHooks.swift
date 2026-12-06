@@ -2,7 +2,7 @@ import SwiftUI
 
 /// C7.10: wires `RemotePushRegistrar` to the shell. Renders nothing.
 /// - Passes the signed-in user and the v2 gate to the registrar, and runs its foreground work.
-/// - T6 moment: Coach Today is open with v2 on (AC2): the Coach tab, or Plan > Athletes (P4.1).
+/// - T6 moment: Coach Today is open with v2 on (AC2): on Today (P4.2), the Coach tab, or Plan > Athletes (P4.1).
 /// - P10 moment: the athlete tapped OK on P8 or P9 (AC3).
 /// - Remote push taps: builds what the app knows now and opens the route (AC8).
 /// With v2 off the registrar does nothing, so these hooks make no server call and show nothing.
@@ -14,6 +14,7 @@ struct RemotePushHooks: View {
     @ObservedObject var coachLinks: CoachLinkStore
     let feedback: AthleteFeedbackStore
     let userID: UUID?
+    let showsCoachToday: @MainActor () -> Bool
     var registrar: RemotePushRegistrar = .shared
     @Environment(\.scenePhase) private var scenePhase
 
@@ -63,6 +64,8 @@ struct RemotePushHooks: View {
             await athletes.refresh(owner: userID)
         }
         let route = registrar.route(for: payload, context: context)
+        // The shell's view task may not have run yet on a cold launch.
+        router.coachTodayOnToday = showsCoachToday()
         router.openRemotePush(route.destination)
     }
 

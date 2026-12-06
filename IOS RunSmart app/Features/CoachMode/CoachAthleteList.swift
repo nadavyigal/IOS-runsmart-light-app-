@@ -594,11 +594,7 @@ struct CoachAthleteList: View {
     @ObservedObject var model: CoachAthleteListModel
     let ownerID: UUID
     var planSetupUnavailable = false
-    /// C7.1: opens the athlete on the row's reason. Used by Coach Today only.
-    var open: (CoachAthleteDestination, CoachTodayRow) -> Void = { _, _ in }
-    var onShareInvite: (() -> Void)?
     let retry: () async -> Void
-    @State private var showsRoster = false
 
     var body: some View {
         if model.ownerID == ownerID {
@@ -611,48 +607,8 @@ struct CoachAthleteList: View {
 
     @ViewBuilder
     private var content: some View {
-        if model.coachV2 == .on {
-            // C7.1: Coach Today above the roster. Off and paused fall through to the 1.2.6 roster below.
-            CoachTodayView(model: model, onShareInvite: onShareInvite, open: { row in
-                open(
-                    CoachAthleteDestination(
-                        athleteID: row.id, name: row.name, focusDayISO: row.focusDayISO, coachV2: true,
-                        needsLatestApp: model.athletesNeedingUpdate.contains(row.id)
-                    ),
-                    row
-                )
-            }, retry: retry)
-            allAthletes
-        } else {
-            roster
-        }
-    }
-
-    /// T7: the full roster stays one tap below Today. It starts collapsed so rows are not shown twice.
-    @ViewBuilder
-    private var allAthletes: some View {
-        if let today = model.today, today.runsLoaded, !model.rows.isEmpty {
-            Button {
-                showsRoster.toggle()
-            } label: {
-                HStack {
-                    Text("All athletes (\(model.rows.count))").font(.headingMDScaled).foregroundStyle(Color.textPrimary)
-                    Spacer()
-                    Image(systemName: showsRoster ? "chevron.down" : "chevron.forward")
-                        .foregroundStyle(Color.textSecondary)
-                }
-                .frame(minHeight: 44)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityAddTraits(.isHeader)
-            .accessibilityValue(showsRoster ? "Expanded" : "Collapsed")
-            if showsRoster {
-                group("Needs attention", statuses: [.behind])
-                group("On track", statuses: [.onTrack])
-                group("No plan yet", statuses: [.noPlan, .joining])
-            }
-        }
+        // P4.2: Coach Today moved to the Today tab. This screen is the roster for every coach.
+        roster
     }
 
     @ViewBuilder
@@ -665,10 +621,13 @@ struct CoachAthleteList: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
 
-        if model.failure || planSetupUnavailable {
+        let runsUnavailable = model.today?.runsLoaded == false
+        if model.failure || planSetupUnavailable || runsUnavailable {
             ContentCard {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text(model.offline ? "You're offline." : "Couldn't load your athletes.")
+                    Text(runsUnavailable && !model.failure && !planSetupUnavailable
+                        ? "Couldn't load recent runs."
+                        : model.offline ? "You're offline." : "Couldn't load your athletes.")
                         .foregroundStyle(Color.textPrimary)
                     if let date = model.updatedAt {
                         Text("Updated \(date, format: .relative(presentation: .named))")
@@ -691,7 +650,7 @@ struct CoachAthleteList: View {
             }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Loading athletes")
-        } else if model.updatedAt != nil && model.rows.isEmpty && !model.failure {
+        } else if model.updatedAt != nil && model.rows.isEmpty && !model.failure && !runsUnavailable {
             ContentCard {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("No athletes yet.").font(.headingMDScaled)

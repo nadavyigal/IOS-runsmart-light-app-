@@ -5,6 +5,8 @@ struct ProfileTabView: View {
     @Environment(\.coachAssistantActive) private var coachAssistantActive
     @EnvironmentObject private var router: AppRouter
     @EnvironmentObject private var session: SupabaseSession
+    /// P4.2: coaches get the Coaching section (the plan-setup question moved here).
+    @EnvironmentObject private var coachMode: CoachModeStore
 
     @State private var runner = RunnerProfile(name: "", goal: "Loading", streak: "--", level: "--", totalRuns: 0, totalDistance: 0, totalTime: "0h 0m")
     @State private var achievements: [Achievement] = []
@@ -26,6 +28,9 @@ struct ProfileTabView: View {
 
                     identityHeader
                     statsBar
+                    if RunSmartFeatures.coachModeEnabled, coachMode.isCoach {
+                        CoachingSetupSection()
+                    }
                     connectedSection
                     trainingDataCard
                     coachSettingsGrid
