@@ -245,7 +245,8 @@ struct TodayTabView: View {
             .padding(.top, 18)
             .padding(.bottom, 140)
         }
-        .task {
+        // P4.2: reloads when a coach's own run appears; nothing loads while it is hidden.
+        .task(id: showsOwnRun) {
             await loadData()
         }
         .task(id: session.currentUserID) {
@@ -295,6 +296,8 @@ struct TodayTabView: View {
     }
 
     private func loadData() async {
+        // P4.2: a coach with no plan of their own sees only athletes here. Nothing to load.
+        guard showsOwnRun else { return }
         async let recommendationTask = services.todayRecommendation()
         async let weekTask = services.weeklyPlan()
         async let nextWorkoutsTask = services.nextWorkouts(limit: 3)
