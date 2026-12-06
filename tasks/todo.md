@@ -1,3 +1,26 @@
+## 2026-12-06: P4.3 Plan: My plan and Athletes
+
+Branch `feat/p4-3-plan-athletes`, stacked on P4.2 (`feat/p4-2-coach-today`, PR #288). PR base: that branch.
+Plan: `docs/plans/2026-12-06-phase4-coach-screens.md` row P4.3. Boards: CoachPlanMine, CoachPlanAthletes.
+No data change, no migration. My plan stays the athlete Plan screen, unchanged.
+
+Board to app (assumptions):
+- Groups become one card each, rows inside with a divider: "Needs you" (Behind), "On track", "No plan yet" (No plan yet + Joining). Label + count on top.
+- Row: monogram, name, "2 of 3 this week · Ran today", a chip only when not on track ("Missed 2", "No plan yet", "Joining"), chevron. The mixed-version line stays under the row.
+- Not built (the roster has no such data or it changes behaviour): the Pain chip and doctor note (Coach Today and P4.4 carry pain), the goal line, "See all 12" collapse.
+- The Athletes pill shows the count once the roster loaded: "Athletes · 14".
+
+Files:
+- [ ] NEW `Features/V2/CoachRosterViews.swift`: `CoachRosterSection` (grouping, pure, tested), `CoachRosterGroupCard`, `CoachRosterRow`; `CoachAthletesNavigation` (`@Observable @MainActor`, the Athletes path, reset when the owner changes).
+- [ ] EDIT `Features/CoachMode/CoachAthleteList.swift`: roster uses the new group cards; paused, failure, skeleton, empty, NavigationLink, `coachV2` and `needsLatestApp` unchanged. Old row view removed. DEBUG roster preview loader.
+- [ ] EDIT `Features/CoachMode/CoachTabView.swift`: title "Athletes"; the path comes from `CoachAthletesNavigation`.
+- [ ] EDIT `App/RunSmartLiteAppShell.swift`: owns one `CoachAthletesNavigation`, passes it to both Athletes places, so My plan and back keeps the open athlete.
+- [ ] EDIT `Features/V2/CoachPlanSegmentsView.swift`: optional athlete count on the Athletes pill.
+- [ ] Tests: grouping, row lines and chips, navigation keeps/resets path; default + AX5 renders in `docs/qa/phase4`.
+
+Verify: build, full unit suite (baseline 1668 passed, 0 failed), renders, code-reviewer.
+What could break: the push-to-athlete open (C7.10) and the evening summary pop now write the shared path; a tab switch now keeps the open athlete too (same stack).
+
 ## 2026-12-06: P4.2 Coach Today (athletes first, then your run) + plan setup moves to Profile
 
 Branch `feat/p4-2-coach-today` (PR #288), targeting `main` after P4.1 (PR #287) merged.

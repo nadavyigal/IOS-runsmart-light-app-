@@ -14,8 +14,9 @@ struct CoachTabView: View {
     /// nil until loaded; "" when the coach has no real name yet.
     @State private var coachName: String?
     @State private var showsNameEditor = false
-    /// C7.10: a coach push opens an athlete from code.
-    @State private var path = NavigationPath()
+    /// C7.10: a coach push opens an athlete from code. P4.3: the path lives in the shell, so leaving
+    /// for My plan and coming back keeps the open athlete.
+    @Bindable var navigation: CoachAthletesNavigation
     @Environment(\.scenePhase) private var scenePhase
     /// C7.10: a tapped coach push sets `pendingCoachDestination`.
     @EnvironmentObject private var router: AppRouter
@@ -26,16 +27,19 @@ struct CoachTabView: View {
     let ownerID: UUID
     @ObservedObject var athletes: CoachAthleteListModel
 
-    init(ownerID: UUID, athletes: CoachAthleteListModel,
+    init(ownerID: UUID, athletes: CoachAthleteListModel, navigation: CoachAthletesNavigation,
          repository: any CoachPlanRepository = SupabaseCoachPlanRepository()) {
         self.ownerID = ownerID
         self.athletes = athletes
+        self.navigation = navigation
         _model = StateObject(wrappedValue: CoachPlanSetupModel(repository: repository))
     }
 
     var body: some View {
         if RunSmartFeatures.coachModeEnabled {
-            NavigationStack(path: $path) {
+            // P4.2 / P4.3: hold a restored path until Plan Mode has loaded, so group-plan delete
+            // wording and the detail use the resolved mode.
+            NavigationStack(path: stackPath) {
                 coachScreen
                     .navigationDestination(for: CoachAthleteDestination.self) { athlete in
                         // C7.11: a removed athlete leaves the roster as soon as the detail closes.
@@ -48,12 +52,32 @@ struct CoachTabView: View {
                     }
                     .toolbar(.hidden, for: .navigationBar)
             }
-            .onAppear(perform: openPendingPush)
+            .onAppear {
+                // A new owner starts on the list; then any waiting push or summary applies.
+                navigation.prepare(for: ownerID)
+                openPendingPush()
+                openPendingFilter()
+            }
+            .onChange(of: model.didLoad) { _, loaded in
+                if loaded {
+                    openPendingPush()
+                    openPendingFilter()
+                }
+            }
             .onChange(of: router.pendingCoachDestination) { _, _ in openPendingPush() }
             .onChange(of: router.coachPlanResolved) { _, _ in openPendingPush() }
-            .onAppear(perform: openPendingFilter)
             .onChange(of: router.pendingCoachTodayFilter) { _, _ in openPendingFilter() }
         }
+    }
+
+    /// Empty until setup has loaded, so a restored athlete does not open with the wrong plan mode.
+    private var stackPath: Binding<NavigationPath> {
+        Binding(
+            get: { model.didLoad ? navigation.path : NavigationPath() },
+            set: { newValue in
+                if model.didLoad { navigation.path = newValue }
+            }
+        )
     }
 
     /// C7.10 AC8: a tapped coach push opens that athlete (day detail when the push names a day).
@@ -62,14 +86,14 @@ struct CoachTabView: View {
         guard let destination = router.takePendingCoachDestination() else { return }
         var fresh = NavigationPath()
         fresh.append(destination)
-        path = fresh
+        navigation.path = fresh
     }
 
     /// C7.6 AC5: a tapped evening summary pops to Coach Today and filters it to "Missed today" (T2).
     private func openPendingFilter() {
         guard let filter = router.pendingCoachTodayFilter else { return }
         router.pendingCoachTodayFilter = nil
-        path = NavigationPath()
+        navigation.path = NavigationPath()
         athletes.todayFilter = filter
     }
 
@@ -152,7 +176,7 @@ struct CoachTabView: View {
 
     private var header: some View {
         HStack(spacing: 12) {
-            RunSmartTopBar(title: "Coach")
+            RunSmartTopBar(title: "Athletes")
             Menu {
                 if model.showsGroupMenu {
                     // P4.2: the settings form lives in Profile, under Coaching.

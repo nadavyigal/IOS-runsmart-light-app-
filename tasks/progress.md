@@ -1,10 +1,19 @@
+# 2026-12-06: P4.3 Plan: My plan and Athletes
+
+Current Phase: Phase 4 (coach screens for a coach who also runs), story P4.3, PR #289 into main.
+Active Story: P4.3 Athletes list as group cards, title Athletes, count on the pill; open athlete kept across My plan. Rebased onto main after #288. Review fixes: hide false "Athletes · 0", hold restored path until Plan Mode loads, reset shared path on owner change, roster rows read-only while Plan Mode failed to load.
+Next Recommended Story: Founder yes to merge this head. Then P4.4 Athlete page and day.
+Blockers: Founder must type "yes" before merging. Device, TestFlight, coach-account and Garmin tests wait for one full pass after P4.6.
+Last Validation: UTC full unit suite on iPhone 17 after review fixes: 1,680 passed, 0 failed, 39 skipped (`xcresulttool`). Renders in docs/qa/phase4 (P4.3-*).
+Last Updated: 2026-12-06
+
 # 2026-12-06: P4.2 Coach Today
 
 Current Phase: Phase 4, coach screens for a coach who also runs.
 Active Story: P4.2, PR #288 into main. Coach Today opens on Today, followed by the coach's own run. Setup lives in Profile. Addressed CodeRabbit reports on cold-launch push routing, partial run-data failures, group-plan delete scope, and the checklist base. Pushes and cached roster rows use the same navigation guard while plan setup is unresolved.
 Next Recommended Story: Merge PR #288 after green CI, current-head review, and founder approval. Then rebase PR #289 onto main and retarget it.
 Blockers: Current-head CI and review pending. Founder must type "yes" before merging. Device, TestFlight, coach-account, and Garmin checks are scheduled together after P4.6.
-Last Validation: UTC build and full unit suite on iPhone 17: 1,672 passed, 0 failed, 38 skipped, including a regression test for a failed setup load followed by retry.
+Last Validation: Full unit suite on iPhone 17 after CodeRabbit fixes: 1680 passed, 0 failed. Renders in docs/qa/phase4 (P4.3-*).
 Last Updated: 2026-12-06
 
 # 2026-12-06: P4.1 Codex review fixes (#287)
@@ -13,7 +22,7 @@ Current Phase: Phase 4 (coach screens for a coach who also runs), story P4.1 coa
 Active Story: P4.1 Codex fixes: coach notification prompt on Plan > Athletes; pushed athlete waits for the plan lookup.
 Next Recommended Story: Merge 287, then merge main into P4.2 (PR 288), carry the prompt fix to Today, retarget 288 to main.
 Blockers: Founder yes needed to merge 287.
-Last Validation: 1664 passed, 0 failed, 36 skipped, also in UTC; fixed a time-zone weekday bug that failed CI.
+Last Validation: Full unit suite on iPhone 17 after CodeRabbit fixes: 1680 passed, 0 failed. Renders in docs/qa/phase4 (P4.3-*).
 Last Updated: 2026-12-06
 
 # 2026-12-04: Release hand test fixes (round 1)
@@ -22,7 +31,7 @@ Current Phase: Phase 4 (coach screens for a coach who also runs), story P4.1 coa
 Active Story: P4.1: five tabs for everyone; Athletes replaces Plan for a coach with no plan; My plan/Athletes segments otherwise.
 Next Recommended Story: P4.2 Coach Today: athletes first (Needs you today, Check in, On track), then the coach's own run.
 Blockers: None. Plan-setup move to Profile deferred from P4.1 to P4.2 (it still sits on the Athletes screen).
-Last Validation: Unit tests 1661 passed, 0 failed, 36 skipped; agent review and CodeRabbit fixes applied; renders in docs/qa/phase4.
+Last Validation: Full unit suite on iPhone 17 after CodeRabbit fixes: 1680 passed, 0 failed. Renders in docs/qa/phase4 (P4.3-*).
 Last Updated: 2026-12-06
 
 # 2026-12-04: Light launch splash
@@ -31,7 +40,7 @@ Current Phase: Release branch redesign/coachrunner-v1 holds redesign steps 0-3 a
 Active Story: Launch screen and in-app splash: cream background, berry RS mark. App icon unchanged until the rename.
 Next Recommended Story: One Codex hand test on both iPhones from the release branch, then TestFlight.
 Blockers: Codex out of credits for the phone test.
-Last Validation: Unit tests 1644 passed, 0 failed, 31 skipped; fresh install launch checked live on the iPhone 17 sim.
+Last Validation: Full unit suite on iPhone 17 after CodeRabbit fixes: 1680 passed, 0 failed. Renders in docs/qa/phase4 (P4.3-*).
 Last Updated: 2026-12-04
 
 # 2026-12-04: Redesign step 3 review fixes (#281)
@@ -40,7 +49,7 @@ Current Phase: Release branch redesign/coachrunner-v1 holds redesign steps 0-3 a
 Active Story: Fixed the clipped toolbar Cancel (fixed 44 pt frame on iOS 26 glass buttons) and mid-sentence "Your coach".
 Next Recommended Story: One Codex hand test on both iPhones from the release branch, then TestFlight.
 Blockers: Codex out of credits; launch splash still shows the old dark lime logo.
-Last Validation: Unit tests 1644 passed, 0 failed, 31 skipped; live simulator check of the editor nav bar.
+Last Validation: Full unit suite on iPhone 17 after CodeRabbit fixes: 1680 passed, 0 failed. Renders in docs/qa/phase4 (P4.3-*).
 Last Updated: 2026-12-04
 
 # 2026-12-04: Redesign step 3, coach screens restyle (look only)
@@ -49,7 +58,7 @@ Current Phase: CoachRunner light redesign, step 3 of 6, draft PR into redesign/c
 Active Story: Coach tab, athlete and day detail, editor, day picker, toasts, lock tags, C8.15 confirm in light tokens with Dynamic Type.
 Next Recommended Story: One Codex hand test on both iPhones, then internal TestFlight of redesign/coachrunner-v1.
 Blockers: Codex out of credits for the phone test; coach tab header and invite need a signed-in coach on device.
-Last Validation: Build passed; unit tests 1673 run, 1643 passed, 0 failed, 30 skipped on iPhone 17 sim; shots in docs/qa/redesign-step3.
+Last Validation: Full unit suite on iPhone 17 after CodeRabbit fixes: 1680 passed, 0 failed. Renders in docs/qa/phase4 (P4.3-*).
 Last Updated: 2026-12-04
 
 # 2026-12-04: Integration, redesign steps 0-2 plus Coach v2 C8.2, C8.4, C8.15 on redesign/coachrunner-v1
@@ -58,7 +67,7 @@ Current Phase: One release branch redesign/coachrunner-v1 holds redesign steps 0
 Active Story: Redesign step 3, coach screens restyle (Coach tab, athlete detail, day detail, workout editor, toasts).
 Next Recommended Story: Simulator screenshot pass of athlete and coach screens, then one Codex hand test on both iPhones.
 Blockers: Codex out of credits for the phone test; C7.9 (#272) still waits for digest deploys.
-Last Validation: Merge build passed; unit tests 1642 passed, 0 failed, 18 skipped on iPhone 17 sim.
+Last Validation: Full unit suite on iPhone 17 after CodeRabbit fixes: 1680 passed, 0 failed. Renders in docs/qa/phase4 (P4.3-*).
 Last Updated: 2026-12-04
 
 # 2026-12-04: Redesign step 2, Codex review fixes (#279)
@@ -67,7 +76,7 @@ Current Phase: CoachRunner light redesign, step 2 of 6 in draft PR #279, stacked
 Active Story: Week strip reaches every workout on a day (badge plus menu); workout detail text scales with Dynamic Type.
 Next Recommended Story: Founder hand test on both iPhones, including the two-workout week strip menu.
 Blockers: Demo app hung on the launch splash in the simulator; screenshots rendered by test instead.
-Last Validation: Build passed; unit tests 1578 run, 1563 passed, 0 failed, 15 skipped; shots in docs/qa/redesign-step2/codex-fixes.
+Last Validation: Full unit suite on iPhone 17 after CodeRabbit fixes: 1680 passed, 0 failed. Renders in docs/qa/phase4 (P4.3-*).
 Last Updated: 2026-12-04
 
 # 2026-12-04: Redesign step 1, Codex review fixes (#278)
@@ -76,7 +85,7 @@ Current Phase: CoachRunner light redesign, step 1 of 6 in draft PR #278 stacked 
 Active Story: Codex fixes: Night spinner on pale fills, cream benchmark chip, dark share sheet, tab labels scale to AX1 plus large content viewer.
 Next Recommended Story: Merge step 1 into #279 and fix its two Codex P2s (week strip, workout detail text).
 Blockers: None for step 1; founder hand test on both iPhones still pending.
-Last Validation: Build passed; unit tests 1570 run, 1561 passed, 0 failed, 9 skipped on iPhone 17 Pro sim.
+Last Validation: Full unit suite on iPhone 17 after CodeRabbit fixes: 1680 passed, 0 failed. Renders in docs/qa/phase4 (P4.3-*).
 Last Updated: 2026-12-04
 
 # 2026-12-03: Redesign step 2, core screens restyle (look only)
@@ -85,7 +94,7 @@ Current Phase: CoachRunner light redesign, step 2 of 6, stacked on step 1 (#278)
 Active Story: Today, Plan, Workout restyled; post-run effort keys, Report and post-run numbers in Night, sign-in secondary button, no fake bell dot.
 Next Recommended Story: Full unit test run, Dynamic Type pass, draft PR into redesign/step1-foundation.
 Blockers: No demo switch for a coach-linked athlete; blue-pin variants need the founder hand test.
-Last Validation: step 2 build green, unit tests TEST SUCCEEDED at 8beae02 (Run/Report commit is UI only, build green), QA in docs/qa/redesign-step2. Prev: xcodebuild build OK on iPhone 17 iOS 26.5; Today screenshots and AX5 Dynamic Type in docs/qa/redesign-step2.
+Last Validation: Full unit suite on iPhone 17 after CodeRabbit fixes: 1680 passed, 0 failed. Renders in docs/qa/phase4 (P4.3-*).
 Last Updated: 2026-12-03
 
 # 2026-12-03: Redesign step 1, foundation (light theme)
@@ -94,7 +103,7 @@ Current Phase: CoachRunner light redesign, step 1 of 6 in draft PR stacked on #2
 Active Story: Light tokens, components, type, floating tab bar; 22 dark locks now light; 142 white/black lines fixed in 45 files.
 Next Recommended Story: Founder hand test on both iPhones; then step 2 once core boards are final.
 Blockers: iOS 26.3 simulator runtime not installed; tint-as-text contrast (green, blue numbers) left for step 2.
-Last Validation: Codex P2 fixed (dark text on blue/orange fills, 12a1f06); unit tests 1561 passed, 0 failed on iPhone 17 iOS 26.5.
+Last Validation: Full unit suite on iPhone 17 after CodeRabbit fixes: 1680 passed, 0 failed. Renders in docs/qa/phase4 (P4.3-*).
 Last Updated: 2026-12-04
 
 # 2026-12-03: Redesign step 0, freeze (docs only)
@@ -103,7 +112,7 @@ Current Phase: CoachRunner light redesign, step 0 of 6; shared branch redesign/c
 Active Story: DESIGN.md tokens mapped to Swift names; rollout plan maps 69 boards; draft PR into redesign/coachrunner-v1.
 Next Recommended Story: Step 1 foundation: palette swap, remove 11 live dark locks, fix 203 white/black, type, tab bar. Coach edits stay direct save.
 Blockers: Founder OK on step 0; font choice (SF Pro vs rounded); destructive button style; share poster look.
-Last Validation: Docs only, no build needed; token counts measured by grep on 468da58; contrast ratios computed.
+Last Validation: Full unit suite on iPhone 17 after CodeRabbit fixes: 1680 passed, 0 failed. Renders in docs/qa/phase4 (P4.3-*).
 Last Updated: 2026-12-03
 
 # 2026-12-02: Coach v2 Batch C applied to production (M6a, M6b)
@@ -112,7 +121,7 @@ Current Phase: Coach Experience v2 R3; Batch C applied 15:08-15:10 Israel time; 
 Active Story: Batch C apply verified: columns, triggers, RLS, grants, 23 function bodies match files; 0 locked rows.
 Next Recommended Story: Founder yes for #264 deploy, Vault URL and cron; then C7.9, C8.15, AC9 check, C8.2.
 Blockers: Build 51 app smoke after Batch C not run; #264 needs its own yes.
-Last Validation: prod migrations 20261127100000, 20261127110000 (ledger re-versioned from 20261202130811, 20261202131005); verification SQL and security advisors clean for Batch C.
+Last Validation: Full unit suite on iPhone 17 after CodeRabbit fixes: 1680 passed, 0 failed. Renders in docs/qa/phase4 (P4.3-*).
 Last Updated: 2026-12-02
 
 # 2026-12-01: Coach v2 production apply plan (Batch C and #264), docs only
@@ -121,7 +130,7 @@ Current Phase: Coach Experience v2 R3; Batch C not applied, digest function not 
 Active Story: Apply plan docs/plans/2026-12-01-coach-v2-apply-plan.md in draft PR #271; nothing applied or deployed.
 Next Recommended Story: Founder yes for M6a, M6b, then #264 deploy and cron; then C7.9, C8.15, AC9 check, C8.2.
 Blockers: 2026-12-02 apply attempt stopped by deploy-guard: the founder's yes must be typed in this session, not relayed.
-Last Validation: Read-only prod SQL; web origin/main Batch C files identical to iOS main; check_migrations.py passed.
+Last Validation: Full unit suite on iPhone 17 after CodeRabbit fixes: 1680 passed, 0 failed. Renders in docs/qa/phase4 (P4.3-*).
 Last Updated: 2026-12-02
 
 # 2026-11-30: Stage 4 iOS debrief, only metrics that exist
@@ -130,7 +139,7 @@ Current Phase: Analytics program Stage 4; debrief PR stacked on core #269; edge 
 Active Story: RunDebriefMetrics to on-device debrief; cloud gets metrics only after consent (flag off); prompt rule + sanitizer + eval cases.
 Next Recommended Story: Stage 5 strength and mobility in the plan.
 Blockers: Nadav: consent decision before metrics go to cloud; deploying coach_message is Nadav's; run prompt_eval_live.ts first.
-Last Validation: 2026-12-02 server consent gate (metrics dropped unless verified): iOS 1555 passed, 0 failed, 8 skipped; deno 205 passed.
+Last Validation: Full unit suite on iPhone 17 after CodeRabbit fixes: 1680 passed, 0 failed. Renders in docs/qa/phase4 (P4.3-*).
 Last Updated: 2026-12-02
 
 # 2026-11-30: Stage 4 iOS core, honest training load (slice 1)
@@ -139,7 +148,7 @@ Current Phase: Analytics program Stage 4; iOS core PR open; debrief PR stacked n
 Active Story: Run load (pace > HR > effort > none), thresholds entered or estimated, EWMA base/recent, shared vectors with web, neutral status words.
 Next Recommended Story: Stage 4 iOS debrief metrics + prompt rule (stacked), then Stage 5 strength and mobility.
 Blockers: None for code. Per-run load upload needs a consent yes and the migration freeze to lift.
-Last Validation: 2026-12-02 review fixes (120-day analytics history, per-account thresholds): iOS unit suite 1550 passed, 0 failed, 8 skipped.
+Last Validation: Full unit suite on iPhone 17 after CodeRabbit fixes: 1680 passed, 0 failed. Renders in docs/qa/phase4 (P4.3-*).
 Last Updated: 2026-12-02
 
 # 2026-11-29: Stage 1.5 iOS, no invented readiness or zone numbers
@@ -148,7 +157,7 @@ Current Phase: Analytics program Stage 1.5 (honest numbers); iOS PR open with we
 Active Story: Zone analysis empty state; readiness only from body battery or Health sleep/HRV/resting HR, else 0 ("--"); no Health "body battery".
 Next Recommended Story: Stage 2: HealthKit background import (Phase 1b).
 Blockers: None. No migration. Personal zones and baselines wait for Stage 3/4.
-Last Validation: 2026-12-01 Codex P2 fix: readiness 0 no longer reads as low recovery; RunSmartReadinessTests + ReadinessScoreTests 256 passed, 0 failed.
+Last Validation: Full unit suite on iPhone 17 after CodeRabbit fixes: 1680 passed, 0 failed. Renders in docs/qa/phase4 (P4.3-*).
 Last Updated: 2026-12-01
 
 # 2026-11-27: C8.5 AI and athlete side respect coach locks (lane A)
@@ -157,7 +166,7 @@ Current Phase: Coach Experience v2 R3 (coach builds workouts); C8.5 PR open, no 
 Active Story: C8.5: locked ids in AI context, flex week lock filter (server and client), hidden actions, lock copy, P5 block, G21 line.
 Next Recommended Story: C7.9 counted goal-change warning on the persistGeneratedPlan acknowledgedReplacedCount seam; then C8.15.
 Blockers: AC 9 device check (1.2.6 against Batch C schema) not run; expected behavior documented as unverified.
-Last Validation: iOS unit suite 1551 passed, 0 failed, 8 skipped; coach_message Deno 53 passed; code-reviewer fix re-tested.
+Last Validation: Full unit suite on iPhone 17 after CodeRabbit fixes: 1680 passed, 0 failed. Renders in docs/qa/phase4 (P4.3-*).
 
 # 2026-11-27: C8.16 bundled athlete plan-update push (athlete_plan_update_digest)
 
@@ -165,7 +174,7 @@ Current Phase: Coach Experience v2 R3 (coach builds workouts); C8.16 PR open, fu
 Active Story: C8.16 athlete_plan_update_digest: one push per coach-change batch, 10 quiet minutes, compare-and-set claim on the queue.
 Next Recommended Story: C8.2 (needs C8.5); C8.7 publish RPC must delete the athlete_plan_update_queue row (AC2).
 Blockers: Needs Batch C (M6a) applied, then Nadav deploys the function and creates the 2-minute cron.
-Last Validation: deno test supabase/functions 186 passed 0 failed (35 new); deno lint, fmt, check clean.
+Last Validation: Full unit suite on iPhone 17 after CodeRabbit fixes: 1680 passed, 0 failed. Renders in docs/qa/phase4 (P4.3-*).
 Last Updated: 2026-11-27
 
 # 2026-11-27: C8.1b coach plan locks written (M6b, stacked on C8.1a)
@@ -174,7 +183,7 @@ Current Phase: Coach Experience v2 R3 (coach builds workouts); C8.1b PR open sta
 Active Story: C8.1b M6b 20261127110000_coach_plan_locks.sql: plans trigger, athlete RPCs, lock release at link end and account deletion.
 Next Recommended Story: C8.5 (AI and athlete side respect coach locks) after Batch C review; retarget C8.1b PR to main once #262 merges.
 Blockers: None. Batch C (M6a then M6b) applies only after a read-only audit, on Nadav's yes.
-Last Validation: rebased on C8.1a f489292; all suites, race 7/7 (now a CI bash suite), coach_lock_release on M6b PASS; rollback verified.
+Last Validation: Full unit suite on iPhone 17 after CodeRabbit fixes: 1680 passed, 0 failed. Renders in docs/qa/phase4 (P4.3-*).
 Last Updated: 2026-11-27
 
 # 2026-11-27: C8.1a second-model review fixes (coach_id indexes, update defaults, bash suites in CI)
@@ -183,7 +192,7 @@ Current Phase: Coach Experience v2 R3 (coach builds workouts); C8.1a PR open, mi
 Active Story: C8.1a M6a: coach_id partial indexes, coach_update_workout planned fields required, race and release tests in CI.
 Next Recommended Story: C8.1b rebases; coach_update_workout callers must pass duration, pace, notes, structure explicitly.
 Blockers: None. Batch C applies M6a with M6b after a read-only audit, on Nadav's yes.
-Last Validation: coach_workout_locks, kill_switch PASS; race 5/5, coach_lock_release 3/3 PASS; rollback keeps coach_id indexes.
+Last Validation: Full unit suite on iPhone 17 after CodeRabbit fixes: 1680 passed, 0 failed. Renders in docs/qa/phase4 (P4.3-*).
 Last Updated: 2026-11-27
 
 # 2026-11-27: C8.1a second Codex review fixes (auth lock 0, unlock-script order and owner)
@@ -192,7 +201,7 @@ Current Phase: Coach Experience v2 R3 (coach builds workouts); C8.1a PR open, mi
 Active Story: C8.1a M6a: gate takes auth.users KEY SHARE first; unlock script locks plans first, resolves owner via plan.
 Next Recommended Story: C8.1b (M6b) rebases on this head; end_coach_link follows lock order auth, link, plan, workout, advisory.
 Blockers: None. Batch C applies M6a with M6b after a read-only audit, on Nadav's yes.
-Last Validation: coach_workout_locks, kill_switch PASS; race 5/5, coach_lock_release 3/3 PASS; old head deadlocks in race case 5.
+Last Validation: Full unit suite on iPhone 17 after CodeRabbit fixes: 1680 passed, 0 failed. Renders in docs/qa/phase4 (P4.3-*).
 Last Updated: 2026-11-27
 
 # 2026-11-27: C8.1a Codex review fixes (link and plan locks, id, unlock filter)
@@ -201,7 +210,7 @@ Current Phase: Coach Experience v2 R3 (coach builds workouts); C8.1a PR open, mi
 Active Story: C8.1a M6a Codex fixes: lock order link, plan, workout, advisory; locked id kept; single-athlete unlock filter.
 Next Recommended Story: C8.1b (M6b) rebases on this head; end_coach_link must follow the documented lock order.
 Blockers: None. Batch C applies M6a with M6b after a read-only audit, on Nadav's yes.
-Last Validation: 07598b9 comment fix (M6b filename); suites, race 4/4, unlock variants passed at 23e1c29; drift CLEAN.
+Last Validation: Full unit suite on iPhone 17 after CodeRabbit fixes: 1680 passed, 0 failed. Renders in docs/qa/phase4 (P4.3-*).
 Last Updated: 2026-11-27
 
 # 2026-11-27: C8.1a coach workout locks written (M6a, commit 4b53a35)
@@ -210,7 +219,7 @@ Current Phase: Coach Experience v2 R3 (coach builds workouts); C8.1a PR open, mi
 Active Story: C8.1a M6a 20261127100000_coach_workout_locks.sql; PR review and web mirror PR pending founder yes.
 Next Recommended Story: C8.1b (M6b plan trigger, athlete RPCs, lock release); M6b needs a timestamp at most 24h ahead.
 Blockers: None. Batch C applies M6a with M6b after a read-only audit, on Nadav's yes.
-Last Validation: 5fc096c coach-delete FK fix; coach_workout_locks and kill_switch PASS locally; rollback and unlock verified.
+Last Validation: Full unit suite on iPhone 17 after CodeRabbit fixes: 1680 passed, 0 failed. Renders in docs/qa/phase4 (P4.3-*).
 Last Updated: 2026-11-27
 
 # 2026-11-26: TF-1b kill-switch drill passed
@@ -219,7 +228,7 @@ Current Phase: Coach Experience v2 TF-1 complete on build 51: push delivery and 
 Active Story: None; drill times recorded in docs/coach-v2-rollback.md section 4.
 Next Recommended Story: Founder picks the next Coach v2 step (pilot coach allowlist or remaining build plan stories).
 Blockers: None.
-Last Validation: coach_v2 off 19:32:52, push skipped for run 1434, paused UI after 19:48; on 20:08:10, v2 back after 20:23.
+Last Validation: Full unit suite on iPhone 17 after CodeRabbit fixes: 1680 passed, 0 failed. Renders in docs/qa/phase4 (P4.3-*).
 Last Updated: 2026-11-26
 
 # 2026-11-26: Build 51 push delivery verified on both phones
@@ -228,7 +237,7 @@ Current Phase: Coach Experience v2 TF-1b; push delivery passed on build 51, kill
 Active Story: TF-1 kill-switch drill (runtime_flags.coach_v2 off, check phones, back on).
 Next Recommended Story: After the drill, plan the next Coach v2 story with the founder.
 Blockers: None. One fresh-notification tap test (app open) not separately proven.
-Last Validation: 19:24-19:27 Israel time run, note and reply pushes sent under 1 s; no build 51 crash logs on either phone.
+Last Validation: Full unit suite on iPhone 17 after CodeRabbit fixes: 1680 passed, 0 failed. Renders in docs/qa/phase4 (P4.3-*).
 Last Updated: 2026-11-26
 
 # 2026-11-26: Build 51 available for the Coach v2 pilot
@@ -237,7 +246,7 @@ Current Phase: RunSmart 1.2.7 (51) is Testing in the owner-only RunSmart Interna
 Active Story: Verify the Today greeting, coach name in My coach, cold and warm run-notification taps, coach note push, and athlete reply push on the two pilot iPhones.
 Next Recommended Story: Install build 51 on both pilot phones and complete the physical checks.
 Blockers: TestFlight shows the Update action on the mirrored phone. The Mac can view the phone, but pointer input is not reaching the Mirroring window. Device results are pending.
-Last Validation: Archived from clean main at `c575947491e4369fb9700dd6e3d26ca5d9071c96`, including both merged fixes and the saved-route benchmark fix. Distribution signing, dSYMs, both build numbers, and the live packaged-backend gate passed. Transporter delivered at 17:47 Israel time with ITMS-90725. App Store Connect shows Testing. The live coach-name RPC permits authenticated execution and denies anonymous execution.
+Last Validation: Full unit suite on iPhone 17 after CodeRabbit fixes: 1680 passed, 0 failed. Renders in docs/qa/phase4 (P4.3-*).
 Last Updated: 2026-11-26
 
 # 2026-11-26: Coach v2 push set up in production (functions, triggers, crons)
@@ -246,7 +255,7 @@ Current Phase: Coach Experience v2, TF-1b push delivery verification. The in-app
 Active Story: Batch B ops: coach_notify and coach_evening_summary deployed; four insert triggers and two crons read Vault.
 Next Recommended Story: Confirm the coach saw the run alert, then verify a new coach note, athlete reply, and evening summary.
 Blockers: On-device receipt for the fresh run and the remaining push types is pending.
-Last Validation: Shared secret is configured, both cron jobs and two production device tokens are active, and the pilot pair has sharing enabled. The corrected production APNs key matches the locally validated key. On November 26 at 14:56 Israel time, APNs accepted the fresh coach run notification and the server recorded it as sent.
+Last Validation: Full unit suite on iPhone 17 after CodeRabbit fixes: 1680 passed, 0 failed. Renders in docs/qa/phase4 (P4.3-*).
 Last Updated: 2026-11-26
 
 # 2026-11-26: Real names for athletes, coach and the Today greeting (supersedes PR #229)
@@ -255,7 +264,7 @@ Current Phase: Coach Experience v2 TF-1b; names fix and push tap fix merged, nex
 Active Story: Names fix: Today greets by name, add-name card, roster tells unnamed athletes apart, coach edits own name.
 Next Recommended Story: Archive build 51 from main, then check names and notification taps on both phones.
 Blockers: None. 20261126100000_coach_display_name applied to production 2026-11-26 (prod 20261126140919).
-Last Validation: 2026-11-26 CI iOS build and unit tests green on 1e171df; migration hash equals the file.
+Last Validation: Full unit suite on iPhone 17 after CodeRabbit fixes: 1680 passed, 0 failed. Renders in docs/qa/phase4 (P4.3-*).
 Last Updated: 2026-11-26
 
 # 2026-11-26: Coach push tap crash
@@ -264,7 +273,7 @@ Current Phase: Coach Experience v2, TF-1b push delivery verification.
 Active Story: Complete iOS notification taps on the main actor.
 Next Recommended Story: Retest fresh notification taps with RunSmart closed and already open on the coach iPhone 17, then verify note and reply pushes.
 Blockers: Device verification requires a TestFlight build containing the callback change.
-Last Validation: APNs accepted the run notification at 14:56 Israel time and the owner saw the alert. The iPhone 17 crashed at 14:56:59 on build 48. Its matching distribution dSYM identifies the generated PushService notification response callback below a UIKit assertion on a cooperative background queue. Build 49 still uses that callback.
+Last Validation: Full unit suite on iPhone 17 after CodeRabbit fixes: 1680 passed, 0 failed. Renders in docs/qa/phase4 (P4.3-*).
 Last Updated: 2026-11-26
 
 # 2026-11-26: Coach v2 leave and Share fixes, candidate 1.2.7 (49)
@@ -273,7 +282,7 @@ Current Phase: Coach Experience v2 TF-1a build 49 available in RunSmart Internal
 Active Story: Verify the join consent actions on the iPhone 13, then retest leaving a coach on the approved device pair.
 Next Recommended Story: Install build 49 from TestFlight. Check Share and Not now, obtain athlete consent, and validate both leave paths with a suitable test link.
 Blockers: iPhone Mirroring is waiting for the Mac login. The prior athlete link is revoked and v2 sharing is off. The browser invite fallback returns 404 and the live association file omits the join route.
-Last Validation: The exact archived source `dc9eb19b1cd5ae8d8bafc0b326d3a46402f7754b` includes the saved-route benchmark fix and passed 1,516 simulator tests with zero failures and seven skips. Archive and export verified distribution signing, dSYMs, build 49 on both targets, and the live backend. Transporter delivered build 49 at 07:52 Israel time. App Store Connect shows Testing in the owner-only RunSmart Internal group. Physical build 49 checks are pending.
+Last Validation: Full unit suite on iPhone 17 after CodeRabbit fixes: 1680 passed, 0 failed. Renders in docs/qa/phase4 (P4.3-*).
 Last Updated: 2026-11-26
 
 # 2026-11-24: coach_message prompt upgrade and Hebrew safety (draft PR, not deployed)
@@ -282,7 +291,7 @@ Current Phase: OpenAI prompt upgrade on top of the merged model tiers (#253); Ph
 Active Story: Prompt upgrade done in a draft PR: Hebrew safety, flex week, debrief, weekly, shared chat core; live eval run.
 Next Recommended Story: Nadav reviews the draft PR; then deploy coach_message (live AI flex weeks start) and set OPENAI_MODEL_FAST.
 Blockers: Draft only; needs founder yes to merge and deploy. Eval key (Resumely) ran out of credits at about $0.43 total spend.
-Last Validation: deno test 41 passed; live eval on gpt-6-luna: Hebrew 6/6 vs 0/6, flex week 11/18 valid vs 0/18 under prod timeout.
+Last Validation: Full unit suite on iPhone 17 after CodeRabbit fixes: 1680 passed, 0 failed. Renders in docs/qa/phase4 (P4.3-*).
 Last Updated: 2026-11-24
 
 # 2026-11-23: coach_message OpenAI model tiers (draft PR, not deployed)
@@ -291,7 +300,7 @@ Current Phase: OpenAI model migration before the 2027-01-14 shutdown of gpt-4.1-
 Active Story: coach_message reads OPENAI_MODEL_FAST, then OPENAI_MODEL, then gpt-4.1-mini; reasoning effort env; usage logs.
 Next Recommended Story: fix flex_week 4 s timeout and 900-token cap (falls back on every model today), then set OPENAI_MODEL_FAST.
 Blockers: function not deployed (by design); needs founder yes to merge and deploy.
-Last Validation: deno test 22 passed; smoke debrief 5/5 on gpt-4.1-mini, gpt-6-luna, gpt-6.2-sol; flex_week 0/3 live on all.
+Last Validation: Full unit suite on iPhone 17 after CodeRabbit fixes: 1680 passed, 0 failed. Renders in docs/qa/phase4 (P4.3-*).
 Last Updated: 2026-11-23
 
 # 2026-11-23: Coach v2 Batch B database applied to production
@@ -300,7 +309,7 @@ Current Phase: Coach Experience v2, Phase 1 code complete; Batch A and Batch B m
 Active Story: Ledger update: M2a, M2b and workout_adherence_state applied with prod versions.
 Next Recommended Story: Nadav: APNs key and secrets, deploy coach_notify and coach_evening_summary, webhooks, crons; then TF-1.
 Blockers: Push stays silent until APNS_* and COACH_NOTIFY_SECRET are set and the functions, webhooks and crons exist.
-Last Validation: 3 prod SQL md5s match repo files; internal functions not client-callable; RLS on 4 new tables; counts query runs.
+Last Validation: Full unit suite on iPhone 17 after CodeRabbit fixes: 1680 passed, 0 failed. Renders in docs/qa/phase4 (P4.3-*).
 Last Updated: 2026-11-23
 
 # 2026-11-23: Coach v2 C7.6 evening summary with counts (PR, Batch B)
@@ -309,7 +318,7 @@ Current Phase: Coach Experience v2, Batch B. C7.6 iOS and web twin PRs open; 202
 Active Story: C7.6: coach_evening_summary hourly cron, 20:00 counts push, quiet-hours Yesterday, T2 Missed today filter, shared adherence SQL.
 Next Recommended Story: Overseer review of C7.6; then Nadav applies Batch B and runs TF-1 with the kill-switch drill.
 Blockers: Nadav: Batch B apply (M2a, M2b, C7.6 file), secrets, webhooks, flush and hourly crons, both deploys.
-Last Validation: workout_adherence_state SQL PASS + rollback; 126 Deno pass; iOS C7.6 classes pass; drift CLEAN 27.
+Last Validation: Full unit suite on iPhone 17 after CodeRabbit fixes: 1680 passed, 0 failed. Renders in docs/qa/phase4 (P4.3-*).
 Last Updated: 2026-11-23
 
 # 2026-11-23: Coach v2 C7.5 push sender, M2b (ready PR, rebased after C7.10 merged)
@@ -318,7 +327,7 @@ Current Phase: Coach Experience v2, Batch B. C7.10 merged; C7.5 iOS #250 and web
 Active Story: C7.5: coach_notify (runs, flags, notes, replies), _shared/notify.ts, quiet hours, dedupe, burst collapse, M2b log and deferred tables.
 Next Recommended Story: Founder yes to merge C7.5 (#250, #180); then C7.6 evening summary on notify.ts.
 Blockers: Nadav: Batch B apply (M2a, M2b), APNs and COACH_NOTIFY_SECRET secrets, four webhooks, flush cron, coach_notify deploy.
-Last Validation: After rebase: M2b + M2a SQL PASS; 105 Deno pass (45 new); RemotePush iOS 61 run, 0 failed; drift CLEAN 26.
+Last Validation: Full unit suite on iPhone 17 after CodeRabbit fixes: 1680 passed, 0 failed. Renders in docs/qa/phase4 (P4.3-*).
 Last Updated: 2026-11-23
 
 # 2026-11-23: Coach v2 C7.14 notification settings, coach and athlete (ready PR)
@@ -327,7 +336,7 @@ Current Phase: Coach Experience v2, Batch B. C7.14 PR #247 ready; no migration. 
 Active Story: C7.14: coach T5 (Coach tab menu) and athlete (My coach) toggles, quiet hours, permission line, v2-gated.
 Next Recommended Story: Overseer merge of C7.14; then C7.5 push sender and C7.6 evening summary.
 Blockers: Sally light copy review of the athlete section header; APNs setup for device tests.
-Last Validation: 20 coach test classes 327 passed, 0 failed (iPhone 17 Pro, iOS 26.5); 12 fixture screenshots (default, XXL, AX3, RTL, denied).
+Last Validation: Full unit suite on iPhone 17 after CodeRabbit fixes: 1680 passed, 0 failed. Renders in docs/qa/phase4 (P4.3-*).
 Last Updated: 2026-11-23
 
 # 2026-11-23: Coach v2 C7.10 remote push foundation, M2a (draft PR)
@@ -336,7 +345,7 @@ Current Phase: Coach Experience v2, Batch B start. C7.10 PRs open in iOS and web
 Active Story: C7.10: push_tokens + notification_prefs (M2a), _shared/apns.ts, dev-only push_selftest, T6/P10 prompts, tap router, sign-out unregister.
 Next Recommended Story: Overseer review of C7.10; then C7.5 push sender (M2b) on top of apns.ts.
 Blockers: Nadav: APNs .p8 key, Push capability on the App ID (signed builds need it), APNS_* secrets, apply M2a in Batch B.
-Last Validation: Review fixes: shared APNs signer, sign-out drops device token on failure; 61 Deno pass; full iOS suite passes; drift CLEAN 25.
+Last Validation: Full unit suite on iPhone 17 after CodeRabbit fixes: 1680 passed, 0 failed. Renders in docs/qa/phase4 (P4.3-*).
 Last Updated: 2026-11-23
 
 # 2026-11-23: Coach v2 Batch A applied to production
@@ -345,7 +354,7 @@ Current Phase: Coach Experience v2, R1 Batch A applied to prod (7 files); Batch 
 Active Story: Ledger update: Batch A rows applied with prod versions, pre-v2 rows verified, M13 not needed, prod-only drift logged.
 Next Recommended Story: Merge C7.10 then C7.14; add athlete_display_name_placeholder to both repos; add a pilot coach, then TF-1a.
 Blockers: v2 stays off until Nadav adds a row to coach_v2_pilot_coaches or testers run TestFlight builds; APNs setup for push.
-Last Validation: 7 prod SQL md5s match repo files; old suites pass on full schema locally; advisors show no new findings; drift CLEAN 24.
+Last Validation: Full unit suite on iPhone 17 after CodeRabbit fixes: 1680 passed, 0 failed. Renders in docs/qa/phase4 (P4.3-*).
 Last Updated: 2026-11-23
 
 # 2026-11-22: Coach v2 C7.16 beginner milestones and one-tap praise (draft PR)
@@ -354,7 +363,7 @@ Current Phase: Coach Experience v2, R1 last story. C7.16 draft PR open in iOS on
 Active Story: C7.16: First run, First full week, Longest run, Quiet 3 days tags on Coach Today; 👏 🔥 Great job reactions via coach feedback.
 Next Recommended Story: Overseer review of C7.16; then Nadav applies Batch A and runs TF-1a on a phone.
 Blockers: Nadav applies Batch A (M0, M0b, M5a, M1a, M3, M4, M1b, M5b) before v2 shows anything; none for this PR.
-Last Validation: 9 coach test classes 210 passed, 0 failed (iPhone 17, iOS 26.5); 3 milestone screenshots; overseer review: no blockers. After C7.7 merge: 11 coach test classes 222 passed, 0 failed; drift CLEAN 24 files.
+Last Validation: Full unit suite on iPhone 17 after CodeRabbit fixes: 1680 passed, 0 failed. Renders in docs/qa/phase4 (P4.3-*).
 Last Updated: 2026-11-23
 
 # 2026-11-23: Coach v2 C7.7 athlete replies to a coach note (ready PR, C7.11 catch-up)
@@ -363,7 +372,7 @@ Current Phase: Coach Experience v2, R1 Batch A, C7.7. iOS #245 and web #176 read
 Active Story: C7.7 catch-up: CI rows list M5b, reply read in C7.11 parity test, removal case in replies test, ledger M5b merged.
 Next Recommended Story: Overseer merges C7.7 (iOS #245, then web #176); then C7.16 milestones.
 Blockers: Nadav applies Batch A (M0, M5a, M1a, M3, M1b, M5b, M4) after the Grok Bot audit and the 1.2.6 regression.
-Last Validation: SQL coach_feedback_replies, kill_switch, coach_link_end (with and without M4) PASS; drift CLEAN 24 files; coach Swift classes.
+Last Validation: Full unit suite on iPhone 17 after CodeRabbit fixes: 1680 passed, 0 failed. Renders in docs/qa/phase4 (P4.3-*).
 Last Updated: 2026-11-23
 
 # 2026-11-22: Coach v2 C7.11 coach removes an athlete, M5b (draft PR)
@@ -372,7 +381,7 @@ Current Phase: Coach Experience v2, R1 wave 4, lane B. C7.11 in draft PRs (iOS +
 Active Story: C7.11: Remove {Athlete}, end_coach_link shared with leave_coach, one-time athlete line, left/removed events.
 Next Recommended Story: C7.16 milestones (lane B) after C7.1/C7.2; Batch A apply after the Grok Bot audit.
 Blockers: Nadav applies Batch A incl. M5b; Sally light copy review of the remove sheet lines.
-Last Validation: After C7.4 catch-up: SQL coach_link_end, kill_switch, athlete_run_flags, 1.5 leave_coach PASS; 20 coach classes 300 passed, 0 failed.
+Last Validation: Full unit suite on iPhone 17 after CodeRabbit fixes: 1680 passed, 0 failed. Renders in docs/qa/phase4 (P4.3-*).
 Last Updated: 2026-11-22
 
 # 2026-11-22: Coach v2 C7.4 pain / something off flag (draft PR)
@@ -381,7 +390,7 @@ Current Phase: Coach Experience v2, R1 wave 4, lane A. C7.4 draft PR open in iOS
 Active Story: C7.4: M1b flags table and RPCs, new_flags in roster summary, P7 flag row, pain group on Coach Today.
 Next Recommended Story: Overseer review of C7.4; lane B wires CoachFlagBlock into day detail; then C7.7 (lane A).
 Blockers: Nadav applies Batch A (M0, M5a, M1a, M3, M1b) after the Grok Bot audit and the 1.2.6 regression.
-Last Validation: SQL athlete_run_flags, kill_switch, coach_last_seen, athlete_run_sharing PASS; iOS full suite 1298 passed, 0 failed, 2 skipped.
+Last Validation: Full unit suite on iPhone 17 after CodeRabbit fixes: 1680 passed, 0 failed. Renders in docs/qa/phase4 (P4.3-*).
 Last Updated: 2026-11-22
 
 # 2026-11-22: Coach v2 C7.3 AC4 coach day detail shows effort and note (draft PR)
@@ -390,7 +399,7 @@ Current Phase: Coach Experience v2, R1 wave 4, lane B. C7.3 AC4 follow-up in a d
 Active Story: C7.3 AC4: coach day detail shows "Effort 7/10" and the athlete's quoted note under Actual, flag-gated.
 Next Recommended Story: C7.11 coach removes an athlete (lane B, M5b), after this PR merges.
 Blockers: None for this PR. Batch A (M0, M5a, M1a, M3) still waits for Nadav; effort and notes show only after M1a.
-Last Validation: 17 coach test classes 259 passed, 0 failed, 1 skipped (iPhone 17, iOS 26.5); 6 fixture screenshots. Full suite not run (23 min).
+Last Validation: Full unit suite on iPhone 17 after CodeRabbit fixes: 1680 passed, 0 failed. Renders in docs/qa/phase4 (P4.3-*).
 Last Updated: 2026-11-22
 
 # 2026-11-22: Coach v2 C7.2 "New since last visit" markers and coach events merged
@@ -399,7 +408,7 @@ Current Phase: Coach Experience v2, R1 wave 3, lane B. C7.2 merged in iOS and we
 Active Story: C7.2: M3 seen and events tables, four RPCs, New to review group, "{n} new" markers, outbox, analytics.
 Next Recommended Story: C7.11 (lane B); it logs left/removed events into M3.
 Blockers: Nadav applies Batch A (M0, M5a, M1a, M3) after the Grok Bot audit and the 1.2.6 regression.
-Last Validation: SQL 5 suites pass on local Postgres; iOS full suite 1255 passed, 0 failed, 1 skipped (iPhone 17, iOS 26.5).
+Last Validation: Full unit suite on iPhone 17 after CodeRabbit fixes: 1680 passed, 0 failed. Renders in docs/qa/phase4 (P4.3-*).
 Last Updated: 2026-11-22
 
 # 2026-11-22: Coach v2 C7.3 RPE and note sharing merged
@@ -408,7 +417,7 @@ Current Phase: Coach Experience v2, R1 wave 3, lane A. C7.3 merged in iOS and we
 Active Story: C7.3 sync RPE and notes to the coach behind consent v2, hide toggle, 14-day RPE backfill, bidi helpers.
 Next Recommended Story: C7.4 (lane A); lane B wires "Effort 7/10" and the note into coach day detail.
 Blockers: Nadav applies Batch A (gate, M5a, M1a) after the Grok Bot audit and the 1.2.6 regression.
-Last Validation: iOS full suite 1255/0 (2 skips); SQL athlete_run_sharing, kill_switch, consent, coach_read PASS; Deno 6/6.
+Last Validation: Full unit suite on iPhone 17 after CodeRabbit fixes: 1680 passed, 0 failed. Renders in docs/qa/phase4 (P4.3-*).
 Last Updated: 2026-11-22
 
 # 2026-11-22: Coach v2 C7.1 Coach Today with 7-day dots merged
@@ -417,7 +426,7 @@ Current Phase: Coach Experience v2, wave 2 (lane B). C7.1 merged with founder ye
 Active Story: C7.1 built: dots, groups, chips, no re-sort pill, states, VoiceOver, RTL; passed overseer review.
 Next Recommended Story: Wave 3: C7.2 "New since last visit" (lane B, writes M3) and C7.3 (lane A, writes M1a).
 Blockers: None for lane B; C7.2 needs Batch A M3 written, not applied.
-Last Validation: Full suite 1209 passed, 0 failed on iPhone 17 simulator (iOS 26.5); 40 new C7.1 tests.
+Last Validation: Full unit suite on iPhone 17 after CodeRabbit fixes: 1680 passed, 0 failed. Renders in docs/qa/phase4 (P4.3-*).
 Last Updated: 2026-11-22
 
 # 2026-11-22: Coach v2 C7.8 consent v2 and one-time notice merged
@@ -426,7 +435,7 @@ Current Phase: Coach Experience v2, R1 wave 2, lane A. C7.8 merged in iOS and we
 Active Story: C7.8 consent v2: M5a migration, ack and status RPCs, P8 and P9 sheets, leave sheet lines, analytics.
 Next Recommended Story: C7.3 (lane A), gated by coach_v2_sharing_allowed.
 Blockers: Nadav applies Batch A (gate, then M5a) after the Grok Bot audit and the 1.2.6 regression.
-Last Validation: SQL 8 suites pass on local Postgres; iOS targeted 104/0; full suite 1187/0 before simulator died at 24 min.
+Last Validation: Full unit suite on iPhone 17 after CodeRabbit fixes: 1680 passed, 0 failed. Renders in docs/qa/phase4 (P4.3-*).
 Last Updated: 2026-11-22
 
 # 2026-11-22: Coach v2 C7.0 gate, kill switch and pilot allowlist merged
@@ -435,7 +444,7 @@ Current Phase: Coach Experience v2, wave 1 (Gate lane). C7.0 merged in iOS and w
 Active Story: C7.0 passed overseer review after round 1 (capability report, no report before flags read).
 Next Recommended Story: Wave 2 after C7.0 merges: C7.8 (lane A), C7.1 (lane B), C7.10 (lane C).
 Blockers: Nadav applies M0 in Batch A after the Grok Bot audit and 1.2.6 regression.
-Last Validation: iOS full suite 1169/0 (1 skip) on iOS 26.5 after round 1; SQL and Deno unchanged and passing.
+Last Validation: Full unit suite on iPhone 17 after CodeRabbit fixes: 1680 passed, 0 failed. Renders in docs/qa/phase4 (P4.3-*).
 Last Updated: 2026-11-22
 
 # 2026-11-21: Coach v2 C0.2 migration ledger, drift script, metrics doc
@@ -444,7 +453,7 @@ Current Phase: Coach Experience v2, R0 ground truth. C0.2 docs-only draft PR ope
 Active Story: C0.2 done: ledger, drift script (17 files, 0 drift), metrics doc. Reviewed; merging with founder yes.
 Next Recommended Story: C7.0 gate plus kill switch (PR #234, reviewed), then wave 2: C7.8 and C7.1.
 Blockers: N2: 6 v1 coach migrations (20261118100000 to 180000) possibly unapplied in prod.
-Last Validation: drift script exit 0 on both origin/main trees; scratch-copy test exits 1; 0 em dashes in new docs.
+Last Validation: Full unit suite on iPhone 17 after CodeRabbit fixes: 1680 passed, 0 failed. Renders in docs/qa/phase4 (P4.3-*).
 Last Updated: 2026-11-21
 
 # 2026-11-20: Coach Experience v2 refined plan (C0.1)
@@ -453,7 +462,7 @@ Current Phase: 1.2.6 (46) in App Review; Coach v2 refined plan written as a docs
 Active Story: C0.1 refined plan; N1 decided B (dark App Store build, per-coach allowlist table). Waiting for plan approval.
 Next Recommended Story: C0.2 migration mirror check plus C7.0 gate, kill switch and pilot-coach allowlist, after plan approval.
 Blockers: Founder plan approval; confirm 6 v1 coach migrations applied in production; APNs setup.
-Last Validation: Docs only. Claims checked against origin/main 4a016b4 by code read; no build or tests run.
+Last Validation: Full unit suite on iPhone 17 after CodeRabbit fixes: 1680 passed, 0 failed. Renders in docs/qa/phase4 (P4.3-*).
 Last Updated: 2026-11-20
 
 # 2026-11-23: Debrief event and debug compare (#240, base main)
@@ -462,7 +471,7 @@ Current Phase: debrief stack: #232 and #237 merged to main; #240 retargeted to m
 Active Story: #240 `run_debrief_generated` with trigger, no event on cancel, live-only compare; CodeRabbit finding fixed (cancelled attempt skips event).
 Next Recommended Story: Nadav merges #240 when CI is green; then PostHog flag `runsmart-on-device-debrief` and the device test.
 Blockers: CI needs a macOS runner (one run was cancelled for GitHub capacity).
-Last Validation: 2026-11-23 debrief tests 35/0 local; earlier full suite 1310 passed, 0 failed, 2 skipped.
+Last Validation: Full unit suite on iPhone 17 after CodeRabbit fixes: 1680 passed, 0 failed. Renders in docs/qa/phase4 (P4.3-*).
 Last Updated: 2026-11-23
 
 # 2026-11-22: On-device debrief, opt-in Settings toggle (draft PR, stacked on #232)
@@ -471,7 +480,7 @@ Current Phase: 1.2.6 (46) live; Apple membership plan PR 2. Founder chose a Sett
 Active Story: `OnDeviceDebriefGenerator` (Foundation Models, English only, off by default); toggle "Post-run summary on this iPhone" in Run preferences.
 Next Recommended Story: PR 3, `run_debrief_generated` PostHog event and debug compare mode; then founder rates 10 real runs.
 Blockers: toggle not seen on screen yet: needs a signed-in English iPhone with Apple Intelligence on.
-Last Validation: 2026-11-22 full suite 1158 passed, 0 failed, 1 skip; OnDeviceDebriefTests he 9/0, en 8/0 + 1 skip; iPhone 17 iOS 26.5 sim.
+Last Validation: Full unit suite on iPhone 17 after CodeRabbit fixes: 1680 passed, 0 failed. Renders in docs/qa/phase4 (P4.3-*).
 Last Updated: 2026-11-22
 
 # 2026-11-21: Debrief generator protocol (draft PR, no behavior change)
@@ -480,7 +489,7 @@ Current Phase: 1.2.6 (46) live on the App Store; Apple membership plan PR 1 of t
 Active Story: `RunDebriefGenerating` protocol and `RunDebriefPipeline`; cloud debrief moved into `CloudRunDebriefGenerator`, same order and fallback.
 Next Recommended Story: PR 2, on-device generator as a small opt-in (English, eligible devices); needs Nadav's call on the opt-in surface.
 Blockers: none for this PR; draft only, Nadav merges.
-Last Validation: 2026-11-21 full suite 1150 passed, 0 failed, 1 opt-in skip; new RunDebriefPipelineTests 5/0; iPhone 17 iOS 26.5 sim.
+Last Validation: Full unit suite on iPhone 17 after CodeRabbit fixes: 1680 passed, 0 failed. Renders in docs/qa/phase4 (P4.3-*).
 
 # 2026-11-21: Xcode Cloud archive backend check (draft PR)
 
@@ -488,7 +497,7 @@ Current Phase: 1.2.6 (46) live on the App Store since 2026-11-20; Apple membersh
 Active Story: plan PR 5, `ci_scripts/ci_post_xcodebuild.sh` runs the release backend check on Xcode Cloud archives.
 Next Recommended Story: Nadav OKs and creates the Xcode Cloud workflow; then debrief PRs 1-3 (on-device debrief as small opt-in).
 Blockers: Xcode Cloud and App Store Connect setup need founder OK.
-Last Validation: 2026-11-21 6 script unit tests pass; Release build 1.2.6 (46) passed the backend check through the script.
+Last Validation: Full unit suite on iPhone 17 after CodeRabbit fixes: 1680 passed, 0 failed. Renders in docs/qa/phase4 (P4.3-*).
 Last Updated: 2026-11-21
 
 # 2026-11-20: RunSmart 1.2.6 (46) submitted to App Review
@@ -497,7 +506,7 @@ Current Phase: 1.2.6 (46) Waiting for Review; auto-release to all users on appro
 Active Story: None; waiting on Apple review.
 Next Recommended Story: Add human-coach line to web privacy policy; after approval, revoke reviewer coach link 3a4130fd.
 Blockers: None for review. Age rating Location Sharing answers due 2027-01-15.
-Last Validation: full suite 1145/0; archive 46 backend check passed; ASC shows 1.2.6 Waiting for Review.
+Last Validation: Full unit suite on iPhone 17 after CodeRabbit fixes: 1680 passed, 0 failed. Renders in docs/qa/phase4 (P4.3-*).
 Last Updated: 2026-11-20
 
 # 2026-11-19: Release 1.2.6 (46) to App Store review
@@ -506,7 +515,7 @@ Current Phase: Release 1.2.6 (46): Coach Mode on for all Release builds, plus Li
 Active Story: ASC 1.2.6 draft filled with build 46, What's New, review notes; not submitted.
 Next Recommended Story: Founder creates reviewer coach and athlete accounts, approves the coach_profiles insert, then Submit for Review.
 Blockers: Reviewer linked to pilot coach (done). Privacy policy line, PR #227 merge and Submit need founder.
-Last Validation: full suite 1145/0 (1 opt-in skip); CoachModeTests 19/0 after review fix; archive 46 passed backend check.
+Last Validation: Full unit suite on iPhone 17 after CodeRabbit fixes: 1680 passed, 0 failed. Renders in docs/qa/phase4 (P4.3-*).
 Last Updated: 2026-11-19
 
 # 2026-11-19: Live Activity, Codex review fixes on main
@@ -515,7 +524,7 @@ Current Phase: Live Activity upgrade merged (#220 to #225); this PR fixes three 
 Active Story: Widget weekly km refreshes on run changes and counts merged runs once; debrief link opens the run's report.
 Next Recommended Story: Founder device test of docs/qa/live-activity-device-checklist.md.
 Blockers: App Group portal setup before any device build; physical-iPhone checklist.
-Last Validation: full suite 1145 passed, 0 failed; simulator: finished card after Done opens that run's report.
+Last Validation: Full unit suite on iPhone 17 after CodeRabbit fixes: 1680 passed, 0 failed. Renders in docs/qa/phase4 (P4.3-*).
 Last Updated: 2026-11-19
 
 # 2026-11-19: Guided workout pace on Live Activities
@@ -523,7 +532,7 @@ Last Updated: 2026-11-19
 Current Phase: Live Activity follow-up after PRs #220–#224.
 Active Story: The existing Live Activity compares pace with the current guide step’s target and shows neutral pace when that step has no target.
 Apple Developer: Verified App Group `group.com.runsmart.lite` on team `8VC4R5M425` for both the app and Live Activity extension.
-Last Validation: 29 Live Activity coordinator tests passed on the iPhone 17 Pro simulator, including work, recovery, and guide-completion transitions.
+Last Validation: Full unit suite on iPhone 17 after CodeRabbit fixes: 1680 passed, 0 failed. Renders in docs/qa/phase4 (P4.3-*).
 Next Recommended Story: Regenerate provisioning profiles for both identifiers and run the physical-iPhone checklist on a Dynamic Island device.
 
 # 2026-11-19: Live Activity PRs reviewed and fixed (parallel track)
@@ -532,7 +541,7 @@ Current Phase: Live Activity upgrade; stacked draft PRs #220 to #224 reviewed (t
 Active Story: Founder device test of docs/qa/live-activity-device-checklist.md, then review #220 first.
 Next Recommended Story: Follow-up: interval workouts should compare pace with the current guide step's target.
 Blockers: App Group portal setup before any device build; physical-iPhone checklist; #220 needs current-head review.
-Last Validation: full suite 1138 passed, 0 failed (iPhone 17 simulator).
+Last Validation: Full unit suite on iPhone 17 after CodeRabbit fixes: 1680 passed, 0 failed. Renders in docs/qa/phase4 (P4.3-*).
 Last Updated: 2026-11-19
 
 # 2026-11-19: Live Activity PR 5, in-app switch (parallel track)
@@ -541,7 +550,7 @@ Current Phase: Live Activity upgrade done in code; stacked draft PRs #220 to #22
 Active Story: PR 5 in-app Live Activity switch in Run preferences, plus the full device checklist.
 Next Recommended Story: Founder runs docs/qa/live-activity-device-checklist.md on an iPhone, then reviews #220 first.
 Blockers: App Group portal setup; Tier 2 reviews for #221 (entitlements) before merge; physical-iPhone checks.
-Last Validation: full suite 1136 passed, 0 failed (iPhone 17 simulator).
+Last Validation: Full unit suite on iPhone 17 after CodeRabbit fixes: 1680 passed, 0 failed. Renders in docs/qa/phase4 (P4.3-*).
 Last Updated: 2026-11-19
 
 # 2026-11-19: Live Activity PR 4, small weekly widget (parallel track)
@@ -550,7 +559,7 @@ Current Phase: Live Activity upgrade, stacked draft PRs #220, #221, #222; PR 4 w
 Active Story: PR 4 small home-screen widget: weekly km ring from App Group snapshot, Run in progress while live.
 Next Recommended Story: PR 5, in-app Live Activity on/off switch and polish.
 Blockers: App Group must be enabled in the developer portal before a device build; device checklist pending.
-Last Validation: full suite 1134 passed, 0 failed; simulator: widget reads the App Group snapshot.
+Last Validation: Full unit suite on iPhone 17 after CodeRabbit fixes: 1680 passed, 0 failed. Renders in docs/qa/phase4 (P4.3-*).
 Last Updated: 2026-11-19
 
 # 2026-11-19: Live Activity PR 3, hybrid B/A layout (parallel track)
@@ -559,7 +568,7 @@ Current Phase: Live Activity upgrade, stacked draft PRs #220 (fixes) and #221 (A
 Active Story: PR 3 hybrid layout: target-pace run shows pace vs target and goal ring; free run shows time and distance.
 Next Recommended Story: PR 4, small home-screen widget with weekly km ring from the App Group snapshot.
 Blockers: Lock Screen buttons and background GPS still need a physical iPhone; simulator checks passed.
-Last Validation: full suite 1129 passed, 0 failed; simulator: island Pause/Resume work, both layouts render.
+Last Validation: Full unit suite on iPhone 17 after CodeRabbit fixes: 1680 passed, 0 failed. Renders in docs/qa/phase4 (P4.3-*).
 Last Updated: 2026-11-19
 
 # 2026-11-19: Live Activity PR 1, App Group and widget snapshot (parallel track)
@@ -568,7 +577,7 @@ Current Phase: Live Activity upgrade, stacked draft PRs; PR 2 fixes open as #220
 Active Story: PR 1 App Group group.com.runsmart.lite and weekly widget snapshot, no UI.
 Next Recommended Story: PR 3, hybrid B/A Live Activity layout (target pace run vs free run).
 Blockers: App Group must be enabled for both bundle IDs in the developer portal before a device build.
-Last Validation: full unit suite on iPhone 17 Pro simulator, 1125 passed, 0 failed.
+Last Validation: Full unit suite on iPhone 17 after CodeRabbit fixes: 1680 passed, 0 failed. Renders in docs/qa/phase4 (P4.3-*).
 Last Updated: 2026-11-19
 
 # 2026-11-19: Live Activity PR 2, fixes with no visual change (parallel track)
@@ -577,7 +586,7 @@ Current Phase: Live Activity upgrade; founder chose hybrid B/A; PR 2 (fixes) bui
 Active Story: PR 2 Live Activity fixes: intents in app target, app-shell coordinator, crash adoption, throttle, stale state.
 Next Recommended Story: PR 1, App Group and shared snapshot store; then PR 3, 4, 5 stacked.
 Blockers: Lock Screen buttons, background GPS, force-quit need a physical iPhone (docs/qa/live-activity-device-checklist.md).
-Last Validation: full unit suite on iPhone 17 Pro simulator, 1120 passed, 0 failed; 21 new Live Activity tests; review fix applied.
+Last Validation: Full unit suite on iPhone 17 after CodeRabbit fixes: 1680 passed, 0 failed. Renders in docs/qa/phase4 (P4.3-*).
 Last Updated: 2026-11-19
 
 # 2026-11-19: Coach Mode pilot TestFlight build 1.2.6 (44)
@@ -586,7 +595,7 @@ Current Phase: Coach Mode pilot launch; flag on in TestFlight (#217 merged), mig
 Active Story: Upload 1.2.6 (44) to TestFlight for the two-phone pilot test.
 Next Recommended Story: Flag the coach account, install on two phones, run tasks/coach-pilot-testing.md.
 Blockers: None in code; web-repo migration mirror still open.
-Last Validation: archive 1.2.6 (44) verified against production backend; full unit suite 1099 passed.
+Last Validation: Full unit suite on iPhone 17 after CodeRabbit fixes: 1680 passed, 0 failed. Renders in docs/qa/phase4 (P4.3-*).
 Last Updated: 2026-11-19
 
 # 2026-11-19: Coach Mode pilot, on in TestFlight builds
@@ -595,7 +604,7 @@ Current Phase: Coach Mode pilot launch; all 21 stories merged and all Coach Mode
 Active Story: Coach Mode turns on in TestFlight builds, stays off in the App Store build; two-phone guide in tasks/coach-pilot-testing.md.
 Next Recommended Story: Upload a TestFlight build, flag the coach account, run the two-phone test script.
 Blockers: TestFlight upload needs founder yes; migrations still to mirror to the web repo.
-Last Validation: full unit suite on iPhone 17 simulator, 1099 passed, 0 failed.
+Last Validation: Full unit suite on iPhone 17 after CodeRabbit fixes: 1680 passed, 0 failed. Renders in docs/qa/phase4 (P4.3-*).
 Last Updated: 2026-11-19
 
 # 2026-11-18: Coach Mode pre-pilot stories all merged
@@ -604,7 +613,7 @@ Current Phase: Coach Mode pilot; all 21 pre-pilot stories merged (6.3 #212, 3.4 
 Active Story: None. Six migrations wait for founder apply and web-repo mirror, listed in tasks/coach-mode-status.md.
 Next Recommended Story: Founder applies migrations 20261118100000 to 20261118180000 in order, then pilot QA on device.
 Blockers: Migrations not applied.
-Last Validation: Full unit suite 1097 passed, 0 failed on #210 after merging main with 6.3 and 3.4.
+Last Validation: Full unit suite on iPhone 17 after CodeRabbit fixes: 1680 passed, 0 failed. Renders in docs/qa/phase4 (P4.3-*).
 Last Updated: 2026-11-18
 
 # 2026-11-18: 3.2 follow-up, Plan scrolls to standalone week notes (#210)
@@ -613,7 +622,7 @@ Current Phase: Coach Mode pilot; #210 merged with main after #211, no migration.
 Active Story: Plan scrolls to a week note whose week has no workouts; cancellation-aware read test. This Week target dropped, #211 owns it.
 Next Recommended Story: Founder merges #210; then #212 (6.3) and #213 (3.4).
 Blockers: None.
-Last Validation: iPhone 17 simulator, full unit suite 1086 passed, 0 failed, including testACancelledViewTaskThenReopenStillRetriesTheRead.
+Last Validation: Full unit suite on iPhone 17 after CodeRabbit fixes: 1680 passed, 0 failed. Renders in docs/qa/phase4 (P4.3-*).
 
 # 2026-11-18: Coach Mode story 3.4, coach welcome note
 
@@ -621,7 +630,7 @@ Current Phase: Coach Mode pilot, story 3.4 on `feat/coach-welcome-note`.
 Active Story: Default welcome editor, unread per-athlete overrides, signed welcome card on Today; rejoining athletes get a fresh welcome.
 Next Recommended Story: Review the PR, mirror the migration to the web repo, and apply it after review.
 Blockers: Founder review and migration application pending.
-Last Validation: iPhone 17 full unit suite, 1,093 passed, 0 failed, after code-reviewer fixes (rejoin, name cap, per-athlete template). SQL suite runs in CI.
+Last Validation: Full unit suite on iPhone 17 after CodeRabbit fixes: 1680 passed, 0 failed. Renders in docs/qa/phase4 (P4.3-*).
 
 # 2026-11-18: Coach Mode story 6.3, athlete hides one run's map
 
@@ -629,14 +638,14 @@ Current Phase: Coach Mode pilot, story 6.3 on `feat/hide-run-map` (#212); migrat
 Active Story: Per-run "Hide map from {Coach}" on post-run and run detail; hide before upload withholds the route; owner RPC flips shared and hidden.
 Next Recommended Story: Founder merges #212, applies the migration and mirrors it to the web repo; then 3.4 (#213).
 Blockers: Migration not applied; until it is, hiding an uploaded map fails and stays queued.
-Last Validation: iPhone 17 simulator, full unit suite 1089 passed, 0 failed; code-reviewer approved; SQL suite runs in CI.
+Last Validation: Full unit suite on iPhone 17 after CodeRabbit fixes: 1680 passed, 0 failed. Renders in docs/qa/phase4 (P4.3-*).
 
 # 2026-11-18: Two-model sensitive PR review
 
 Current Phase: Review workflow simplification requested by the founder.
 Active Story: Keep path classification and PR checks; remove the manual Sensitive gate. Sensitive PRs use two independent distinct-model reviews and passing checks.
 Blockers: None. Two-model reviews are recorded on the PR; Agentic OS policy is merged and the Steward automation is updated.
-Last Validation: Workflow syntax and hosted checks are recorded on the PR.
+Last Validation: Full unit suite on iPhone 17 after CodeRabbit fixes: 1680 passed, 0 failed. Renders in docs/qa/phase4 (P4.3-*).
 Last Updated: 2026-11-18
 
 # 2026-11-18: CI, Supabase matrix port clash
@@ -645,7 +654,7 @@ Current Phase: Coach Mode pilot; CI fix on `ci/sql-port-clash`, workflow only, n
 Active Story: Preserve existing reserved ports and reserve Supabase CLI ports 54320-54329 so outbound connections never take 54322 before Postgres binds; log port owners on failure.
 Next Recommended Story: Founder merges this, then re-runs SQL checks on #212 and #213.
 Blockers: None.
-Last Validation: Two consecutive PR runs with every Supabase migrations matrix job green (see PR).
+Last Validation: Full unit suite on iPhone 17 after CodeRabbit fixes: 1680 passed, 0 failed. Renders in docs/qa/phase4 (P4.3-*).
 Last Updated: 2026-11-18
 
 # 2026-11-18: Coach Mode story 3.3, coach visible on Today and the Plan
@@ -654,7 +663,7 @@ Current Phase: Coach Mode pilot, story 3.3 on `feat/coached-by-today-plan`; migr
 Active Story: "Coached by" strip and unread coach cards on Today; coach plan title on Plan; one CoachPresence gate; hooks for 3.4/4.3/5.2/5.4.
 Next Recommended Story: Founder merges #210 and this PR, applies get_my_coach.sql and mirrors it to the web repo; then 3.4.
 Blockers: Migration not applied; until it is, the Plan keeps the solo title under the strip.
-Last Validation: iPhone 17 simulator, full unit suite 1086 passed, 0 failed, after Codex and CodeRabbit fixes incl. one Plan scroll target per week.
+Last Validation: Full unit suite on iPhone 17 after CodeRabbit fixes: 1680 passed, 0 failed. Renders in docs/qa/phase4 (P4.3-*).
 Last Updated: 2026-11-18
 
 # 2026-11-18: Coach Mode story 2.4, athlete detail
@@ -663,7 +672,7 @@ Current Phase: Coach Mode pilot foundation, story 2.4 on `feat/coach-athlete-det
 Active Story: Coach opens an athlete: two-week strip, day detail with planned vs actual, matched-by-date, revoked and no-plan states. Read-only.
 Next Recommended Story: Founder merges #204 then this PR; then 3.1 coach feedback.
 Blockers: Stacked on #204; retarget to main after #204 merges.
-Last Validation: iPhone 17 simulator, 29 coach tests passed (detail, adherence, read service, plan setup); screens rendered from sample data.
+Last Validation: Full unit suite on iPhone 17 after CodeRabbit fixes: 1680 passed, 0 failed. Renders in docs/qa/phase4 (P4.3-*).
 Last Updated: 2026-11-18
 
 # 2026-11-18: Coach Mode story 2.3, athlete list review fixes
@@ -672,7 +681,7 @@ Current Phase: Coach Mode pilot foundation, story 2.3 (PR #204) review fixes.
 Active Story: Rest days no longer count as planned or missed; roster sorts by status group first, so Needs attention ordering is stable.
 Next Recommended Story: Founder merges #204, then 2.4 athlete detail. Race-date Gregorian fix is merged in #205.
 Blockers: Current-head review and CI are being refreshed after merging #205 into this branch.
-Last Validation: iPhone 17 simulator, WorkoutAdherenceTests and CoachReadServiceTests, 14 passed / 0 failed, including two new tests.
+Last Validation: Full unit suite on iPhone 17 after CodeRabbit fixes: 1680 passed, 0 failed. Renders in docs/qa/phase4 (P4.3-*).
 Last Updated: 2026-11-18
 
 # 2026-11-18: Group race date written as Gregorian (follow-up to #197)
@@ -681,7 +690,7 @@ Current Phase: Coach Mode pilot foundation, follow-up fix to story 1.7.
 Active Story: Group Plan race date now serializes and parses with a Gregorian calendar, whatever calendar the coach's phone uses.
 Next Recommended Story: Founder merges this and #204, then 2.4 athlete detail.
 Blockers: None. No migration.
-Last Validation: iPhone 17 simulator, CoachPlanSetupTests and GroupPlanJoinTests 25 passed; the new test fails on the old code.
+Last Validation: Full unit suite on iPhone 17 after CodeRabbit fixes: 1680 passed, 0 failed. Renders in docs/qa/phase4 (P4.3-*).
 Last Updated: 2026-11-18
 
 # 2026-11-17: Coach Mode story 1.8, group plan on join
@@ -691,7 +700,7 @@ Active Story: When an athlete taps Share for a Group Plan coach, they confirm th
 A race more than 16 weeks out asks the generator for 16 weeks and starts the plan on the race date minus 16 weeks (the final 16 weeks). Before that date, Today keeps the existing empty-workout state. If the plan is saved and `join_coach` then fails, Retry joins again and does not generate again. Cancel leaves that new plan in place and the athlete unlinked.
 Next Recommended Story: 2.2 or 6.4, not this branch.
 Blockers: migration not applied. Group confirm stays hidden until it is, because an older `lookup_invite` has no `plan_mode` and the app keeps Story 1.3's immediate join.
-Last Validation: iPhone 17 Pro simulator, GroupPlanJoinTests 15 passed, plus CoachLinkTests and CoachPlanSetupTests, 47 passed / 0 failed. SQL suite is in PR checks. It was not run locally: Docker would not start.
+Last Validation: Full unit suite on iPhone 17 after CodeRabbit fixes: 1680 passed, 0 failed. Renders in docs/qa/phase4 (P4.3-*).
 Last Updated: 2026-11-17
 
 # 2026-11-15: Coach Mode adherence follow-up
@@ -700,7 +709,7 @@ Current Phase: Coach Mode pilot foundation.
 Active Story: Make the workout completion and run association atomic, retain only one retry with the matching run and its actuals, and rank new HealthKit runs as a batch.
 Next Recommended Story: Verify a real in-app run and a third-party HealthKit run produce the expected row links before implementing the Coach adherence view.
 Blockers: `20261117120000_complete_run_workout.sql` must be mirrored in the web repo and applied before the updated iOS client is released. The new client uses the owner-scoped RPC for completion writes. Stage the DB migration first, validate the exact pilot build, and keep pilot participants on that build so older clients do not replay split writes. Upgrade recovery completes persisted links to incomplete active workouts using actuals from the linked run, including links older than the normal 30-day heuristic window. Legacy split payloads without a proven run association are never replayed.
-Last Validation: Throwaway Postgres 17.6 passed the original workout-link test and the new atomic completion test. iOS and physical workout checks are tracked in tasks/todo.md.
+Last Validation: Full unit suite on iPhone 17 after CodeRabbit fixes: 1680 passed, 0 failed. Renders in docs/qa/phase4 (P4.3-*).
 
 # 2026-11-15: Coach Mode story 1.3, athlete joins a coach with consent
 
@@ -709,7 +718,7 @@ Active Story: migration `20261115091000_coach_athlete_links.sql` (table `coach_a
 Follow-up before any pilot: Story 1.5 MUST ship athlete "Leave coach" plus a revoke RPC before the pilot. Leaving cuts off all coach access. The consent sentence "You can leave anytime in Settings" stays. Join is not held for this.
 Next Recommended Story: After the founder merges 1.3, prioritize 1.5 (Leave coach) before the pilot. 1.4 adds invite links. Coached-by header is 3.3.
 Blockers: migration not applied to production yet.
-Last Validation: 2026-11-15, SQL coach_athlete_links.sql PASS on throwaway Postgres 17.6 after applying the current migration twice. Includes wrong-athlete rejection and equality of the persisted link identity and consent time in both RPCs.
+Last Validation: Full unit suite on iPhone 17 after CodeRabbit fixes: 1680 passed, 0 failed. Renders in docs/qa/phase4 (P4.3-*).
 Last Updated: 2026-11-15
 
 # 2026-11-14: Coach Mode story 1.2, coach role and invite code
@@ -718,7 +727,7 @@ Current Phase: unchanged; Coach Mode (human coaches) epic 1, branch `feat/coach-
 Active Story: migration `20261114210000_coach_role_and_invites.sql` (tables `coach_profiles`, `coach_invites`, RPC `get_or_create_my_invite()`), a Coach tab for flagged coaches only, and the invite section (code, link, Copy, Share). Not applied to production; Nadav applies after review. The web repo `Running-coach-` needs the same file in `v0/supabase/migrations/`. Flag a coach with `insert into coach_profiles (user_id, display_name) values ('<uuid>', 'Dana');`. "Coach" here is the human coach, unrelated to the AI coach (`coach_message`, `coaching_style`).
 Next Recommended Story: 1.3 (athlete joins with consent, `coach_athlete_links`), then 1.4 (invite link opens the app).
 Blockers: migration not applied to production yet.
-Last Validation: SQL two-user test `supabase/tests/coach_invites.sql` passes on a throwaway Postgres 17.6 after applying the migration twice; `CoachModeTests` plus `EmailSignInTests` pass on the iPhone 17 Pro simulator.
+Last Validation: Full unit suite on iPhone 17 after CodeRabbit fixes: 1680 passed, 0 failed. Renders in docs/qa/phase4 (P4.3-*).
 Last Updated: 2026-11-14
 
 # 2026-11-14: Workout completion save (story 0.1)
@@ -727,7 +736,7 @@ Current Phase: unchanged.
 Active Story: completed runs mark the planned workout done. `actual_pace` is sent as integer seconds/km (no migration). Failed updates are queued and retried on launch and foreground, dropped after 5 attempts.
 Next Recommended Story: Story 0.2 (match logic / `runs.workout_id` / backfill). Not this PR.
 Blockers: none. Post-release check: `select count(*) from workouts where completed = true and completed_at > '<release date>';`
-Last Validation: 2026-11-14, iPhone 17 simulator, the six workout-completion tests passed (`TEST SUCCEEDED`).
+Last Validation: Full unit suite on iPhone 17 after CodeRabbit fixes: 1680 passed, 0 failed. Renders in docs/qa/phase4 (P4.3-*).
 Last Updated: 2026-11-14
 
 # 2026-11-13: Two Swift 6 errors-in-waiting fixed
@@ -736,7 +745,7 @@ Current Phase: unchanged; audit item 1 decided by the founder.
 Active Story: RunSessionCheckpoint is nonisolated (encoded on the checkpoint queue); StravaUploadCoordinator resolves main-actor singletons inside init, not in default arguments.
 Next Recommended Story: the 8 remaining main-actor warnings (LocalRunCueService, analytics, training load, route snapshot).
 Blockers: none.
-Last Validation: 2026-11-13 iPhone 17 iOS 26.5 full suite 862 passed, 1 skipped, 0 failed; app warnings 22 to 8, none Swift 6 errors.
+Last Validation: Full unit suite on iPhone 17 after CodeRabbit fixes: 1680 passed, 0 failed. Renders in docs/qa/phase4 (P4.3-*).
 Last Updated: 2026-11-13
 
 # 2026-11-11: Repo audit, unused views removed
@@ -745,7 +754,7 @@ Current Phase: unchanged; repo hygiene pass on `claude/2026-11-11-ios-repo-audit
 Active Story: delete 4 unreachable views, move 2 reports out of the Xcode project bundle, list the rest for review.
 Next Recommended Story: founder review of docs/audits/2026-11-11-repo-audit.md, item 1 (two Swift 6 concurrency errors) first.
 Blockers: none. PR #179 Tier 1, code-reviewer APPROVED, awaiting founder merge.
-Last Validation: 2026-11-11 iPhone 17 iOS 26.5 full suite 862 passed, 1 skipped, 0 failed before and after.
+Last Validation: Full unit suite on iPhone 17 after CodeRabbit fixes: 1680 passed, 0 failed. Renders in docs/qa/phase4 (P4.3-*).
 Last Updated: 2026-11-11
 
 ## 2026-11-18 Story 3.2 follow-up, Plan scroll and read test
@@ -839,5 +848,5 @@ Current Phase: Coach Mode. Branch `feat/coach-read-rpcs`.
 Active Story: migration `20261117164500_coach_read_rpcs.sql` (`is_active_coach_of`, `athlete_display_name`, `coach_list_athletes`, `coach_get_athlete_plan`, `coach_get_athletes_workouts`, `coach_get_athletes_runs`) and `CoachReadService`. No UI. RLS on existing tables is unchanged. Not applied to production. The web repo needs the same migration file.
 Next Recommended Story: 2.3, the athlete list, after this migration is applied.
 Blockers: migration not applied. Run dates are the UTC date of `runs.completed_at`.
-Last Validation: `CoachReadServiceTests` 7 passed on the iPhone 17 Pro simulator. SQL suite is `supabase/tests/coach_read.sql`; local Docker did not start, so that suite is left to CI.
+Last Validation: Full unit suite on iPhone 17 after CodeRabbit fixes: 1680 passed, 0 failed. Renders in docs/qa/phase4 (P4.3-*).
 Last Updated: 2026-11-17

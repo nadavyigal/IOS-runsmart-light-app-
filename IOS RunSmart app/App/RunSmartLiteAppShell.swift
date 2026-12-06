@@ -265,6 +265,8 @@ struct RunSmartLiteAppShell: View {
     @StateObject private var guestJourney = GuestJourneyStore()
     @StateObject private var coachMode = CoachModeStore()
     @StateObject private var coachAthletes = CoachAthleteListModel()
+    /// P4.3: the Athletes stack path, kept across My plan and back.
+    @State private var coachAthletesNavigation = CoachAthletesNavigation()
     /// C7.0: `coachV2Enabled`, the server kill switch and the capability report.
     @StateObject private var coachV2Gate = CoachV2Gate()
     @StateObject private var coachLinks = CoachLinkStore(publishesAssistantContext: true)
@@ -455,11 +457,20 @@ struct RunSmartLiteAppShell: View {
         }
         .onChange(of: coachRoleCheckUserID) { _, userID in
             coachAthletes.reset(for: userID)
+            // P4.3: clear the shared Athletes path here, before the next CoachTabView appears.
+            if let userID {
+                coachAthletesNavigation.prepare(for: userID)
+            } else {
+                coachAthletesNavigation.reset()
+            }
             router.resetCoachSession()
             Task { await refreshCoachOwnPlan() }
         }
         .onChange(of: coachMode.isCoach) { _, isCoach in
-            if !isCoach { coachAthletes.reset(for: nil) }
+            if !isCoach {
+                coachAthletes.reset(for: nil)
+                coachAthletesNavigation.reset()
+            }
             // A tab that stops existing (sign-out, unflagged coach) must not stay selected.
             if (!isCoach || !RunSmartFeatures.coachModeEnabled), router.selectedTab == .coach {
                 router.selectedTab = .today
@@ -753,6 +764,18 @@ struct RunSmartLiteAppShell: View {
         RunSmartFeatures.coachModeEnabled && coachMode.isCoach && router.coachHasOwnPlan
     }
 
+    /// P4.3: the count on the Athletes pill, once this coach's roster is honest to show.
+    private var athleteCount: Int? {
+        CoachAthletesPillCount.resolve(
+            ownerID: coachRoleCheckUserID,
+            rosterOwnerID: coachAthletes.ownerID,
+            updatedAt: coachAthletes.updatedAt,
+            rowCount: coachAthletes.rows.count,
+            runsLoaded: coachAthletes.today?.runsLoaded,
+            failure: coachAthletes.failure
+        )
+    }
+
     /// P4.1: whether this coach has a plan of their own. Athletes and plain runners skip the check.
     private func refreshCoachOwnPlan() async {
         // Two lookups can overlap (role change, plan change). Only the newest one may set the answer.
@@ -785,10 +808,10 @@ struct RunSmartLiteAppShell: View {
             }
         case .plan:
             if showsCoachSegments, let ownerID = coachRoleCheckUserID {
-                CoachPlanSegmentsView(selection: $router.coachPlanSegment) {
+                CoachPlanSegmentsView(selection: $router.coachPlanSegment, athleteCount: athleteCount) {
                     PlanTabView()
                 } athletes: {
-                    CoachTabView(ownerID: ownerID, athletes: coachAthletes)
+                    CoachTabView(ownerID: ownerID, athletes: coachAthletes, navigation: coachAthletesNavigation)
                         .id(ownerID)
                 }
             } else {
@@ -798,7 +821,7 @@ struct RunSmartLiteAppShell: View {
         case .report:  ReportTabView()
         case .coach:
             if coachMode.isCoach, let ownerID = coachRoleCheckUserID {
-                CoachTabView(ownerID: ownerID, athletes: coachAthletes)
+                CoachTabView(ownerID: ownerID, athletes: coachAthletes, navigation: coachAthletesNavigation)
                     .id(ownerID)
             } else {
                 TodayTabView()
