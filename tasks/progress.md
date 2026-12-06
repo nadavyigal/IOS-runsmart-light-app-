@@ -1,3 +1,12 @@
+# 2026-12-06: P4.1 Codex review fixes (#287)
+
+Current Phase: Phase 4 (coach screens for a coach who also runs), story P4.1 coach tabs, PR 287 waiting for merge yes.
+Active Story: P4.1 Codex fixes: coach notification prompt on Plan > Athletes; pushed athlete waits for the plan lookup.
+Next Recommended Story: Merge 287, then merge main into P4.2 (PR 288), carry the prompt fix to Today, retarget 288 to main.
+Blockers: Founder yes needed to merge 287.
+Last Validation: Unit tests 1664 passed, 0 failed, 36 skipped on iPhone 17 sim; code-reviewer agent finding fixed.
+Last Updated: 2026-12-06
+
 # 2026-12-04: Release hand test fixes (round 1)
 
 Current Phase: Phase 4 (coach screens for a coach who also runs), story P4.1 coach tabs.
