@@ -46,6 +46,32 @@ final class AppRouter: ObservableObject {
     /// P4.1: a coach with a plan of their own keeps Plan; athletes sit in its Athletes segment.
     @Published var coachHasOwnPlan = false
     @Published var coachPlanSegment: CoachPlanSegment = .myPlan
+    /// P4.1: true once the shell knows whether this coach has a plan of their own. Until then the
+    /// athlete list may still move from the Coach tab to Plan, so a pushed athlete waits.
+    @Published var coachPlanResolved = false
+
+    /// Whether the coach's athlete list (Coach Today) is on screen: the Coach tab, or Plan > Athletes
+    /// for a coach with a plan of their own.
+    var showsCoachAthletes: Bool {
+        selectedTab == .coach
+            || (selectedTab == .plan && coachHasOwnPlan && coachPlanSegment == .athletes)
+    }
+
+    /// Another account signed in: its plan is not known yet, and the last account's pushed athlete
+    /// or filter must never open for it.
+    func resetCoachSession() {
+        coachPlanResolved = false
+        pendingCoachDestination = nil
+        pendingCoachTodayFilter = nil
+    }
+
+    /// Hands the pushed athlete to the athlete list once the list has settled where it lives.
+    /// Before that it stays pending, so the screen that is rebuilt under Plan still opens it.
+    func takePendingCoachDestination() -> CoachAthleteDestination? {
+        guard coachPlanResolved, let destination = pendingCoachDestination else { return nil }
+        pendingCoachDestination = nil
+        return destination
+    }
 
     /// Opens the runner's own plan. For a coach with a plan, that is the My plan segment, even when Plan
     /// is already selected on Athletes; otherwise `PlanTabView` is not mounted and a focus date is lost.
@@ -420,6 +446,8 @@ struct RunSmartLiteAppShell: View {
         }
         .onChange(of: coachRoleCheckUserID) { _, userID in
             coachAthletes.reset(for: userID)
+            router.resetCoachSession()
+            Task { await refreshCoachOwnPlan() }
         }
         .onChange(of: coachMode.isCoach) { _, isCoach in
             if !isCoach { coachAthletes.reset(for: nil) }
@@ -427,6 +455,7 @@ struct RunSmartLiteAppShell: View {
             if (!isCoach || !RunSmartFeatures.coachModeEnabled), router.selectedTab == .coach {
                 router.selectedTab = .today
             }
+            router.coachPlanResolved = false
             Task { await refreshCoachOwnPlan() }
         }
         // P4.1: any path (push, link, code) that picks a tab this coach does not have lands on the one that holds it.
@@ -715,6 +744,7 @@ struct RunSmartLiteAppShell: View {
         let lookup = coachPlanLookup
         guard RunSmartFeatures.coachModeEnabled, coachMode.isCoach, !RunSmartDemoMode.isEnabled else {
             router.coachHasOwnPlan = false
+            router.coachPlanResolved = true
             return
         }
         let hasPlan = await !services.isActivePlanConfirmedMissing()
@@ -723,6 +753,8 @@ struct RunSmartLiteAppShell: View {
         // The tab that holds athletes moved: keep the coach on the athlete list.
         if hasPlan, router.selectedTab == .coach { router.showAthletes() }
         if !hasPlan, router.selectedTab == .plan { router.selectedTab = .coach }
+        // Last, so a pushed athlete opens on the screen that holds the list now.
+        router.coachPlanResolved = true
     }
 
     @ViewBuilder

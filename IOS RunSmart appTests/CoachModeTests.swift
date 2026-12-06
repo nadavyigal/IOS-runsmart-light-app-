@@ -93,6 +93,59 @@ final class CoachModeTests: XCTestCase {
         XCTAssertEqual(router.coachPlanSegment, .myPlan)
     }
 
+    /// Codex #287: Coach Today counts as open on Plan > Athletes too, so a coach with a plan gets the T6 prompt.
+    func testCoachAthletesShowOnTheCoachTabAndOnPlanAthletes() {
+        let router = AppRouter(coachModeEnabled: true)
+        router.selectedTab = .coach
+        XCTAssertTrue(router.showsCoachAthletes)
+        router.selectedTab = .today
+        XCTAssertFalse(router.showsCoachAthletes)
+
+        router.coachHasOwnPlan = true
+        router.showAthletes()
+        XCTAssertTrue(router.showsCoachAthletes)
+        router.coachPlanSegment = .myPlan
+        XCTAssertFalse(router.showsCoachAthletes)
+
+        // A stale Athletes segment means nothing once the coach has no plan: Plan is their own plan screen.
+        router.coachPlanSegment = .athletes
+        router.coachHasOwnPlan = false
+        XCTAssertFalse(router.showsCoachAthletes)
+    }
+
+    /// Codex #287: a pushed athlete waits until the plan lookup says where the list lives, then opens once.
+    func testPushedAthleteWaitsForThePlanLookup() {
+        let router = AppRouter(coachModeEnabled: true)
+        let athlete = CoachAthleteDestination(athleteID: UUID(), name: "Yoni", focusDayISO: nil, coachV2: true)
+        router.openRemotePush(.coachAthlete(id: athlete.athleteID, name: "Yoni", dayISO: nil))
+        XCTAssertEqual(router.selectedTab, .coach)
+
+        // Lookup still running: the Coach tab screen must not take it, it may be rebuilt under Plan.
+        XCTAssertNil(router.takePendingCoachDestination())
+        XCTAssertEqual(router.pendingCoachDestination, athlete)
+
+        // Lookup found a plan: the list moved to Plan > Athletes, and that screen gets the athlete.
+        router.coachHasOwnPlan = true
+        router.showAthletes()
+        router.coachPlanResolved = true
+        XCTAssertEqual(router.selectedTab, .plan)
+        XCTAssertEqual(router.takePendingCoachDestination(), athlete)
+        XCTAssertNil(router.pendingCoachDestination)
+        XCTAssertNil(router.takePendingCoachDestination())
+    }
+
+    /// Another account must not open the last account's pushed athlete or filter.
+    func testAnotherAccountDropsThePendingPush() {
+        let router = AppRouter(coachModeEnabled: true)
+        router.coachPlanResolved = true
+        router.pendingCoachDestination = CoachAthleteDestination(athleteID: UUID(), name: "Yoni", focusDayISO: nil, coachV2: true)
+        router.pendingCoachTodayFilter = CoachTodayFilter(dayISO: "2026-11-23")
+        router.resetCoachSession()
+        XCTAssertFalse(router.coachPlanResolved)
+        XCTAssertNil(router.pendingCoachDestination)
+        XCTAssertNil(router.pendingCoachTodayFilter)
+    }
+
     func testTabBarDefaultsToTheNonCoachTabs() {
         // A tab bar built without being told the role must never show the Coach tab.
         let bar = CustomTabBar(selectedTab: .constant(.today))
