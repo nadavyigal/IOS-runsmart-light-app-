@@ -1,10 +1,10 @@
 # 2026-12-06: P4.2 Coach Today
 
 Current Phase: Phase 4 (coach screens for a coach who also runs), story P4.2 Coach Today, stacked on P4.1.
-Active Story: P4.2 in PR #288 (stacked on #287): Coach Today on Today, then your run; setup question in Profile.
+Active Story: P4.2 in PR #288 (now on main; #287 merged): Coach Today on Today, then your run; setup in Profile.
 Next Recommended Story: P4.3 Plan: My plan and Athletes segments, athlete list restyle.
 Blockers: None. Device, TestFlight, coach-account and Garmin tests wait for one full pass after P4.6 (decided 2026-12-06).
-Last Validation: Unit tests 1667 passed, 0 failed, 38 skipped; agent review fix applied; renders in docs/qa/phase4.
+Last Validation: Unit tests 1671 passed, 0 failed, 38 skipped in UTC after merging main; P4.1 prompt fix carried to Today.
 Last Updated: 2026-12-06
 
 # 2026-12-06: P4.1 Codex review fixes (#287)
