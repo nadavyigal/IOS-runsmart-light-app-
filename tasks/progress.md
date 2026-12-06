@@ -1,3 +1,12 @@
+# 2026-12-06: PRODUCT.md conflict resolution (#274)
+
+Current Phase: Phase 4 critical path continues on PRs 289 then P4.4 to P4.6. PRODUCT.md is docs-only alongside.
+Active Story: Rebased draft PR #274 onto main after #288. Kept Phase 4 progress entries; added the PRODUCT.md historical note.
+Next Recommended Story: Review PRODUCT.md against current Phase 4 language, then founder yes to merge the draft.
+Blockers: Still a draft. Founder must type "yes" before merging. Device pass waits for P4.6.
+Last Validation: Docs only. Conflict was tasks/progress.md; PRODUCT.md itself had no conflict with main.
+Last Updated: 2026-12-06
+
 # 2026-12-06: P4.2 Coach Today
 
 Current Phase: Phase 4, coach screens for a coach who also runs.
