@@ -442,6 +442,8 @@ final class AthleteCoachWorkoutChanges {
     @ObservationIgnored private let key: String
     @ObservationIgnored private let tracker: (any AnalyticsTracking)?
     @ObservationIgnored private let now: () -> Date
+    /// The signed-in account. A change is only sent for the account that made it.
+    @ObservationIgnored private let sessionUserID: @MainActor () -> UUID?
     @ObservationIgnored private var timers: [UUID: Task<Void, Never>] = [:]
     @ObservationIgnored private var flushing = false
     /// Called after a change reached the server (reload the plan, Watch export, Today).
@@ -455,8 +457,10 @@ final class AthleteCoachWorkoutChanges {
          defaults: UserDefaults = .standard,
          key: String = "athleteCoachWorkout.outbox.v1",
          tracker: (any AnalyticsTracking)? = nil,
-         now: @escaping () -> Date = Date.init) {
+         now: @escaping () -> Date = Date.init,
+         sessionUserID: @escaping @MainActor () -> UUID? = CoachFeedbackSession.currentCoachID) {
         self.service = service
+        self.sessionUserID = sessionUserID
         self.window = window
         self.defaults = defaults
         self.key = key
@@ -499,6 +503,11 @@ final class AthleteCoachWorkoutChanges {
         guard let item = held.first(where: { $0.id == id }) else { return }
         timers[id] = nil
         held.removeAll { $0.id == id }
+        // The account changed during the undo window: keep it for its owner, send nothing now.
+        guard sessionUserID() == item.change.ownerID else {
+            await finish(item.change, outcome: .queued)
+            return
+        }
         let outcome = await AthleteCoachWorkoutSender.send(item.change, using: service)
         await finish(item.change, outcome: outcome)
     }
@@ -513,6 +522,7 @@ final class AthleteCoachWorkoutChanges {
         save(pending.filter { $0.createdAt >= cutoff })
         var saved = 0
         for item in pending where item.ownerID == ownerID {
+            guard sessionUserID() == ownerID else { break }
             let outcome = await AthleteCoachWorkoutSender.send(item, using: service)
             if outcome == .queued { break }
             if outcome == .saved { saved += 1 }

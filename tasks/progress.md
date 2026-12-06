@@ -1,10 +1,10 @@
 # 2026-12-04: Release hand test fixes (round 1)
 
 Current Phase: Release 1.2.7 build 52 uploaded to TestFlight from redesign/coachrunner-v1 (5817dae + build bump).
-Active Story: TestFlight build 52: redesign steps 0-3, Coach v2, hand-test fixes, R4 Connected status fix.
-Next Recommended Story: Founder smoke test of build 52, then merge #280 into main, then the phase 4 plan.
+Active Story: Athlete change timer sends only for the signed-in account (review follow-up on #280).
+Next Recommended Story: Founder yes to merge #280 into main; approve phase 4 plan #285; then P4.1 coach tabs.
 Blockers: Phase 4 story list (P4.1-P4.6) not written down yet; founder to share or approve a draft.
-Last Validation: Archive and App Store Connect upload succeeded 2026-12-06; unit tests 1644 passed, 0 failed.
+Last Validation: Unit tests 1645 passed, 0 failed, 34 skipped (iPhone 17 sim), 2026-12-06.
 Last Updated: 2026-12-06
 
 # 2026-12-04: Light launch splash

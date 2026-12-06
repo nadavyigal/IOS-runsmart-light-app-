@@ -61,10 +61,13 @@ final class AthleteCoachWorkoutChangeTests: XCTestCase {
     }
 
     private func queue(_ service: MockAthleteCoachWorkoutService, tracker: SpyAnalytics? = nil,
-                       defaults: UserDefaults? = nil) -> AthleteCoachWorkoutChanges {
+                       defaults: UserDefaults? = nil,
+                       session: (@MainActor () -> UUID?)? = nil) -> AthleteCoachWorkoutChanges {
         let suite = defaults ?? UserDefaults(suiteName: "c815-\(UUID().uuidString)")!
+        let owner = ownerID
         let changes = AthleteCoachWorkoutChanges(service: service, window: .seconds(60), defaults: suite,
-                                                 tracker: tracker ?? SpyAnalytics(), now: { self.today })
+                                                 tracker: tracker ?? SpyAnalytics(), now: { self.today },
+                                                 sessionUserID: session ?? { owner })
         changes.onSaved = {}
         return changes
     }
@@ -221,6 +224,24 @@ final class AthleteCoachWorkoutChangeTests: XCTestCase {
         XCTAssertFalse(changes.isHeld(row.id))
         XCTAssertTrue(service.sent.isEmpty)
         XCTAssertEqual(changes.consume(row.id), .undone)
+    }
+
+    func testFireAfterAccountChangeSendsNothingAndKeepsIt() async {
+        let row = workout(1)
+        let service = service(matching: row)
+        var signedIn: UUID? = ownerID
+        let changes = queue(service, session: { signedIn })
+        let item = change(.move, for: row, to: day(5))
+        changes.hold(item, toast: "Moved")
+        signedIn = UUID()
+        await changes.fire(item.id)
+        XCTAssertTrue(service.sent.isEmpty)
+        XCTAssertEqual(changes.pending.map(\.id), [item.id])
+        XCTAssertEqual(changes.consume(row.id), .queued)
+        signedIn = ownerID
+        let saved = await changes.flush(ownerID: ownerID)
+        XCTAssertEqual(saved, 1)
+        XCTAssertEqual(service.sent.count, 1)
     }
 
     func testFireSendsTracksAndReloads() async {
