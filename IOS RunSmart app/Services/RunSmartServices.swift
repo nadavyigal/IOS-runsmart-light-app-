@@ -62,6 +62,8 @@ protocol ProfileProviding {
 protocol RunLogging {
     func currentRunMetrics() async -> [MetricTile]
     func recentRuns() async -> [RecordedRun]
+    /// Run history for load, trends, thresholds and consistency (120 days).
+    func analyticsRuns() async -> [RecordedRun]
     func recordedRun(forReportRunID runID: String) async -> RecordedRun?
     func saveManualRun(kind: WorkoutKind, date: Date, distanceKm: Double, durationMinutes: Int, averageHeartRateBPM: Int?, notes: String) async -> RecordedRun
     func updateRunRPE(_ run: RecordedRun, rpe: Int?) async -> RecordedRun
@@ -71,6 +73,11 @@ protocol RunLogging {
 }
 
 extension RunLogging {
+    /// Fallback for demo and placeholder services that only hold a short list.
+    func analyticsRuns() async -> [RecordedRun] {
+        await recentRuns()
+    }
+
     func recordedRun(forReportRunID runID: String) async -> RecordedRun? {
         RunReportRunResolver.resolve(runID: runID, runs: await recentRuns())
     }
@@ -107,6 +114,8 @@ protocol WebParityProviding {
     func generateRunReportIfMissing(for run: RecordedRun) async -> RunReportDetail?
     func generateRunReportIfMissing(forRunID runID: String) async -> RunReportDetail?
     func processCompletedActivity(_ run: RecordedRun) async -> PostActivityOutcome
+    /// Same, saying why the run is being processed (only `.liveRun` may use the on-device debrief).
+    func processCompletedActivity(_ run: RecordedRun, trigger: RunDebriefTrigger) async -> PostActivityOutcome
     func matchRoute(for run: RecordedRun) async -> RouteMatchResult?
     func benchmarkComparison(for run: RecordedRun) async -> BenchmarkRouteComparison?
     func trainingLoadSnapshot() async -> TrainingLoadSnapshot
@@ -134,6 +143,9 @@ extension WebParityProviding {
     func generateRunReportIfMissing(forRunID runID: String) async -> RunReportDetail? { nil }
     func processCompletedActivity(_ run: RecordedRun) async -> PostActivityOutcome {
         PostActivityOutcome(canonicalRun: run, report: nil, completedWorkout: nil, didCompletePlannedWorkout: false, debrief: nil)
+    }
+    func processCompletedActivity(_ run: RecordedRun, trigger: RunDebriefTrigger) async -> PostActivityOutcome {
+        await processCompletedActivity(run)
     }
     func matchRoute(for run: RecordedRun) async -> RouteMatchResult? { nil }
     func benchmarkComparison(for run: RecordedRun) async -> BenchmarkRouteComparison? { nil }
@@ -476,7 +488,7 @@ struct DemoRunSmartServices: TodayProviding, PlanProviding, CoachChatting, Profi
         [
             MetricTile(title: "Distance", value: "5.24", unit: "km", symbol: "point.topleft.down.curvedto.point.bottomright.up", tint: Color.lime),
             MetricTile(title: "Pace", value: "5:08", unit: "/km", symbol: "timer", tint: Color.lime),
-            MetricTile(title: "Moving time", value: "26:54", unit: "", symbol: "stopwatch", tint: .white),
+            MetricTile(title: "Moving time", value: "26:54", unit: "", symbol: "stopwatch", tint: Color.textPrimary),
             MetricTile(title: "Heart Rate", value: "154", unit: "bpm", symbol: "heart", tint: .red)
         ]
     }

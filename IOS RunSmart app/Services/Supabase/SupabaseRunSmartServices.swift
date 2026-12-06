@@ -40,20 +40,11 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
         let activePlan = await planRepo.activePlan(authUserID: userID)
         let todayWorkout = activePlan?.uncompletedTodayWorkout ?? activePlan?.nextActionableWorkout
 
-        let readiness: Int
-        let readinessLabel: String
-
-        if let bb = metrics?.bodyBattery {
-            readiness = min(100, bb)
-            readinessLabel = bb > 70 ? "Ready to train" : bb > 40 ? "Moderate energy" : "Low energy — easy day"
-        } else if let health = store.loadHealthKitDailySnapshot() {
-            readiness = healthReadiness(from: health)
-            readinessLabel = readiness > 80 ? "Ready from Health" : readiness > 60 ? "Moderate from Health" : "Low recovery signals"
-        } else {
-            let weeklyKm = activePlan?.completedKmThisWeek ?? 0
-            readiness = min(95, max(55, 72 + min(18, Int(weeklyKm))))
-            readinessLabel = readiness > 80 ? "Ready to train" : "Moderate"
-        }
+        // Real recovery inputs only; 0 (shown as "--") when there are none.
+        let (readiness, readinessLabel) = ReadinessScore.today(
+            bodyBattery: metrics?.bodyBattery,
+            health: store.loadHealthKitDailySnapshot()
+        )
 
         let coachMessage = await latestCoachMessage(profileID: userID)
             ?? "Ready for your next run. Let's make today count."
@@ -174,6 +165,11 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
 
     func saveTrainingGoal(_ request: TrainingGoalRequest) async -> Bool {
         guard let userID = currentUserID else { return false }
+        // C8.5 AC 7: a coach-published plan keeps its goal. Nothing is saved and the P5 block shows.
+        if request.groupPlanAthleteID == nil, await activePlanIsCoachPublished(userID) {
+            CoachLockNotices.post(.planLocked)
+            return false
+        }
         let saved = await planRepo.saveTrainingGoal(authUserID: userID, request: request)
         guard saved else { return false }
 
@@ -199,6 +195,12 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
 
     func regenerateTrainingPlan(_ request: TrainingGoalRequest) async -> Bool {
         await generateTrainingPlan(request) == nil
+    }
+
+    /// Read fresh: the 30 s plan cache could predate the coach's publish.
+    private func activePlanIsCoachPublished(_ userID: UUID) async -> Bool {
+        planRepo.invalidateActivePlanCache(authUserID: userID)
+        return await planRepo.activePlan(authUserID: userID)?.plan.isCoachPublished == true
     }
 
     /// Builds and saves a plan. Returns nil on success, otherwise why it failed.
@@ -289,13 +291,13 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
             }
 
             guard request.groupPlanAthleteID == nil || currentUserID == userID else { return .noSession }
-            let persisted = await planRepo.persistGeneratedPlan(
+            let persistFailure = await planRepo.persistGeneratedPlan(
                 authUserID: userID,
                 request: request,
                 generated: generated,
                 startDate: request.planStartDate ?? Date()
             )
-            if persisted {
+            if persistFailure == nil {
                 await refreshAppleWorkoutExports()
                 Analytics.trackPlanGenerated(
                     planType: request.goal,
@@ -305,7 +307,7 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
                     NotificationCenter.default.post(name: .runSmartPlanDidChange, object: nil)
                 }
             }
-            return persisted ? nil : .persistFailed
+            return persistFailure
         } catch {
             if !(error is CancellationError) {
                 print("[SupabaseServices] regenerateTrainingPlan error:", error)
@@ -355,6 +357,15 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
             }
         }
         return amended
+    }
+
+    /// C8.15: the athlete skipped or moved a coach-set workout (or the server row turned out to
+    /// differ). Reload the plan, the Watch schedule and the tabs.
+    func refreshAfterAthleteCoachChange() async {
+        await refreshAppleWorkoutExports()
+        await MainActor.run {
+            NotificationCenter.default.post(name: .runSmartPlanDidChange, object: nil)
+        }
     }
 
     func removeWorkout(workoutID: UUID) async -> Bool {
@@ -505,7 +516,14 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
             message: message,
             context: context
         )
-        let body = try CoachRequestJSON.encode(request, coach: CoachContextSource.shared.context(for: athleteID))
+        var coach = CoachContextSource.shared.context(for: athleteID)
+        if coach.linkActive {
+            // C8.5 AC 8 (G21): only the open-flag bit goes to the AI, never the flag itself.
+            coach.openPainFlag = await MainActor.run {
+                CoachLockRules.hasOpenPainFlag(AthleteRunFlagService.shared.flags, ownerID: athleteID)
+            }
+        }
+        let body = try CoachRequestJSON.encode(request, coach: coach)
         let client = URLSessionRunSmartAPIClient(
             baseURL: SupabaseManager.functionsBaseURL,
             accessToken: accessToken,
@@ -544,7 +562,7 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
         let totalTime = formatTotalTime(seconds: totalSeconds)
 
         return RunnerProfile(
-            name: profile.name ?? "Runner",
+            name: RunnerName.label(profile.name),
             goal: profile.goal.capitalized,
             streak: "\(streak?.currentStreak ?? 0) day streak",
             level: profile.experience.capitalized,
@@ -569,17 +587,7 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
     }
 
     private func healthReadiness(from snapshot: HealthKitDailySnapshot) -> Int {
-        var score = 65
-        if let sleep = snapshot.sleepSeconds {
-            score += sleep >= 25_200 ? 15 : sleep >= 21_600 ? 8 : -8
-        }
-        if let hrv = snapshot.hrvMilliseconds {
-            score += hrv >= 50 ? 10 : hrv >= 35 ? 4 : -6
-        }
-        if let resting = snapshot.restingHeartRateBPM {
-            score += resting <= 55 ? 6 : resting <= 70 ? 2 : -5
-        }
-        return max(20, min(95, score))
+        ReadinessScore.fromHealth(snapshot)
     }
 
     func achievements() async -> [Achievement] {
@@ -601,7 +609,7 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
         return [
             MetricTile(title: "Distance", value: String(format: "%.2f", last.distanceMeters / 1_000), unit: "km", symbol: "point.topleft.down.curvedto.point.bottomright.up", tint: Color.lime),
             MetricTile(title: "Pace", value: RunRecorder.paceLabel(secondsPerKm: last.averagePaceSecondsPerKm), unit: "/km", symbol: "timer", tint: Color.lime),
-            MetricTile(title: "Moving time", value: RunRecorder.timeLabel(last.movingTimeSeconds), unit: "", symbol: "stopwatch", tint: .white),
+            MetricTile(title: "Moving time", value: RunRecorder.timeLabel(last.movingTimeSeconds), unit: "", symbol: "stopwatch", tint: Color.textPrimary),
             MetricTile(title: "Source", value: last.source.rawValue, unit: "", symbol: "sensor.tag.radiowaves.forward", tint: .cyan)
         ]
     }
@@ -609,6 +617,16 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
     func recentRuns() async -> [RecordedRun] {
         await recentRuns(limit: 100)
     }
+
+    /// 120 days of consolidated runs for load, trends and thresholds. No list cap:
+    /// a cap would drop the oldest days and make them read as rest.
+    func analyticsRuns() async -> [RecordedRun] {
+        let runs = await storedAndGarminRuns(garminLimit: Self.analyticsGarminActivityLimit)
+        return ActivityConsolidationService.analyticsRuns(runs)
+    }
+
+    /// Garmin rows to read for 120 days of history (about three activities a day).
+    static let analyticsGarminActivityLimit = 400
 
     func recordedRun(forReportRunID runID: String) async -> RecordedRun? {
         await store.rematchStoredRuns()
@@ -619,9 +637,14 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
     }
 
     private func recentRuns(limit: Int) async -> [RecordedRun] {
+        let runs = await storedAndGarminRuns(garminLimit: limit * 2)
+        return Array(ActivityConsolidationService.userVisibleRecentRuns(runs).prefix(limit))
+    }
+
+    private func storedAndGarminRuns(garminLimit: Int) async -> [RecordedRun] {
         var runs = store.visibleRuns(store.loadRuns())
         if let userID = currentUserID {
-            let activities = await GarminBridge.shared.recentActivities(authUserID: userID, limit: limit * 2)
+            let activities = await GarminBridge.shared.recentActivities(authUserID: userID, limit: garminLimit)
             let garminRuns = await GarminImportProcessor.normalizedRuns(
                 from: activities,
                 isHidden: store.isRunHidden,
@@ -629,8 +652,7 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
             )
             runs.append(contentsOf: garminRuns)
         }
-
-        return Array(ActivityConsolidationService.userVisibleRecentRuns(runs).prefix(limit))
+        return runs
     }
 
     private func garminDeviceNameFallback() async -> String? {
@@ -1061,7 +1083,7 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
                 return !existingIDs.contains(providerID)
             }
             for run in newRuns {
-                _ = await processCompletedActivity(run)
+                _ = await processCompletedActivity(run, trigger: .importRun)
             }
             saveFirstSyncReviewIfNeeded(
                 provider: .garmin,
@@ -1203,7 +1225,7 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
             },
             processNewest: { run, match in
                 guard self.currentUserID == syncingUserID else { return }
-                _ = await self.processCompletedActivity(run) { _ in match }
+                _ = await self.processCompletedActivity(run, trigger: .syncNewest) { _ in match }
             },
             refreshRuns: {
                 guard self.currentUserID == syncingUserID else { return }
@@ -1359,13 +1381,45 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
         return await generateRunReportIfMissing(for: run)
     }
 
-    private func fetchRunDebrief(for run: RecordedRun) async -> PostRunDebriefModel {
-        guard let authSession = try? await supabase.auth.session else {
-            return .fallback(for: run)
+    private func fetchRunDebrief(for run: RecordedRun, trigger: RunDebriefTrigger) async -> PostRunDebriefModel {
+        // Opt-in on-device debrief first (live runs only), then the cloud coach, then the fixed fallback.
+        let authSession = try? await supabase.auth.session
+        let optedIn = OnDeviceDebrief.isOptedIn()
+        let plan = OnDeviceDebrief.generatorPlan(
+            optedIn: optedIn,
+            ready: OnDeviceDebrief.isReady,
+            remoteEnabled: OnDeviceDebrief.remoteEnabled,
+            coachLinked: CoachContextSource.shared.context(for: currentUserID).linkActive,
+            hasSession: authSession != nil,
+            trigger: trigger
+        )
+        let generators: [any RunDebriefGenerating] = plan.compactMap { kind in
+            switch kind {
+            case .onDevice:
+                return OnDeviceDebrief.makeGenerator()
+            case .cloud:
+                guard let authSession else { return nil }
+                return CloudRunDebriefGenerator(authUserID: authSession.user.id, accessToken: authSession.accessToken)
+            }
         }
+        return await RunDebriefSession.produce(
+            run: run,
+            trigger: trigger,
+            generators: generators,
+            onDeviceOptedIn: optedIn,
+            onDeviceUnavailable: OnDeviceDebrief.unavailableReason,
+            makeInput: { await self.runDebriefInput(for: run) },
+            persist: { model in await self.persistDebrief(model, for: run) },
+            compare: { input in
+                #if DEBUG
+                Task { await RunDebriefCompare.record(run: run, input: input, generators: generators) }
+                #endif
+            }
+        )
+    }
 
+    private func runDebriefInput(for run: RecordedRun) async -> RunDebriefInput {
         let distanceKm = run.distanceMeters / 1_000.0
-        let durationSec = Int(run.movingTimeSeconds)
         let paceMinPerKm: Double? = distanceKm > 0 && run.movingTimeSeconds > 0
             ? (run.movingTimeSeconds / 60.0) / distanceKm
             : nil
@@ -1385,72 +1439,22 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
             )?.kind
         }
 
-        let request = RunSmartDTO.RunDebriefRequestDTO(
-            runDistanceKm: distanceKm,
-            runDurationSeconds: durationSec,
+        return RunDebriefInput(
+            distanceKm: distanceKm,
+            durationSeconds: Int(run.movingTimeSeconds),
             averagePaceMinPerKm: paceMinPerKm,
             averageHeartRateBPM: run.averageHeartRateBPM,
             workoutType: Self.debriefWorkoutType(planned: plannedKind, for: run),
-            planPhase: nil,
-            recentLoadDays: recentCount,
-            limitations: []
+            recentRunsLast7Days: recentCount,
+            metrics: {
+                let history = store.visibleRuns(store.loadRuns())
+                return RunDebriefMetrics.make(
+                    run: run,
+                    history: history,
+                    thresholds: TrainingThresholdStore.shared.resolved(runs: history)
+                )
+            }()
         )
-        guard let body = try? CoachRequestJSON.encode(request, coach: CoachContextSource.shared.context(for: authSession.user.id)) else {
-            return .fallback(for: run)
-        }
-        let client = URLSessionRunSmartAPIClient(
-            baseURL: SupabaseManager.functionsBaseURL,
-            accessToken: authSession.accessToken,
-            additionalHeaders: ["apikey": SupabaseManager.supabasePublishableKey]
-        )
-        do {
-            let response = try await withThrowingTaskGroup(of: RunSmartDTO.RunDebriefResponseDTO.self) { group in
-                group.addTask {
-                    try await client.send(
-                        RunSmartAPI.Endpoint(path: "coach_message", method: .post, body: body),
-                        as: RunSmartDTO.RunDebriefResponseDTO.self
-                    )
-                }
-                group.addTask {
-                    try await Task.sleep(nanoseconds: 12_000_000_000)
-                    throw DebriefTimeoutError()
-                }
-                do {
-                    guard let result = try await group.next() else { throw DebriefTimeoutError() }
-                    group.cancelAll()
-                    return result
-                } catch {
-                    group.cancelAll()
-                    throw error
-                }
-            }
-            let headline = response.headline.trimmingCharacters(in: .whitespacesAndNewlines)
-            let debrief = response.debrief.trimmingCharacters(in: .whitespacesAndNewlines)
-            let tomorrow = response.tomorrow.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !headline.isEmpty, !debrief.isEmpty, !tomorrow.isEmpty else {
-                print("[SupabaseServices] run_debrief: AI response missing required fields, using fallback")
-                return .fallback(for: run)
-            }
-            let model = PostRunDebriefModel(
-                headline: headline,
-                debrief: debrief,
-                tomorrow: tomorrow,
-                planImpact: response.planImpact,
-                source: .ai
-            )
-            await persistDebrief(model, for: run)
-            return model
-        } catch {
-            switch error {
-            case is DebriefTimeoutError:
-                print("[SupabaseServices] run_debrief timed out after 12s, using fallback")
-            case is CancellationError:
-                break  // parent task was cancelled — silent
-            default:
-                print("[SupabaseServices] run_debrief fallback:", error)
-            }
-            return .fallback(for: run)
-        }
     }
 
     func generateWeeklySummary() async -> WeeklyProgressSummary? {
@@ -1593,7 +1597,12 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
         }
     }
 
+    /// C8.5 AC 2: every outcome (AI, cached or deterministic) leaves coach-locked rows alone.
     func flexCurrentWeek(_ request: FlexWeekRequest) async -> FlexWeekOutcome {
+        CoachLockRules.respectingLocks(await unfilteredFlexCurrentWeek(request), originalWeek: request.currentWeek)
+    }
+
+    private func unfilteredFlexCurrentWeek(_ request: FlexWeekRequest) async -> FlexWeekOutcome {
         guard let authSession = try? await supabase.auth.session else {
             let coach = CoachContextSource.shared.context(for: currentUserID)
             if let cached = FlexWeekServiceSupport.cachedOutcome(for: request, userID: currentUserID) {
@@ -1682,11 +1691,16 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
     }
 
     func processCompletedActivity(_ run: RecordedRun) async -> PostActivityOutcome {
-        await processCompletedActivity(run, complete: completeMatchingWorkout)
+        await processCompletedActivity(run, trigger: .background)
+    }
+
+    func processCompletedActivity(_ run: RecordedRun, trigger: RunDebriefTrigger) async -> PostActivityOutcome {
+        await processCompletedActivity(run, trigger: trigger, complete: completeMatchingWorkout)
     }
 
     private func processCompletedActivity(
         _ run: RecordedRun,
+        trigger: RunDebriefTrigger,
         complete: (RecordedRun) async -> WorkoutSummary?
     ) async -> PostActivityOutcome {
         let canonical = saveRouteMatch(for: ActivityConsolidationService.canonicalRun(for: run, in: await recentRuns(limit: 100)))
@@ -1694,7 +1708,7 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
         store.refreshBenchmarkStats()
         async let reportTask = generateRunReportIfMissing(for: canonical)
         async let completedTask = complete(canonical)
-        async let debriefTask = fetchRunDebrief(for: canonical)          // E6
+        async let debriefTask = fetchRunDebrief(for: canonical, trigger: trigger)          // E6
         let (report, completed, debrief) = await (reportTask, completedTask, debriefTask)
 
         Analytics.trackCompletedRunIfNeeded(
@@ -1782,7 +1796,8 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
             let readiness = healthReadiness(from: health)
             return RecoverySnapshot(
                 readiness: readiness,
-                bodyBattery: readiness,
+                // Body battery is a Garmin measurement; Apple Health has none.
+                bodyBattery: 0,
                 sleep: sleep,
                 hrv: hrv,
                 hrvSource: resolvedHRV?.source ?? .unknown,
@@ -2826,7 +2841,6 @@ private struct DBWellnessCheckinUpsert: Encodable {
     }
 }
 
-private struct DebriefTimeoutError: Error {}
 private struct WeeklySummaryTimeoutError: Error {}
 private struct FlexWeekTimeoutError: Error {}
 

@@ -83,7 +83,7 @@ struct RouteDetailScaffold: View {
                             Spacer()
                         }
                         .padding(10)
-                        .background(.white.opacity(0.045))
+                        .background(Color.textPrimary.opacity(0.045))
                         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                     }
                     .buttonStyle(.plain)
@@ -106,7 +106,7 @@ struct RouteDetailScaffold: View {
                             Spacer()
                         }
                         .padding(10)
-                        .background(.white.opacity(0.045))
+                        .background(Color.textPrimary.opacity(0.045))
                         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                     }
                     .buttonStyle(.plain)
@@ -173,7 +173,7 @@ struct RouteDetailScaffold: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(12)
-        .background(.white.opacity(0.045))
+        .background(Color.textPrimary.opacity(0.045))
         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 
@@ -273,7 +273,7 @@ private extension RouteSource {
                 .padding(20)
         }
     }
-    .preferredColorScheme(.dark)
+    .preferredColorScheme(.light)
     .environment(\.runSmartServices, MockRunSmartServices())
 }
 #endif

@@ -346,8 +346,8 @@ struct PostRunLearningCard<Footer: View>: View {
                         .foregroundStyle(Color.accentPrimary)
                     Spacer()
                     StatusChip(
-                        text: coachAssistantActive ? "RunSmart" : (debrief.source == .ai ? "AI" : "Coach"),
-                        tint: debrief.source == .ai ? .accentPrimary : .textSecondary
+                        text: coachAssistantActive ? "RunSmart" : (debrief.source != .fallback ? "AI" : "Coach"),
+                        tint: debrief.source != .fallback ? .accentPrimary : .textSecondary
                     )
                 }
 
@@ -417,7 +417,7 @@ struct PostRunLearningCard<Footer: View>: View {
                         .font(.buttonLabel)
                         .frame(maxWidth: .infinity)
                         .frame(height: 48)
-                        .foregroundStyle(actionEnabled ? Color.black : Color.textSecondary)
+                        .foregroundStyle(actionEnabled ? Color.onAccent : Color.textSecondary)
                         .background(actionEnabled ? Color.accentPrimary : Color.surfaceCard, in: Capsule())
                         .overlay(Capsule().stroke(actionEnabled ? Color.accentPrimary.opacity(0.5) : Color.border, lineWidth: 1))
                 }

@@ -1,3 +1,4 @@
+import SwiftUI
 import XCTest
 @testable import IOS_RunSmart_app
 
@@ -7,12 +8,16 @@ import XCTest
 final class CoachPlanSetupTests: XCTestCase {
     private final class StubRepository: CoachPlanRepository, @unchecked Sendable {
         var setup = CoachPlanSetup(mode: nil, groupPlan: nil)
+        var loadError: Error?
         var setError: Error?
         var saveError: Error?
         private(set) var setModes: [CoachPlanMode] = []
         private(set) var saved: [GroupPlanSettings] = []
 
-        func loadPlanSetup() async throws -> CoachPlanSetup { setup }
+        func loadPlanSetup() async throws -> CoachPlanSetup {
+            if let loadError { throw loadError }
+            return setup
+        }
 
         func setPlanMode(_ mode: CoachPlanMode) async throws {
             if let setError { throw setError }
@@ -47,6 +52,26 @@ final class CoachPlanSetupTests: XCTestCase {
             level: "beginner",
             runsPerWeek: 3
         )
+    }
+
+    func testCoachTodayDoesNotOpenACachedAthleteUntilPlanSetupLoads() async {
+        let repository = StubRepository()
+        repository.setup.mode = .group
+        repository.loadError = Offline()
+        let setup = CoachPlanSetupModel(repository: repository)
+        let cachedAthlete = CoachAthleteDestination(athleteID: UUID(), name: "Yoni", coachV2: true)
+        let path = NavigationPath()
+
+        await setup.load()
+
+        XCTAssertTrue(setup.loadFailed)
+        XCTAssertNil(CoachTodayHost.pathOpeningAthlete(cachedAthlete, from: path, setup: setup))
+
+        repository.loadError = nil
+        await setup.load()
+
+        XCTAssertEqual(setup.mode, .group)
+        XCTAssertEqual(CoachTodayHost.pathOpeningAthlete(cachedAthlete, from: path, setup: setup)?.count, 1)
     }
 
     func testInviteStaysHiddenUntilAModeIsSaved() async {

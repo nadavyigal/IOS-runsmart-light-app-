@@ -106,10 +106,10 @@ Rules for every batch:
 | `20261121110000_coach_consent_v2.sql` (M5a) | C7.8 | `supabase/rollback/20261121110000_coach_consent_v2.sql` | written (draft PR) |
 | `20261121120000_athlete_run_sharing.sql` (M1a) | C7.3 | `supabase/rollback/20261121120000_athlete_run_sharing.sql` | merged (iOS #238, web #171); not applied |
 | `20261121130000_coach_last_seen_and_events.sql` (M3) | C7.2 | `supabase/rollback/20261121130000_coach_last_seen_and_events.sql` | merged (iOS #239, web #172); not applied |
-| `20261121140000_coach_feedback_replies.sql` (M4) | C7.7 | added by C7.7 | not written |
-| `20261121150000_athlete_run_flags.sql` (M1b) | C7.4 | added by C7.4 | not written |
-| `20261121160000_coach_link_end.sql` (M5b) | C7.11 | added by C7.11 | not written |
+| `20261121150000_athlete_run_flags.sql` (M1b) | C7.4 | `supabase/rollback/20261121150000_athlete_run_flags.sql` | merged (iOS #242, web #173); not applied |
+| `20261121160000_coach_link_end.sql` (M5b) | C7.11 | `supabase/rollback/20261121160000_coach_link_end.sql` | merged (iOS #244, web #175); not applied |
 | `20261121170000_coach_milestones.sql` (M13, only if needed) | C7.16 | added by C7.16 | not written |
+| `20261121180000_coach_feedback_replies.sql` (M4, renamed from `20261121140000`) | C7.7 | `supabase/rollback/20261121180000_coach_feedback_replies.sql` | written (draft PR) |
 
 #### M0: `20261121100000_coach_v2_gate.sql`
 
@@ -148,23 +148,125 @@ Rules for every batch:
 6. **Account deletion:** both tables reference `auth.users` with `on delete cascade`, so `delete_account` (which deletes the auth user last) removes the rows. `purge_coach_data_for_deleted_account` is not replaced by M3.
 7. **Verified:** on a throwaway local Postgres (supabase/postgres 17.6.1.158), 2026-11-22: `coach_last_seen.sql` and the M3 case in `kill_switch.sql` pass; the rollback dropped the four functions and kept a seen row and an event row; re-applying the migration restored the functions without changing either row, and `coach_last_seen.sql` passed again.
 
+#### M1b: `20261121150000_athlete_run_flags.sql`
+
+1. **Flag to flip first:** `coach_v2` to false. With it off, `coach_get_athlete_flags` returns zero rows, `coach_roster_summary` returns zero rows (so no flag count), and `athlete_flag_run` and `coach_resolve_flag` raise `v2_unavailable` and change nothing. `athlete_remove_flag` still works: removing is a privacy action, like hiding a note.
+2. **Safe with the flag off:** every flag already sent stays in `athlete_run_flags`, unreadable by any coach. New flags and "Mark handled" taps wait in the phones' outboxes and send when the flag returns, so no pain flag is lost. The athlete still sees their own flags (owner select).
+3. **Rollback file:** `supabase/rollback/20261121150000_athlete_run_flags.sql`. It restores C7.2's `coach_roster_summary` (same signature, `new_flags` 0) and C7.3's `purge_coach_data_for_deleted_account`, then drops `coach_resolve_flag`, `coach_get_athlete_flags`, `athlete_remove_flag` and `athlete_flag_run`. It keeps `athlete_run_flags` with every row, RLS on and its owner-select policy. A deleted athlete's flags still go, through the `on delete cascade` from `auth.users`.
+4. **When not to roll back:** while M5b (`20261121160000_coach_link_end.sql`) or any later file that replaces `coach_roster_summary` or the purge, or reads `athlete_run_flags`, is applied. Roll those back first, or flip `coach_v2` instead. M1a and M3 must not be rolled back while M1b is applied: M1b calls M1a's `athlete_sharing_ack_time` and `athlete_own_run_id` and replaces M3's summary.
+5. **After the rollback, the app:** v2 athlete apps get "function not found" on flag sends and removals and keep them queued (dropped after 14 days); v2 coach apps fail the flags read and show "Pain flags didn't load. Try again." on Coach Today. 1.2.6 apps see no change.
+6. **Account deletion and link end:** the purge deletes the athlete's flags and clears `resolved_by` where the deleted user was the coach. Leaving or being removed keeps the rows; every coach read needs the flag's own link to be active, so the coach sees none of them, and a rejoin (a new link row) does not bring them back. `leave_coach` is not replaced.
+7. **Verified:** on a throwaway local Postgres (supabase/postgres 17.6.1.158), 2026-11-22: `athlete_run_flags.sql` and the M1b case in `kill_switch.sql` pass, and `coach_last_seen.sql` and `athlete_run_sharing.sql` still pass with M1b applied; the rollback dropped the four functions, kept a flag row, RLS and the policy, restored C7.2's summary and C7.3's purge, and a re-apply restored the functions.
+
+#### M5b: `20261121160000_coach_link_end.sql`
+
+1. **Flag to flip first:** `coach_v2` to false. With it off, the removed athlete's one-time line is hidden (`my_coach_link_notice` returns zero rows, `mark_link_notice_seen` raises `v2_unavailable`). Removal (`coach_remove_athlete`) and leaving (`leave_coach`) keep working on purpose: the switch never blocks ending a link.
+2. **Safe with the flag off:** every ended link keeps `ended_by` and `ended_notice_seen_at`, and every `left` / `removed` event stays in `coach_athlete_events`. A line not seen while the flag is off shows once when it is back on. 1.2.6 athletes leave exactly as before.
+3. **Rollback file:** `supabase/rollback/20261121160000_coach_link_end.sql`. It restores Story 1.5's `leave_coach` body (same signature, void return, same errors), then drops `coach_remove_athlete`, `mark_link_notice_seen`, `my_coach_link_notice`, `coach_link_notice_allowed` and `end_coach_link`. It keeps both columns, their values and the `ended_by` check. Dropping the columns is a commented, optional step that deletes who ended each link; export first if you ever run it.
+4. **When not to roll back:** while M6b (`20261127110000_coach_plan_locks.sql`) or M7 is applied: both replace `end_coach_link`. Roll those back first, or flip `coach_v2` instead. M3 must stay applied while M5b is (the link end writes `coach_athlete_events`).
+5. **After the rollback, the app:** v2 coach builds get "function not found" from Remove {Athlete} and show the remove error; the athlete stays linked. v2 athlete builds fail the notice read and show nothing. 1.2.6 apps see no change.
+6. **Account deletion:** both columns live on `coach_athlete_links`, which `purge_coach_data_for_deleted_account` already deletes. M5b does not replace the purge.
+7. **Verified:** on a throwaway local Postgres (supabase/postgres 17.6.1.158), 2026-11-22: `coach_link_end.sql`, the M5b case in `kill_switch.sql` and Story 1.5's `leave_coach.sql` (run with M5b on top) pass. With a removed link in place, the rollback dropped the five functions and kept `ended_by = 'coach'`; the restored `leave_coach` ended another link with `ended_by` left null. Re-applying the migration kept the values and the unseen line showed again.
+
+#### M4: `20261121180000_coach_feedback_replies.sql`
+
+1. **Flag to flip first:** `coach_v2` to false. With it off, `coach_get_feedback_replies` returns zero rows, `coach_roster_summary` returns zero rows (so no reply count), `coach_mark_reply_read` marks nothing, and `athlete_reply_to_feedback` raises `v2_unavailable` and stores nothing. `my_feedback_replies` still works: it is the athlete's own text.
+2. **Safe with the flag off:** every reply already sent stays in `coach_feedback_replies`, unreadable by any coach. New replies wait in the athletes' outboxes ("Waiting to send") and send when the flag returns, so no reply is lost. The athlete still sees their own replies.
+3. **Rollback file:** `supabase/rollback/20261121180000_coach_feedback_replies.sql`. It restores C7.4's `coach_roster_summary` (same signature, `new_replies` 0) and C7.4's `purge_coach_data_for_deleted_account`, then drops `coach_mark_reply_read`, `coach_get_feedback_replies`, `my_feedback_replies` and `athlete_reply_to_feedback`. It keeps `coach_feedback_replies` with every row, RLS on and its owner-select policy. A deleted user's replies still go, through the `on delete cascade` from `auth.users` and from `coach_feedback`.
+4. **When not to roll back:** while any later file that replaces `coach_roster_summary` or the purge, or reads `coach_feedback_replies`, is applied. Roll those back first, or flip `coach_v2` instead. M1a, M3 and M1b must not be rolled back while M4 is applied: M4 calls M1a's `athlete_sharing_ack_time` and replaces M1b's summary and purge.
+5. **After the rollback, the app:** v2 athlete apps get "function not found" on reply sends and keep them queued (dropped after 14 days); replies already on the phone stay readable there. v2 coach apps fail the replies read and show notes without replies. 1.2.6 apps see no change.
+6. **Account deletion and link end:** the purge deletes the user's replies and the replies on a deleted coach's notes. Leaving or being removed keeps the rows; every coach read needs the reply's own link to be active, so the coach sees none of them, and a rejoin (a new link row) does not bring them back. `leave_coach` is not replaced.
+7. **Verified:** on a throwaway local Postgres (supabase/postgres 17.6.1.158), 2026-11-22: `coach_feedback_replies.sql` and the M4 case in `kill_switch.sql` pass, and `athlete_run_flags.sql`, `coach_last_seen.sql`, `athlete_run_sharing.sql`, `coach_consent_v2.sql`, `client_capabilities.sql`, `coach_feedback.sql`, `athlete_feedback_read.sql` and `coach_welcome_note.sql` still pass with M4 applied; the rollback dropped the four functions, kept a reply row, RLS and the policy, restored C7.4's summary and purge (identical function definitions), and a re-apply restored the functions and kept the row.
+
 ### Batch B (R2: coach gets told)
 
 | File | Story | Rollback file | Status |
 |---|---|---|---|
-| `20261122100000_push_tokens_and_prefs.sql` (M2a) | C7.10 | added by C7.10 | not written |
-| `20261122110000_notification_log_and_deferred.sql` (M2b) | C7.5 | added by C7.5 | not written |
+| `20261122100000_push_tokens_and_prefs.sql` (M2a) | C7.10 | `supabase/rollback/20261122100000_push_tokens_and_prefs.sql` | merged (iOS #248, web #178); not applied |
+| `20261122110000_notification_log_and_deferred.sql` (M2b) | C7.5 | `supabase/rollback/20261122110000_notification_log_and_deferred.sql` | merged (iOS #250, web #180); not applied |
+| `20261122120000_workout_adherence_state.sql` | C7.6 | `supabase/rollback/20261122120000_workout_adherence_state.sql` | written (draft PR) |
 
 First move: `coach_v2_push` to false. Senders keep their queue.
+
+#### M2a: `20261122100000_push_tokens_and_prefs.sql`
+
+1. **Flag to flip first:** `coach_v2_push` to false (stops every sender; queued rows wait). For a wider problem, `coach_v2` to false: the app then shows the 1.2.6 coach UI and makes no token or prefs call at all. M2a's functions do not read the flags themselves: a token or a prefs row shares nothing with anyone, and the senders apply the switch at send time.
+2. **Safe with the flag off:** every token and every prefs row stays. Devices keep their tokens, so pushes reach them again as soon as the flag is back on, with no re-prompt.
+3. **Rollback file:** `supabase/rollback/20261122100000_push_tokens_and_prefs.sql`. It drops `register_push_token`, `unregister_push_token`, `my_notification_prefs`, `set_notification_time_zone`, `update_notification_prefs` and the internal `notification_time_zone_ok`. It keeps both tables (`push_tokens`, `notification_prefs`) with every row, RLS on and their owner-select policies. Dropping the tables is a commented, optional step that deletes every device token and every user's settings; export first if you ever run it.
+4. **When not to roll back:** while M2b (`20261122110000_notification_log_and_deferred.sql`) or any later file or Edge Function that reads `push_tokens` or `notification_prefs` is applied or deployed. Roll those back first, or flip `coach_v2_push` instead.
+5. **After the rollback, the app:** v2 apps get "function not found" on token registration and the prefs read, keep the token on the phone and retry on the next foreground. Nothing is shown to the user. Sign-out still works; the unregister call fails quietly and the stale row moves to the next account that registers that device. 1.2.6 apps see no change.
+6. **Account deletion:** both tables reference `auth.users` with `on delete cascade`, so `delete_account` (which deletes the auth user last) removes the rows. `purge_coach_data_for_deleted_account` is not replaced by M2a.
+7. **APNs secrets:** `APNS_KEY_ID`, `APNS_TEAM_ID`, `APNS_PRIVATE_KEY`, `APNS_BUNDLE_ID` are Edge Function secrets Nadav sets. Removing them makes `_shared/apns.ts` refuse to send (`apns_not_configured`) without touching any row. `push_selftest` is dev-only and is not in any deploy script.
+8. **Verified:** on a throwaway local Postgres (supabase/postgres 17.6.1.158), 2026-11-23: `push_tokens_and_prefs.sql` passes (migration applied twice first); with a token and a changed prefs row in place, the rollback dropped the six functions and kept both rows, RLS and both policies; a re-apply restored the functions and kept both rows unchanged.
+
+#### M2b: `20261122110000_notification_log_and_deferred.sql`
+
+1. **Flag to flip first:** `coach_v2_push` to false. `coach_notify` then sends nothing, holds nothing new and deletes nothing: every row in `deferred_pushes` waits, and goes out at the next flush after the flag is back on if its link is still active and v2. With `coach_v2` off the result is the same (the function needs both flags), so held rows are never dropped by the kill switch.
+2. **Safe with the flag off:** both tables keep every row. No client reads them. Webhook events that arrive while the flag is off are not held (the function returns `skipped_kill_switch`); the app still shows the runs, flags, notes and replies as "new" (C7.2).
+3. **Rollback file:** `supabase/rollback/20261122110000_notification_log_and_deferred.sql`. Unschedule `coach_notify_flush` and delete the four `coach_notify_*` webhooks first (`docs/coach-v2-batch-b-runbook.md` section 7). It drops `coach_notify_claim`, `coach_notify_defer` and `coach_notify_link_state`. It keeps `coach_notification_log` and `deferred_pushes` with every row, RLS on, no policy and no client grant. Dropping the tables is a commented, optional step that deletes the push metrics and every held push.
+4. **When not to roll back:** while C7.6 (`coach_evening_summary`) or any later sender that writes `coach_notification_log` is deployed. Undeploy those first, or flip `coach_v2_push` instead. M2a must stay applied while M2b is.
+5. **After the rollback, the app:** nothing changes. No client calls these functions or reads these tables. Coaches and athletes get no coach push until the file is re-applied.
+6. **Account deletion:** every user column (`recipient_id`, `athlete_id`, `coach_id`) references `auth.users` with `on delete cascade`, so `delete_account` (which deletes the auth user last) removes a deleted user's rows. `purge_coach_data_for_deleted_account` is not replaced by M2b.
+7. **Link end:** leaving or a removal deletes nothing here (v1.3 §3.1). The flush re-checks each held row's `link_id` against the athlete's active link and the v2 gates, and drops the rows that fail (C7.5 AC9), so a rejoin never delivers old events.
+8. **Verified:** on a throwaway local Postgres (supabase/postgres 17.6.1.158), 2026-11-23: `notification_log_and_deferred.sql` passes on top of the coach read fixture, every Batch A file and M2a (M2b applied twice first).
+
+#### C7.6: `20261122120000_workout_adherence_state.sql`
+
+1. **Flag to flip first:** `coach_v2_push` to false. `coach_evening_summary` then sends nothing, holds nothing new and deletes nothing: held summaries wait and go out at the next run after the flag is back on (as "Yesterday:" only until 20:00 the next day, then dropped as stale). To stop only the summary, unschedule `coach_evening_summary_hourly` (`docs/coach-v2-batch-b-runbook.md` section 7). Coaches can also turn it off themselves (T5 "Evening summary at 20:00").
+2. **Safe with the flag off:** nothing to keep beyond M2b's rows. The file adds functions only: no table, column, policy or row.
+3. **Rollback file:** `supabase/rollback/20261122120000_workout_adherence_state.sql`. Unschedule `coach_evening_summary_hourly` first. It drops `coach_evening_summary_counts`, `workout_adherence_state` and `workout_adherence_boundary`. Held summary rows (`deferred_pushes`, kind `coachEveningSummary`) and summary log rows stay.
+4. **When not to roll back:** while `coach_evening_summary` is deployed with its cron scheduled; unschedule first. M2b and M2a must stay applied while this file is.
+5. **After the rollback, the app:** nothing changes. No client calls these functions. Coaches get no evening summary until the file is re-applied; a tap on an old summary push still opens Coach Today filtered to "Missed today".
+6. **Account deletion:** no user data here. A deleted coach's held summary and log rows go with M2b's `on delete cascade`.
+7. **Server-only:** the three functions are revoked from `public`, `anon` and `authenticated` and granted to `service_role` only. `coach_evening_summary_counts` is security definer with `search_path = ''` and returns three integers, never a name.
+8. **Verified:** on a throwaway local Postgres (supabase/postgres 17.6.1.158), 2026-11-23: `workout_adherence_state.sql` passes on top of the coach read fixture, every Batch A file, M2a and M2b (this file applied twice first).
+
+### Names fix (outside the batches, 2026-11-26)
+
+| File | Story | Rollback file | Status |
+|---|---|---|---|
+| `20261126100000_coach_display_name.sql` | names fix | `supabase/rollback/20261126100000_coach_display_name.sql` | written; applied 2026-11-26 (prod 20261126140919) |
+
+#### `20261126100000_coach_display_name.sql`
+
+1. **Flag to flip first:** none. The file adds one RPC, `set_coach_display_name(text)`, that writes only the caller's own `coach_profiles.display_name`. It is not behind `coach_v2`.
+2. **Safe with the flag off:** yes; nothing reads the flag.
+3. **Rollback file:** `supabase/rollback/20261126100000_coach_display_name.sql`. It drops the function. Every name a coach saved stays in `coach_profiles.display_name`.
+4. **When not to roll back:** while a released build shows Coach > menu > Your name; that screen then fails to save.
+5. **After the rollback, the app:** Coach > Your name shows "Couldn't save your name". Athletes keep seeing the last saved coach name.
+6. **Account deletion:** no new data. `coach_profiles` rows go with `delete_account` as before.
+7. **Verified:** on a throwaway local Postgres (supabase/postgres 17.6.1.158), 2026-11-26: `coach_display_name.sql` passes on top of the coach read fixture, coach_role_and_invites, coach_athlete_links, leave_coach, coach_read_rpcs and 20261120100000_athlete_display_name_placeholder (this file applied twice first); the rollback dropped the function.
 
 ### Batch C (R3: coach builds workouts)
 
 | File | Story | Rollback file | Status |
 |---|---|---|---|
-| `20261201100000_coach_workout_locks.sql` (M6a) | C8.1a | added by C8.1a | not written |
-| `20261201110000_coach_plan_locks.sql` (M6b) | C8.1b | added by C8.1b | not written |
+| `20261127100000_coach_workout_locks.sql` (M6a; reserved as `20261201100000`, renamed unapplied because `check_migrations.py` rejects timestamps more than 24h ahead) | C8.1a | `supabase/rollback/20261127100000_coach_workout_locks.sql` | written; applied 2026-12-02 (prod ledger 20261127100000; first recorded as 20261202130811, re-versioned 2026-12-02) |
+| `20261127110000_coach_plan_locks.sql` (M6b; reserved as `20261201110000`, renamed unapplied for the same reason) | C8.1b | `supabase/rollback/20261127110000_coach_plan_locks.sql` | written; applied 2026-12-02 (prod ledger 20261127110000; first recorded as 20261202131005, re-versioned 2026-12-02) |
 
 Warning carried from v1.3 §3.7: once athletes have coach-published workouts, dropping the M6 triggers exposes them to the AI and to 1.2.6 writers. Flip `coach_v2` instead. Existing locks stay enforced by the triggers with the flag off. Unlocking is a separate Nadav-only script, `supabase/rollback/release_all_coach_locks.sql`, added by C8.1a.
+
+#### `20261127100000_coach_workout_locks.sql`
+
+1. **Flag to flip first:** `coach_v2` to false. Coach create / edit / move / delete then raise `v2_unavailable` and change nothing; the app keeps the edits queued. The trigger does not read the flag, so every locked row stays protected.
+2. **Safe with the flag off:** yes. Solo users and unlocked rows behave exactly as before either way (`supabase/tests/coach_workout_locks.sql`, AC6).
+3. **Rollback file:** `supabase/rollback/20261127100000_coach_workout_locks.sql`. It drops the trigger `workouts_protect_coach_rows`, the four coach write RPCs and the seven internal helpers (including `coach_workout_owner`). It keeps every new `workouts` column with its values, the partial indexes (locked plan-day, and `idx_workouts_coach_id` / `idx_athlete_plan_update_queue_coach_id`, which back the `coach_id` foreign keys that stay), and `athlete_plan_update_queue` with its rows. Re-applying the migration afterwards changes none of them.
+4. **When not to roll back:** while M6b is applied (roll it back first), and while any athlete has a locked workout, unless you want those rows exposed: after the rollback the AI, 1.2.6 clients and the web sync can overwrite or delete them. Flip `coach_v2` instead.
+5. **To unlock on purpose:** `supabase/rollback/release_all_coach_locks.sql` (owner role, SQL editor). It sets `locked = false` on every locked workout and, once M6b exists, `plans.coach_published = false`. It keeps the planned fields, `source`, `coach_id` and `coach_revision`, deletes nothing, prints counts before and after, and commits only if no row is still locked. To unlock one athlete, put their id on the `RELEASE_ATHLETE` line at the top of the file. The plan locks, the before count, the update, the plans block and the after check all use that one filter, so other athletes' locks never make it roll back. A workout's athlete is `coalesce(workouts.auth_user_id, plans.auth_user_id, plans.profile_id)`, as in the coach RPCs, so rows with a null `auth_user_id` are released too. It locks the affected plans `FOR UPDATE` before touching workouts (the coach RPCs' lock order), so it waits for a running coach write instead of deadlocking with it. Tested by `supabase/tests/coach_lock_release.sh` (a CI db matrix row).
+6. **After the rollback, the app:** v2 coach screens that write workouts fail with "function not found" and keep the edits queued. Athletes keep seeing coach workouts. 1.2.6 apps see no change.
+7. **Account deletion:** an athlete's delete works as before: `delete_account` deletes `workouts` with the service role, which the trigger allows, and FK cascades pass. A coach's delete sets `workouts.coach_id` to null on their rows (ON DELETE SET NULL, let through by the trigger as a referential action); those rows stay locked coach rows until M6b's lock release or `release_all_coach_locks.sql`. `athlete_plan_update_queue` rows go with the athlete (`on delete cascade`); a deleted coach's `coach_id` there becomes null.
+8. **Verified:** on a throwaway local Postgres (supabase/postgres 17.6.1.158), 2026-11-27: the migration applied twice, then `coach_workout_locks.sql` and `kill_switch.sql` passed; with two locked rows, an owner UPDATE without the setting changed nothing, `release_all_coach_locks.sql` unlocked both (counts 2 then 0) and kept their plan; the rollback left 0 triggers, 0 M6a functions, all 9 columns, the queue table and both coach rows; the migration then re-applied cleanly. Re-verified after the Codex review fixes (P1-a link lock, P1-b id, P2-a plan lock, P2-b unlock filter): both suites pass; `coach_workout_locks_race.sh` passes all 4 two-connection cases; the single-athlete release unlocked athlete X (2 rows) and left athlete Y's lock in place, then the all-athletes release unlocked the rest (1 then 0). Re-verified after the second Codex review (auth.users lock 0, unlock-script lock order and null owner, race waits checked in pg_stat_activity): both suites pass, `coach_workout_locks_race.sh` 5/5 and `coach_lock_release.sh` 3/3 pass; against the previous head, race case 5 hit `deadlock detected` and the release test failed its lock-order check.
+
+#### `20261127110000_coach_plan_locks.sql`
+
+1. **Flag to flip first:** `coach_v2` to false. `athlete_change_coach_workout` then raises `v2_unavailable` and changes nothing; the app keeps the skip or move queued. The plans trigger does not read the flag, so published plans and plans with locked future rows stay protected. `athlete_replace_training_plan` and every link end (`leave_coach`, `coach_remove_athlete`) keep working with the flag off, and the link end still releases the locks (`kill_switch.sql`).
+2. **Safe with the flag off:** yes. Solo users and unlocked plans behave exactly as before either way (`supabase/tests/coach_plan_locks.sql`, AC6).
+3. **Rollback file:** `supabase/rollback/20261127110000_coach_plan_locks.sql`. Roll it back **before** M6a's. It drops the triggers `plans_protect_coach_plans` and `coach_links_release_locks_on_delete`, the two athlete RPCs and the two helpers, and restores `end_coach_link`, `leave_coach` and `coach_remove_athlete` to their M5b bodies and `replace_group_training_plan` to its Story 1.8 body, with their grants. It keeps `plans.coach_published` and `plans.coach_id` with their values, every `coach_athlete_events` row and every workout's athlete-change columns. Re-applying the migration afterwards changes none of them.
+4. **When not to roll back:** while any athlete has a published plan or locked future rows, unless you want them exposed: after the rollback, `persistGeneratedPlan`, 1.2.6 clients and the web sync can deactivate or delete those plans (a plan delete cascades to its locked workouts), and ending a link no longer unlocks rows. Flip `coach_v2` instead. While M7 is applied, roll M7 back first (it replaces `end_coach_link` again).
+5. **To unlock on purpose:** `supabase/rollback/release_all_coach_locks.sql`, as for M6a. With M6b applied, ending one athlete's link (`coach_remove_athlete` as the coach) unlocks that athlete's future rows and clears their `coach_published`.
+6. **After the rollback, the app:** v2 athletes get "function not found" on skip, move and plan replacement and keep them queued. Plan regeneration through the old direct path works again. 1.2.6 apps see no change.
+7. **Account deletion:** an athlete's delete works as before: `delete_account` deletes `plans` with the service role, which the trigger allows, and FK cascades pass. A coach's delete removes their links (in `purge_coach_data_for_deleted_account`, or by FK cascade from `coach_profiles`); the `coach_links_release_locks_on_delete` trigger then unlocks each athlete's future rows and clears `coach_published`, and `plans.coach_id` becomes null (ON DELETE SET NULL, let through by the trigger). A row left locked with `coach_id` null by a coach deleted before M6b is unlocked when that athlete's link ends.
+8. **Verified:** on a throwaway local Postgres (supabase/postgres 17.6.1.158), 2026-11-27: the migration applied twice on top of M6a, then `coach_plan_locks.sql`, `kill_switch.sql`, `coach_link_end_after_m6b.sql` (C7.11 parity) and `coach_workout_locks.sql` passed; the rollback left 0 M6b triggers and functions, both `plans` columns, the M5b `end_coach_link` and the Story 1.8 `replace_group_training_plan` with their grants; `coach_link_end.sql` passed after the rollback; the migration then re-applied cleanly and the parity suite passed again; the M6b then M6a rollbacks ran in order and `coach_link_end.sql` still passed. Two-connection `supabase/tests/coach_plan_locks_race.sh` (manual) passed 7/7: the athlete RPCs and `leave_coach` / `coach_remove_athlete` wait at the coach's `auth.users` row before locking a plan or workout, a coach account delete and a plan replacement finish in either order without a deadlock, and a racing skip retry returns `duplicate`.
 
 ### Batches D, E, F and M10
 
@@ -181,5 +283,10 @@ Run once on TestFlight with Nadav's two phones before pilot coaches get push (re
 
 | Step | Expected | Time taken | Date |
 |---|---|---|---|
-| Off to flag-off UI | at most 15 minutes plus one foreground | not run yet | |
-| On to v2 back | at most 15 minutes plus one foreground | not run yet | |
+| Off to flag-off UI | at most 15 minutes plus one foreground | Off 19:32:52 Israel time; server gate off at once (both links `link_is_v2` false); paused roster line seen on the coach phone after 19:48 | 2026-11-26 |
+| On to v2 back | at most 15 minutes plus one foreground | On 20:08:10; pilot pair v2 again at once on the server; v2 screens back on the coach phone after 20:23 | 2026-11-26 |
+
+Drill notes (2026-11-26, build 51 on both phones, run from the overseer session on Nadav's yes):
+
+- A run saved while the switch was off (run 1434, 19:39) logged `skipped_kill_switch` in `coach_notify` 0.15 s later. Nothing went to APNs and nothing was held in `deferred_pushes`, so that run never pushes, as section 1 says. The every-minute flush also logged `skipped_kill_switch` each minute.
+- The "turn back on" line in section 1 sets `note = null`. The drill restored the original note text instead; keep that text when turning the switch back on.

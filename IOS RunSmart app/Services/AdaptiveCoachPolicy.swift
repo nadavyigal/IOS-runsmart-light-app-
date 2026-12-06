@@ -47,11 +47,11 @@ enum AdaptiveCoachPolicy {
             )
         }
 
-        if loadMetrics.status == .highRisk {
+        if loadMetrics.status == .muchHigherThanUsual {
             return AdaptiveCoachPrompt(
                 trigger: .loadSpike,
                 headline: "Your training load jumped",
-                detail: "This week is much bigger than your recent month. I can ease the next few days to lower injury risk.",
+                detail: "This week carried much more load than your usual training. I can ease the next few days so you absorb it.",
                 reason: .tired
             )
         }

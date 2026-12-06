@@ -22,8 +22,8 @@ final class AdaptiveCoachPolicyTests: XCTestCase {
         )
     }
 
-    private let optimalLoad = TrainingLoadMetrics(acuteLoad: 900, chronicLoad: 900, acwr: 1.0, status: .optimal)
-    private let spikedLoad = TrainingLoadMetrics(acuteLoad: 1800, chronicLoad: 1000, acwr: 1.8, status: .highRisk)
+    private let optimalLoad = TrainingLoadMetrics(acuteLoad: 900, chronicLoad: 900, acwr: 1.0, status: .aboutUsual)
+    private let spikedLoad = TrainingLoadMetrics(acuteLoad: 1800, chronicLoad: 1000, acwr: 1.8, status: .muchHigherThanUsual)
     private let insufficientLoad = TrainingLoadMetrics(acuteLoad: 0, chronicLoad: 0, acwr: nil, status: .insufficientData)
 
     func testMissedWorkoutWins() {

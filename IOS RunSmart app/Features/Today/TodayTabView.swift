@@ -1,6 +1,11 @@
 import SwiftUI
 
 struct TodayTabView: View {
+    /// P4.2: a coach's athletes, on top of everything. Nil for everyone else, who see no change.
+    var coachSection: AnyView? = nil
+    /// P4.2: false for a coach with no plan of their own. Today is then the athletes only.
+    var showsOwnRun = true
+
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.runSmartServices) private var services
     @EnvironmentObject private var router: AppRouter
@@ -19,6 +24,8 @@ struct TodayTabView: View {
     @State private var activePlan: TrainingPlanSnapshot?
     @State private var planConfirmedMissing = false
     @State private var recentRuns: [RecordedRun] = []
+    /// Computed once per runs load: run load parses GPS routes, too heavy for every redraw.
+    @State private var loadMetrics = TrainingLoadMetrics(acuteLoad: 0, chronicLoad: 0, acwr: nil, status: .insufficientData)
     @State private var recovery: RecoverySnapshot = .loading
     @State private var activeChallenge: ChallengeSummary = .loading
     @State private var challengeLoaded = false
@@ -34,6 +41,8 @@ struct TodayTabView: View {
     // dedupes per prompt so a scroll away and back doesn't double-count.
     @AppStorage("runsmart.adaptiveCoach.lastDismissedAt") private var adaptiveCoachDismissedAt: Double = 0
     @State private var adaptiveCoachShownFor: AdaptiveCoachPrompt?
+    @State private var showNameSheet = false
+    @State private var namePromptDismissed = false
 
     private var greeting: String {
         let hour = Calendar.current.component(.hour, from: Date())
@@ -52,177 +61,209 @@ struct TodayTabView: View {
         let explanation = todayExplanation
 
         ScrollView(showsIndicators: false) {
-            LazyVStack(alignment: .leading, spacing: 14) {
-                header
-
-                // A5 reading order: "Coached by" strip, coach cards, then the AI message
-                // and today's workout below. Nothing here without an active link.
-                if let coachLayer {
-                    TodayCoachSection(
-                        layer: coachLayer,
-                        onRead: readCoachNote,
-                        onMore: { router.open(.myCoach) },
-                        onRetry: { Task { await refreshCoachWelcome(reload: true) } }
-                    )
+            LazyVStack(alignment: .leading, spacing: RunSmartSpacing.cardGap) {
+                if let coachSection {
+                    // P4.2: athletes first. Coach Today has its own header ("Today, Thu 3 Dec").
+                    coachSection
+                    if showsOwnRun {
+                        SectionLabel(title: CoachTodayOwnRunCopy.label)
+                            .padding(.top, 8)
+                            .accessibilityAddTraits(.isHeader)
+                    }
+                } else {
+                    header
                 }
 
-                if RunSmartFeatureFlags.adaptiveCoachEnabled, let prompt = adaptiveCoachPrompt {
-                    AdaptiveCoachCard(
-                        prompt: prompt,
-                        onReview: { reviewAdaptiveCoachPrompt(prompt) },
-                        onDismiss: { dismissAdaptiveCoachPrompt(prompt) }
+                // The own run: the same Today an athlete sees.
+                if showsOwnRun {
+                    if showsNamePrompt {
+                        RunnerNamePromptCard(
+                            onAdd: { showNameSheet = true },
+                            onDismiss: dismissNamePrompt
+                        )
+                    }
+
+                    // A5 reading order: "Coached by" strip, coach cards, then the AI message
+                    // and today's workout below. Nothing here without an active link.
+                    if let coachLayer {
+                        TodayCoachSection(
+                            layer: coachLayer,
+                            onRead: readCoachNote,
+                            onMore: { router.open(.myCoach) },
+                            onRetry: { Task { await refreshCoachWelcome(reload: true) } }
+                        )
+                    }
+
+                    // Never leave Today blank while the coach builds the plan, and
+                    // keep the retry here rather than behind a vanished banner.
+                    if let card = PlanGenerationCard.resolve(
+                        generation: planGeneration.state,
+                        planConfirmedMissing: planConfirmedMissing,
+                        hasCompletedOnboarding: session.hasCompletedOnboarding
+                    ) {
+                        PlanGenerationStatusCard(card: card, onRetry: retryPlanGeneration)
+                    }
+
+                    if !weekWorkouts.isEmpty {
+                        TodayWeekStripSection(workouts: weekWorkouts, weekRange: weekRangeLabel) { workout in
+                            openWorkoutDetail(workout)
+                        }
+                        .runSmartStaggeredAppear(index: 0)
+                    }
+
+                    TodayWorkoutRecommendationCard(
+                        state: resolvedState,
+                        recommendation: recommendation,
+                        workout: primaryWorkout,
+                        plan: activePlan,
+                        route: todayRoute,
+                        onStart: { startRun(with: primaryWorkout) },
+                        onReviewReport: openLatestReport,
+                        onCoach: openTodayCoach,
+                        onModify: openPlanAdjustment,
+                        onSkip: { reschedule(primaryWorkout) },
+                        onRoute: openRouteSelector,
+                        coachName: CoachLockCopy.coachName(coachPresence.coach)
                     )
+                    .runSmartStaggeredAppear(index: 1)
                     .onAppear {
-                        if adaptiveCoachShownFor != prompt {
-                            adaptiveCoachShownFor = prompt
-                            RunSmartAnalytics.adaptiveCoachShown(trigger: prompt.trigger)
+                        // WP-45: fires once, the first time a planned workout is
+                        // actually seen — complements first_run_cta_viewed.
+                        trackFirstWorkoutViewedIfNeeded(resolvedState)
+                    }
+                    // On cold start the card first appears as .noPlan while data
+                    // loads; onAppear won't re-fire when the kind flips, so also
+                    // observe the transition. trackFirstWorkoutViewed dedupes.
+                    .onChange(of: resolvedState.kind) {
+                        trackFirstWorkoutViewedIfNeeded(resolvedState)
+                    }
+
+                    if RunSmartFeatureFlags.adaptiveCoachEnabled, let prompt = adaptiveCoachPrompt {
+                        AdaptiveCoachCard(
+                            prompt: prompt,
+                            onReview: { reviewAdaptiveCoachPrompt(prompt) },
+                            onDismiss: { dismissAdaptiveCoachPrompt(prompt) }
+                        )
+                        .onAppear {
+                            if adaptiveCoachShownFor != prompt {
+                                adaptiveCoachShownFor = prompt
+                                RunSmartAnalytics.adaptiveCoachShown(trigger: prompt.trigger)
+                            }
                         }
                     }
-                }
 
-                // Never leave Today blank while the coach builds the plan, and
-                // keep the retry here rather than behind a vanished banner.
-                if let card = PlanGenerationCard.resolve(
-                    generation: planGeneration.state,
-                    planConfirmedMissing: planConfirmedMissing,
-                    hasCompletedOnboarding: session.hasCompletedOnboarding
-                ) {
-                    PlanGenerationStatusCard(card: card, onRetry: retryPlanGeneration)
-                }
-
-                if !weekWorkouts.isEmpty {
-                    TodayWeekStripSection(workouts: weekWorkouts, weekRange: weekRangeLabel) { workout in
-                        openWorkoutDetail(workout)
+                    if let safety = recommendation.safetyExplanation {
+                        SafetyExplanationCard(
+                            explanation: safety,
+                            onAction: { router.open(.amendWorkout(primaryWorkout)) }
+                        )
+                        .runSmartStaggeredAppear(index: 2)
                     }
-                    .runSmartStaggeredAppear(index: 0)
-                }
 
-                TodayWorkoutRecommendationCard(
-                    state: resolvedState,
-                    recommendation: recommendation,
-                    workout: primaryWorkout,
-                    plan: activePlan,
-                    route: todayRoute,
-                    onStart: { startRun(with: primaryWorkout) },
-                    onReviewReport: openLatestReport,
-                    onCoach: openTodayCoach,
-                    onModify: openPlanAdjustment,
-                    onSkip: { reschedule(primaryWorkout) },
-                    onRoute: openRouteSelector
-                )
-                .runSmartStaggeredAppear(index: 1)
-                .onAppear {
-                    // WP-45: fires once, the first time a planned workout is
-                    // actually seen — complements first_run_cta_viewed.
-                    trackFirstWorkoutViewedIfNeeded(resolvedState)
-                }
-                // On cold start the card first appears as .noPlan while data
-                // loads; onAppear won't re-fire when the kind flips, so also
-                // observe the transition. trackFirstWorkoutViewed dedupes.
-                .onChange(of: resolvedState.kind) {
-                    trackFirstWorkoutViewedIfNeeded(resolvedState)
-                }
-
-                if let safety = recommendation.safetyExplanation {
-                    SafetyExplanationCard(
-                        explanation: safety,
-                        onAction: { router.open(.amendWorkout(primaryWorkout)) }
-                    )
-                    .runSmartStaggeredAppear(index: 2)
-                }
-
-                if explanation.trigger != .normal || !explanation.isOnTrack {
-                    PlanExplanationCard(
-                        title: "Why this workout?",
-                        explanation: explanation,
-                        onAction: { handleExplanationAction(explanation, workout: primaryWorkout) }
-                    )
-                    .runSmartStaggeredAppear(index: 3)
-                }
-
-                if resolvedState.showsTodayRoute {
-                    TodayRouteRecommendationCard(
-                        recommendation: routeRecommendation,
-                        workout: primaryWorkout,
-                        onUseRoute: { route in startRun(with: primaryWorkout, route: route) },
-                        onBrowseRoutes: openRouteSelector
-                    )
-                    .runSmartStaggeredAppear(index: 4)
-                }
-
-                if FlexWeekEntryPresentation.shouldShowTodayLink(
-                    readiness: recommendation.readiness,
-                    weekWorkouts: weekWorkouts
-                ) {
-                    FlexWeekTodayLink {
-                        router.openFlexWeek(entryPoint: .todayLink)
+                    if explanation.trigger != .normal || !explanation.isOnTrack {
+                        PlanExplanationCard(
+                            title: "Why this workout?",
+                            explanation: explanation,
+                            onAction: { handleExplanationAction(explanation, workout: primaryWorkout) }
+                        )
+                        .runSmartStaggeredAppear(index: 3)
                     }
-                    .runSmartStaggeredAppear(index: 5)
-                }
 
-                if let latestReport = runReports.first {
-                    LatestRunPreviewRow(report: latestReport) {
-                        router.selectedTab = .report
+                    if resolvedState.showsTodayRoute {
+                        TodayRouteRecommendationCard(
+                            recommendation: routeRecommendation,
+                            workout: primaryWorkout,
+                            onUseRoute: { route in startRun(with: primaryWorkout, route: route) },
+                            onBrowseRoutes: openRouteSelector
+                        )
+                        .runSmartStaggeredAppear(index: 4)
                     }
-                    .runSmartStaggeredAppear(index: 6)
-                }
 
-                if healthSummary.hasAnyData {
-                    TodayHealthSummaryCard(summary: healthSummary)
+                    if FlexWeekEntryPresentation.shouldShowTodayLink(
+                        readiness: recommendation.readiness,
+                        weekWorkouts: weekWorkouts
+                    ) {
+                        FlexWeekTodayLink {
+                            router.openFlexWeek(entryPoint: .todayLink)
+                        }
+                        .runSmartStaggeredAppear(index: 5)
+                    }
+
+                    if let latestReport = runReports.first {
+                        LatestRunPreviewRow(report: latestReport) {
+                            router.selectedTab = .report
+                        }
                         .runSmartStaggeredAppear(index: 6)
-                }
-
-                if !nextWorkouts.isEmpty {
-                    UpcomingRunsCard(workouts: nextWorkouts) { workout in
-                        openWorkoutDetail(workout)
                     }
-                    .runSmartStaggeredAppear(index: 7)
-                }
 
-                let isBeginnerChallenge = Beginner5KHabitTrack.isBeginnerFirst5K(profile: session.onboardingProfile)
-                if (!challengeLoaded || !activeChallenge.isActive), isBeginnerChallenge {
-                    Beginner5KHabitCard(track: habitTrack)
+                    if healthSummary.hasAnyData {
+                        TodayHealthSummaryCard(summary: healthSummary)
+                            .runSmartStaggeredAppear(index: 6)
+                    }
+
+                    if !nextWorkouts.isEmpty {
+                        UpcomingRunsCard(workouts: nextWorkouts) { workout in
+                            openWorkoutDetail(workout)
+                        }
+                        .runSmartStaggeredAppear(index: 7)
+                    }
+
+                    let isBeginnerChallenge = Beginner5KHabitTrack.isBeginnerFirst5K(profile: session.onboardingProfile)
+                    if (!challengeLoaded || !activeChallenge.isActive), isBeginnerChallenge {
+                        Beginner5KHabitCard(track: habitTrack)
+                            .runSmartStaggeredAppear(index: 8)
+                    } else if let summary = weeklySummary {
+                        WeeklyProgressCard(
+                            summary: summary,
+                            onTapCoach: openTodayCoach
+                        )
                         .runSmartStaggeredAppear(index: 8)
-                } else if let summary = weeklySummary {
-                    WeeklyProgressCard(
-                        summary: summary,
-                        onTapCoach: openTodayCoach
-                    )
-                    .runSmartStaggeredAppear(index: 8)
-                }
+                    }
 
-                WeatherConditionsCard()
-                    .runSmartStaggeredAppear(index: 9)
+                    WeatherConditionsCard()
+                        .runSmartStaggeredAppear(index: 9)
 
-                if activeChallenge.isActive {
-                    ChallengeProgressCard(challenge: activeChallenge, onTap: openChallenges)
-                        .runSmartStaggeredAppear(index: 10)
-                } else if challengeLoaded, isBeginnerChallenge {
-                    ChallengeInviteCard(onEnrolled: scheduleLoad)
-                        .runSmartStaggeredAppear(index: 10)
-                }
+                    if activeChallenge.isActive {
+                        ChallengeProgressCard(challenge: activeChallenge, onTap: openChallenges)
+                            .runSmartStaggeredAppear(index: 10)
+                    } else if challengeLoaded, isBeginnerChallenge {
+                        ChallengeInviteCard(onEnrolled: scheduleLoad)
+                            .runSmartStaggeredAppear(index: 10)
+                    }
 
-                if isStriver {
-                    TodayWellnessTrendCard(
-                        trends: wellnessTrends,
-                        onTapRecovery: { router.open(.recoveryDashboard) }
-                    )
-                    .runSmartStaggeredAppear(index: 11)
+                    if isStriver {
+                        TodayWellnessTrendCard(
+                            trends: wellnessTrends,
+                            onTapRecovery: { router.open(.recoveryDashboard) }
+                        )
+                        .runSmartStaggeredAppear(index: 11)
+                    }
                 }
             }
             .foregroundStyle(Color.textPrimary)
-            .padding(.horizontal, 18)
+            .padding(.horizontal, RunSmartSpacing.md)
             .padding(.top, 18)
             .padding(.bottom, 140)
         }
-        .task {
+        // P4.2: reloads when a coach's own run appears; nothing loads while it is hidden.
+        .task(id: showsOwnRun) {
             await loadData()
+        }
+        .task(id: session.currentUserID) {
+            namePromptDismissed = RunnerNamePrompt.isDismissed(userID: session.currentUserID)
+        }
+        .sheet(isPresented: $showNameSheet) {
+            RunnerNameSheet(currentName: session.onboardingProfile.displayName)
         }
         .task(id: coachPresence.coach?.id) {
             await refreshCoachWelcome()
         }
         // C7.8 P9: the one-time sharing notice. Nothing with v2 off.
         .coachConsentNotice()
+        // C7.11: the one-time "no longer coached" line after a coach removal. Nothing with v2 off.
+        .coachLinkNotice()
+        // C7.10 P10: push pre-permission after P8 or P9 OK. Nothing with v2 off.
+        .remotePushAthletePrimer()
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { Task { await refreshCoachWelcome() } }
         }
@@ -255,6 +296,8 @@ struct TodayTabView: View {
     }
 
     private func loadData() async {
+        // P4.2: a coach with no plan of their own sees only athletes here. Nothing to load.
+        guard showsOwnRun else { return }
         async let recommendationTask = services.todayRecommendation()
         async let weekTask = services.weeklyPlan()
         async let nextWorkoutsTask = services.nextWorkouts(limit: 3)
@@ -266,7 +309,8 @@ struct TodayTabView: View {
         async let devicesTask = services.deviceStatuses()
         async let runnerTask = services.runnerProfile()
         async let challengeTask = services.activeChallenge()
-        let (rec, week, nw, reports, plan, runs, recov, trends, devices, runner, challenge) = await (
+        async let historyTask = TrainingAnalyticsHistory.load(from: services)
+        let (rec, week, nw, reports, plan, runs, recov, trends, devices, runner, challenge, history) = await (
             recommendationTask,
             weekTask,
             nextWorkoutsTask,
@@ -277,7 +321,8 @@ struct TodayTabView: View {
             trendsTask,
             devicesTask,
             runnerTask,
-            challengeTask
+            challengeTask,
+            historyTask
         )
         let resolvedState = TodayResolvedState.make(recommendation: rec, weekWorkouts: week, nextWorkouts: nw, recentRuns: runs)
         let workout = resolvedState.primaryWorkout
@@ -294,6 +339,8 @@ struct TodayTabView: View {
         activePlan = plan
         planConfirmedMissing = missing
         recentRuns = runs
+        // 120-day history, not the 14-day list: missing weeks must not read as rest.
+        loadMetrics = history.loadMetrics()
         recovery = recov
         wellnessTrends = trends
         isStriver = StriverPersonaGate.isStriver(
@@ -313,32 +360,68 @@ struct TodayTabView: View {
     }
 
     private var header: some View {
-        HStack(alignment: .top) {
-            VStack(alignment: .leading, spacing: 5) {
-                Text("\(greeting), \(displayName)")
+        HStack(alignment: .top, spacing: 12) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(RunnerName.greeting(greeting, name: session.onboardingProfile.displayName))
                     .font(.displayMD)
                     .foregroundStyle(Color.textPrimary)
-                    .lineLimit(1)
+                    .lineLimit(2)
                     .minimumScaleFactor(0.72)
-                // WP-44 S3: backends send "12 days", "12 day streak", or even
-                // "3x/week" — bolting " day streak" onto the raw value produced
-                // "12 days day streak" and mislabeled non-streak cadences.
-                if let days = TrainingMetrics.streakDays(fromLabel: recommendation.streak), days > 0 {
-                    Text("🔥 \(TrainingMetrics.streakLabel(days: days))")
-                        .font(.bodyLG)
-                        .foregroundStyle(Color.textSecondary)
+                    .accessibilityAddTraits(.isHeader)
+                // The one-time card below asks first; after it is dismissed this link stays.
+                if RunnerName.resolved(session.onboardingProfile.displayName) == nil, !showsNamePrompt {
+                    Button("Add your name") { showNameSheet = true }
+                        .font(.bodyMD.weight(.semibold))
+                        .foregroundStyle(Color.accentPrimary)
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("today.addName")
+                }
+                if let meta = headerMetaLine {
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        if headerStreakDays != nil {
+                            Image(systemName: "flame.fill")
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundStyle(Color.accentEnergy)
+                                .accessibilityHidden(true)
+                        }
+                        Text(verbatim: meta)
+                            .font(.bodySM)
+                            .foregroundStyle(Color.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
             }
             Spacer(minLength: 12)
-            Button { router.openCoach(context: .today) } label: {
-                Image(systemName: "sparkles")
-                    .font(.system(size: 18, weight: .bold))
-                    .foregroundStyle(Color.accentPrimary)
-                    .frame(width: 34, height: 34)
-                    .background(Color.accentPrimary.opacity(0.12), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-            }
-            .buttonStyle(.plain)
+            AICoachHeaderButton { router.openCoach(context: .today) }
         }
+        .padding(.top, 4)
+    }
+
+    /// WP-44 S3: backends send "12 days", "12 day streak", or even "3x/week";
+    /// only a parsed day count becomes the streak label.
+    private var headerStreakDays: Int? {
+        guard let days = TrainingMetrics.streakDays(fromLabel: recommendation.streak), days > 0 else { return nil }
+        return days
+    }
+
+    /// Board meta line: "11 day streak · Dana's plan · Week 4 of 8". Parts that are unknown are left out.
+    private var headerMetaLine: String? {
+        var parts: [String] = []
+        if let days = headerStreakDays {
+            parts.append(TrainingMetrics.streakLabel(days: days))
+        }
+        if let coach = coachPresence.coach {
+            parts.append("\(coach.coachName)'s plan")
+        }
+        if let plan = activePlan, plan.totalWeeks > 0 {
+            let week = TrainingMetrics.currentWeekNumber(
+                planStartDate: plan.startDate,
+                totalWeeks: plan.totalWeeks,
+                now: Date()
+            )
+            parts.append("Week \(week) of \(plan.totalWeeks)")
+        }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
     private func refreshCoachWelcome(reload: Bool = false) async {
@@ -366,7 +449,7 @@ struct TodayTabView: View {
             return
         case .week(let start):
             router.planFocusDate = start
-            router.selectedTab = .plan
+            router.showMyPlan()
             return
         case .run:
             break
@@ -468,7 +551,7 @@ struct TodayTabView: View {
         AdaptiveCoachPolicy.prompt(
             weekWorkouts: weekWorkouts,
             readiness: recommendation.readiness > 0 ? recommendation.readiness : recovery.readiness,
-            loadMetrics: TrainingLoadCalculator.snapshot(runs: recentRuns),
+            loadMetrics: loadMetrics,
             lastDismissedAt: adaptiveCoachDismissedAt > 0
                 ? Date(timeIntervalSince1970: adaptiveCoachDismissedAt)
                 : nil
@@ -523,9 +606,17 @@ struct TodayTabView: View {
         }
     }
 
-    private var displayName: String {
-        let name = session.onboardingProfile.displayName.trimmingCharacters(in: .whitespacesAndNewlines)
-        return name.isEmpty ? "Runner" : name
+    private var showsNamePrompt: Bool {
+        RunnerNamePrompt.shouldShow(
+            name: session.onboardingProfile.displayName,
+            hasCompletedOnboarding: session.hasCompletedOnboarding,
+            dismissed: namePromptDismissed
+        )
+    }
+
+    private func dismissNamePrompt() {
+        RunnerNamePrompt.dismiss(userID: session.currentUserID)
+        withAnimation(.easeOut(duration: 0.2)) { namePromptDismissed = true }
     }
 
     private var weekRangeLabel: String {
@@ -560,7 +651,7 @@ struct SafetyExplanationCard: View {
                 HStack(alignment: .center, spacing: 10) {
                     Image(systemName: symbol)
                         .font(.system(size: 17, weight: .bold))
-                        .foregroundStyle(Color.black)
+                        .foregroundStyle(Color.onAccent)
                         .frame(width: 34, height: 34)
                         .background(tint, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
 
@@ -638,7 +729,7 @@ struct PlanExplanationCard: View {
                 HStack(alignment: .center, spacing: 10) {
                     Image(systemName: symbol)
                         .font(.system(size: 17, weight: .bold))
-                        .foregroundStyle(Color.black)
+                        .foregroundStyle(Color.onAccent)
                         .frame(width: 34, height: 34)
                         .background(tint, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
 
@@ -699,7 +790,7 @@ private struct TodayRouteRecommendationCard: View {
                 HStack(alignment: .center, spacing: 10) {
                     Image(systemName: recommendation.isAvailable ? "map.fill" : "map")
                         .font(.system(size: 17, weight: .bold))
-                        .foregroundStyle(Color.black)
+                        .foregroundStyle(Color.textPrimary)
                         .frame(width: 34, height: 34)
                         .background(Color.accentRecovery, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
 
@@ -759,7 +850,7 @@ private struct TodayRouteRecommendationCard: View {
                                 Image(systemName: "chevron.right")
                                     .font(.caption.weight(.bold))
                             }
-                            .foregroundStyle(Color.black)
+                            .foregroundStyle(Color.textPrimary)
                             .padding(.horizontal, 14)
                             .frame(height: 46)
                             .background(Color.accentRecovery, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
@@ -825,36 +916,13 @@ private struct TodayWeekStripSection: View {
     var onWorkout: (WorkoutSummary) -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .firstTextBaseline) {
-                Text("This Week")
-                    .font(.headingLG)
-                    .foregroundStyle(Color.textPrimary)
-                Spacer(minLength: 12)
-                Text(weekRange)
-                    .font(.bodyMD)
-                    .foregroundStyle(Color.textSecondary)
-                    .lineLimit(1)
-            }
-
-            ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(spacing: 8) {
-                    ForEach(workouts) { workout in
-                        Button { onWorkout(workout) } label: {
-                            WorkoutDayCard(workout: workout)
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-                .padding(.leading, 1)
-                .padding(.trailing, 18)
-                .padding(.vertical, 8)
-            }
-        }
+        WeekDotStrip(days: WeekDotStrip.days(for: workouts), onDay: onWorkout)
+            .accessibilityLabel("This week, \(weekRange)")
     }
 }
 
 private struct TodayWorkoutRecommendationCard: View {
+    @Environment(\.coachAssistantActive) private var coachAssistantActive
     var state: TodayResolvedState
     var recommendation: TodayRecommendation
     var workout: WorkoutSummary
@@ -866,6 +934,8 @@ private struct TodayWorkoutRecommendationCard: View {
     var onModify: () -> Void
     var onSkip: () -> Void
     var onRoute: () -> Void
+    /// C8.2 AC4: shown on a coach-set workout as "From {Coach}" / "Set by {Coach}".
+    var coachName: String = CoachLockCopy.fallbackCoachName
 
     @State private var isExpanded = false
 
@@ -873,175 +943,180 @@ private struct TodayWorkoutRecommendationCard: View {
         TodayWorkoutDisplayModel.make(recommendation: recommendation, workout: workout, plan: plan)
     }
 
+    /// "TODAY · TEMPO RUN" on the board; other states keep their own headline.
+    private var label: String {
+        switch state.kind {
+        case .plannedToday, .completedToday:
+            return "Today · \(workout.kind.rawValue)"
+        case .upNext:
+            return "\(state.headline) · \(workout.kind.rawValue)"
+        default:
+            return state.headline
+        }
+    }
+
+    private var coachBadgeName: String? {
+        guard workout.coachLocked else { return nil }
+        return coachName
+    }
+
+    /// The AI is "AI Coach" alone; next to a human coach it goes by the app name.
+    private var aiName: String {
+        coachAssistantActive ? RunSmartBrand.appName : "AI Coach"
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .center) {
-                Text(state.headline)
-                    .font(.headingLG)
-                Spacer()
-                Text(display.weekLabel)
-                    .font(.bodyMD.weight(.black))
-                    .foregroundStyle(Color.accentPrimary)
-                    .padding(.horizontal, 14)
-                    .frame(height: 34)
-                    .background(Color.accentPrimary.opacity(0.12), in: Capsule())
-                    .overlay(Capsule().stroke(Color.accentPrimary.opacity(0.35), lineWidth: 1))
-            }
-
-            RunSmartPanel(cornerRadius: 26, padding: 0, accent: .accentPrimary) {
-                VStack(alignment: .leading, spacing: 18) {
-                    HStack(alignment: .top, spacing: 14) {
-                        VStack(alignment: .leading, spacing: 10) {
-                            Text(display.workoutType)
-                                .font(.labelSM)
-                                .tracking(2)
-                                .foregroundStyle(Color.textSecondary)
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.72)
-                            Text(display.title)
-                                .font(.displayLG)
-                                .foregroundStyle(Color.textPrimary)
-                                .lineLimit(2)
-                                .minimumScaleFactor(0.72)
-                        }
-
-                        Spacer(minLength: 0)
-
-                        Image(systemName: workout.kind.symbol)
-                            .font(.system(size: 34, weight: .black))
-                            .foregroundStyle(Color.accentPrimary)
-                            .frame(width: 74, height: 74)
-                            .background(Color.accentPrimary.opacity(0.12), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 22, style: .continuous)
-                                    .stroke(Color.accentPrimary.opacity(0.45), lineWidth: 1.5)
-                            )
-                    }
-
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 10) {
-                            StatusChip(text: display.distance, tint: .accentPrimary)
-                            StatusChip(text: display.targetPace, tint: .accentEnergy)
-                            StatusChip(text: display.intensity, tint: .accentRecovery)
-                        }
-                    }
-
-                    HStack(spacing: 10) {
-                        TodayWorkoutMetricTile(title: "Duration", value: display.duration)
-                        TodayWorkoutMetricTile(title: "Target Pace", value: display.targetPace)
-                        TodayWorkoutMetricTile(title: "Intensity", value: display.intensity)
-                    }
-
-                    if let rationale = recommendation.rationale, !rationale.isEmpty {
-                        Text(rationale)
-                            .font(.subheadline)
+        HeroCard(accent: .accentPrimary, cornerRadius: RunSmartRadius.lg, padding: RunSmartSpacing.heroPadding) {
+            VStack(alignment: .leading, spacing: 14) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(verbatim: label.uppercased())
+                        .font(.labelSM)
+                        .tracking(1.7)
+                        .foregroundStyle(Color.accentPrimary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityAddTraits(.isHeader)
+                    Spacer(minLength: 8)
+                    if let coachBadgeName {
+                        CoachSetBadge(coachName: coachBadgeName, workout: workout)
+                    } else if state.showsStartAction {
+                        Text(verbatim: display.duration)
+                            .font(.labelLG.weight(.regular))
                             .foregroundStyle(Color.textSecondary)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+
+                Text(display.title)
+                    .font(.displayLG)
+                    .tracking(-0.68)
+                    .foregroundStyle(Color.textPrimary)
+                    .lineLimit(3)
+                    .minimumScaleFactor(0.72)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 8) { chips }
+                    VStack(alignment: .leading, spacing: 8) { chips }
+                }
+
+                if let rationale = recommendation.rationale, !rationale.isEmpty {
+                    HStack(alignment: .top, spacing: 10) {
+                        Image(systemName: "sparkles")
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(Color.accentPrimary)
                             .padding(.top, 2)
+                            .accessibilityHidden(true)
+                        (Text(verbatim: "\(aiName): ").bold().foregroundColor(Color.textPrimary)
+                            + Text(rationale).foregroundColor(Color.textBody))
+                            .font(.bodySM)
+                            .lineSpacing(3)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
 
-                    if let guidance = state.restDayGuidance {
-                        VStack(alignment: .leading, spacing: 10) {
-                            Text("HOW TO RECOVER")
-                                .font(.labelSM)
-                                .tracking(1.1)
-                                .foregroundStyle(Color.textSecondary)
-                            ForEach(guidance, id: \.self) { line in
-                                HStack(alignment: .top, spacing: 10) {
-                                    Image(systemName: "checkmark.circle.fill")
-                                        .font(.subheadline)
-                                        .foregroundStyle(Color.accentRecovery)
-                                    Text(line)
-                                        .font(.bodyMD)
-                                        .foregroundStyle(Color.textPrimary)
-                                        .fixedSize(horizontal: false, vertical: true)
-                                }
+                if let guidance = state.restDayGuidance {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("HOW TO RECOVER")
+                            .font(.labelSM)
+                            .tracking(1.7)
+                            .foregroundStyle(Color.textSecondary)
+                        ForEach(guidance, id: \.self) { line in
+                            HStack(alignment: .top, spacing: 10) {
+                                Image(systemName: "checkmark.circle.fill")
+                                    .font(.subheadline)
+                                    .foregroundStyle(Color.accentPrimary)
+                                Text(line)
+                                    .font(.bodySM)
+                                    .foregroundStyle(Color.textPrimary)
+                                    .fixedSize(horizontal: false, vertical: true)
                             }
                         }
-                        .padding(14)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(Color.accentRecovery.opacity(0.08), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                     }
+                    .padding(14)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Color.textPrimary.opacity(0.04), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                }
 
-                    Button {
-                        withAnimation(.spring(response: 0.32, dampingFraction: 0.84)) {
-                            isExpanded.toggle()
+                if isExpanded {
+                    VStack(spacing: 0) {
+                        ForEach(display.steps) { step in
+                            TodayWorkoutStepRow(step: step, isLast: step.id == display.steps.last?.id)
                         }
-                        // WP-45: measures whether the coaching insight is
-                        // actually consumed, not just rendered.
-                        if isExpanded {
-                            Analytics.trackInsightExpanded(surface: "workout_breakdown")
-                        }
-                    } label: {
-                        HStack {
-                            Text("Workout Breakdown")
-                                .font(.bodyLG.weight(.bold))
-                                .foregroundStyle(Color.textPrimary)
-                            Spacer()
-                            Text(isExpanded ? "COLLAPSE" : "EXPAND")
-                                .font(.labelSM)
-                                .tracking(1.0)
+                        if display.steps.isEmpty {
+                            Text("Coach details will appear once the workout structure is available.")
+                                .font(.bodySM)
                                 .foregroundStyle(Color.textSecondary)
-                            Image(systemName: "chevron.down")
-                                .font(.caption.weight(.bold))
-                                .foregroundStyle(Color.textSecondary)
-                                .rotationEffect(.degrees(isExpanded ? 180 : 0))
+                                .frame(maxWidth: .infinity, alignment: .leading)
                         }
-                        .padding(.horizontal, 16)
-                        .frame(height: 64)
-                        .background(Color.surfaceBase.opacity(0.34), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-                        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(Color.border, lineWidth: 1))
                     }
-                    .buttonStyle(.plain)
+                    .transition(.opacity.combined(with: .move(edge: .top)))
+                }
 
+                Button(action: primaryAction) {
+                    Label(state.primaryActionTitle, systemImage: primaryActionSymbol)
+                }
+                .buttonStyle(HeroCTAButtonStyle())
+
+                Button {
+                    withAnimation(.spring(response: 0.32, dampingFraction: 0.84)) {
+                        isExpanded.toggle()
+                    }
+                    // WP-45: measures whether the coaching insight is
+                    // actually consumed, not just rendered.
                     if isExpanded {
-                        VStack(spacing: 10) {
-                            ForEach(display.steps) { step in
-                                TodayWorkoutStepRow(step: step)
-                            }
-                            if display.steps.isEmpty {
-                                Text("Coach details will appear once the workout structure is available.")
-                                    .font(.bodyMD)
-                                    .foregroundStyle(Color.textSecondary)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                            }
-                        }
-                        .transition(.opacity.combined(with: .move(edge: .top)))
+                        Analytics.trackInsightExpanded(surface: "workout_breakdown")
                     }
-
-                    Button(action: primaryAction) {
-                        Label(state.primaryActionTitle, systemImage: primaryActionSymbol)
+                } label: {
+                    HStack(spacing: 6) {
+                        Text(isExpanded ? "Hide steps" : "Steps and details")
+                        Image(systemName: "chevron.down")
+                            .font(.caption.weight(.bold))
+                            .rotationEffect(.degrees(isExpanded ? 180 : 0))
+                            .accessibilityHidden(true)
                     }
-                    .buttonStyle(NeonButtonStyle())
+                    .font(.bodySM.weight(.semibold))
+                    .foregroundStyle(Color.textSecondary)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
 
-                    if state.showsStartAction {
-                        HStack(spacing: 20) {
-                            Button("Modify", action: onModify)
-                            Spacer()
-                            Button(route == nil ? "Route" : route!.name, action: onRoute)
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.72)
+                if state.showsStartAction {
+                    HStack(spacing: 20) {
+                        Button("Modify", action: onModify)
+                        Spacer()
+                        Button(route == nil ? "Route" : route!.name, action: onRoute)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.72)
+                        // C8.5 AC 5: skip/move on a coach-set row comes with C8.15.
+                        if !workout.coachLocked {
                             Spacer()
                             Button("Skip", action: onSkip)
                         }
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(Color.textSecondary)
-                    } else if let upNext = state.upNextWorkout, state.kind == .completedToday {
-                        HStack(spacing: 8) {
-                            Image(systemName: "calendar")
-                                .font(.caption.weight(.bold))
-                            Text("Up next: \(upNext.title)")
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.74)
-                        }
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(Color.textSecondary)
                     }
+                    .font(.labelLG)
+                    .foregroundStyle(Color.textSecondary)
+                    .frame(minHeight: 44)
+                } else if let upNext = state.upNextWorkout, state.kind == .completedToday {
+                    HStack(spacing: 8) {
+                        Image(systemName: "calendar")
+                            .font(.caption.weight(.bold))
+                        Text("Up next: \(upNext.title)")
+                            .lineLimit(2)
+                            .minimumScaleFactor(0.74)
+                    }
+                    .font(.labelLG)
+                    .foregroundStyle(Color.textSecondary)
                 }
-                .padding(18)
             }
         }
+    }
+
+    @ViewBuilder
+    private var chips: some View {
+        StatusChip(text: display.distance, tint: .accentPrimary)
+        StatusChip(text: display.targetPace, tint: .accentEnergy)
+        StatusChip(text: coachBadgeName != nil ? display.duration : display.intensity, tint: .accentRecovery)
     }
 
     private var primaryActionSymbol: String {
@@ -1067,52 +1142,33 @@ private struct TodayWorkoutRecommendationCard: View {
     }
 }
 
-private struct TodayWorkoutMetricTile: View {
-    var title: String
-    var value: String
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(title.uppercased())
-                .font(.labelSM)
-                .tracking(1.1)
-                .foregroundStyle(Color.textSecondary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
-            Text(value)
-                .font(.headingMD)
-                .foregroundStyle(Color.textPrimary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.72)
-        }
-        .frame(maxWidth: .infinity, minHeight: 78, alignment: .leading)
-        .padding(.horizontal, 14)
-        .background(Color.surfaceCard.opacity(0.78), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Color.border, lineWidth: 1))
-    }
-}
-
 private struct TodayWorkoutStepRow: View {
     var step: WorkoutStep
+    var isLast = false
 
     var body: some View {
         HStack(spacing: 12) {
             Circle()
                 .fill(step.tint)
-                .frame(width: 10, height: 10)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(step.title)
-                    .font(.bodyMD.weight(.semibold))
-                Text("\(step.duration) · \(step.target)")
-                    .font(.caption)
-                    .foregroundStyle(Color.textSecondary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.72)
-            }
-            Spacer(minLength: 0)
+                .frame(width: 8, height: 8)
+                .accessibilityHidden(true)
+            Text(step.title)
+                .font(.bodyMD)
+                .foregroundStyle(Color.textPrimary)
+            Spacer(minLength: 8)
+            Text("\(step.duration) · \(step.target)")
+                .font(.bodyMD)
+                .foregroundStyle(Color.textSecondary)
+                .multilineTextAlignment(.trailing)
+                .fixedSize(horizontal: false, vertical: true)
         }
-        .padding(12)
-        .background(Color.surfaceCard.opacity(0.58), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .padding(.vertical, 10)
+        .overlay(alignment: .bottom) {
+            if !isLast {
+                Rectangle().fill(Color.border).frame(height: 1)
+            }
+        }
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -1190,21 +1246,28 @@ private struct LatestRunPreviewRow: View {
 
     var body: some View {
         Button(action: onTap) {
-            ContentCard {
+            ContentCard(padding: 0) {
                 HStack(spacing: 12) {
-                    RunSmartIconMark(size: 34, tint: .accentPrimary)
+                    Image(systemName: "figure.run")
+                        .font(.system(size: 18, weight: .bold))
+                        .foregroundStyle(Color.onAccent)
+                        .frame(width: 40, height: 40)
+                        .background(Color.accentLime, in: Circle())
+                        .accessibilityHidden(true)
 
-                    VStack(alignment: .leading, spacing: 4) {
-                        SectionLabel(title: "Latest Run")
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("LAST RUN")
+                            .font(.system(size: 11, weight: .bold))
+                            .tracking(1.5)
+                            .foregroundStyle(Color.accentPrimary)
                         Text(report.title)
-                            .font(.bodyLG.weight(.semibold))
+                            .font(.headingMD.weight(.bold))
                             .foregroundStyle(Color.textPrimary)
-                            .lineLimit(1)
-                        Text("\(report.dateLabel) - \(report.distance) - \(report.pace)")
-                            .font(.labelSM)
+                            .lineLimit(2)
+                        Text("\(report.dateLabel) · \(report.distance) · \(report.pace)")
+                            .font(.labelLG.weight(.regular))
                             .foregroundStyle(Color.textSecondary)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.82)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
 
                     Spacer(minLength: 0)
@@ -1212,7 +1275,10 @@ private struct LatestRunPreviewRow: View {
                     Image(systemName: "chevron.right")
                         .font(.caption.weight(.bold))
                         .foregroundStyle(Color.textTertiary)
+                        .accessibilityHidden(true)
                 }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 14)
             }
         }
         .buttonStyle(.plain)
@@ -1249,7 +1315,7 @@ struct RecentRunReportsCard: View {
                             if report.hasGeneratedReport, report.score > 0 {
                                 Text("\(report.score)")
                                     .font(.caption.bold())
-                                    .foregroundStyle(Color.black)
+                                    .foregroundStyle(Color.onAccent)
                                     .frame(width: 30, height: 30)
                                     .background(Color.accentPrimary, in: Circle())
                             } else if !report.hasGeneratedReport {
@@ -1303,7 +1369,7 @@ struct InsightCard: View {
                 HStack(spacing: 14) {
                     Image(systemName: "sparkles")
                         .font(.title3)
-                        .foregroundStyle(Color.black)
+                        .foregroundStyle(Color.onAccent)
                         .frame(width: 42, height: 42)
                         .background(Color.accentPrimary, in: Circle())
                     VStack(alignment: .leading, spacing: 5) {
@@ -1332,7 +1398,7 @@ struct CoachBubble: View {
             VStack(alignment: message.isUser ? .trailing : .leading, spacing: 4) {
                 Text(message.text)
                     .font(.bodyMD)
-                    .foregroundStyle(message.isUser ? Color.black : Color.textPrimary)
+                    .foregroundStyle(message.isUser ? Color.onAccent : Color.textPrimary)
                     .padding(.horizontal, 13)
                     .padding(.vertical, 10)
                     .background(message.isUser ? Color.accentPrimary : Color.surfaceCard)
@@ -1383,11 +1449,7 @@ struct UpcomingRunRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: workout.kind.symbol)
-                .font(.body)
-                .foregroundStyle(Color.accentPrimary)
-                .frame(width: 32, height: 32)
-                .background(Color.surfaceElevated, in: Circle())
+            WorkoutTypeTile(kind: workout.kind)
             VStack(alignment: .leading, spacing: 3) {
                 Text(workout.title)
                     .font(.bodyMD.weight(.semibold))
@@ -1396,13 +1458,13 @@ struct UpcomingRunRow: View {
                     Text(dateLabel)
                         .font(.labelSM)
                         .foregroundStyle(Color.textSecondary)
-                    Text("-")
+                    Text("·")
                         .foregroundStyle(Color.textTertiary)
                     Text(workout.distance)
                         .font(.labelSM)
                         .foregroundStyle(Color.textSecondary)
                     if let pace = StructuredWorkoutFactory.derivedPaceLabel(workout: workout) {
-                        Text("-")
+                        Text("·")
                             .foregroundStyle(Color.textTertiary)
                         Text(pace)
                             .font(.labelSM)
@@ -1428,41 +1490,22 @@ private struct TodayHealthSummaryCard: View {
     var summary: HealthDailySummary
 
     var body: some View {
-        ContentCard {
-            VStack(alignment: .leading, spacing: 12) {
-                SectionLabel(title: "Today's activity")
-                // HealthKit-sourced metrics → attributed to Apple Health (conservative source policy).
-                Text("Apple Health")
-                    .font(.labelSM)
-                    .foregroundStyle(Color.textTertiary)
-
-                HStack(spacing: 12) {
-                    metric(value: summary.stepsDisplay, label: "STEPS", symbol: "figure.walk", tint: .accentPrimary)
-                    metric(value: summary.caloriesDisplay, label: "ACTIVE KCAL", symbol: "flame.fill", tint: .accentEnergy)
-                    metric(value: summary.sleepDisplay, label: "SLEEP", symbol: "bed.double.fill", tint: .accentRecovery)
-                }
+        VStack(alignment: .leading, spacing: 6) {
+            LazyVGrid(
+                columns: Array(repeating: GridItem(.flexible(), spacing: RunSmartSpacing.gridGap), count: 3),
+                spacing: RunSmartSpacing.gridGap
+            ) {
+                BoardStatTile(value: summary.stepsDisplay, label: "Steps")
+                BoardStatTile(value: summary.caloriesDisplay, label: "Active kcal")
+                BoardStatTile(value: summary.sleepDisplay, label: "Sleep")
             }
+            // HealthKit-sourced metrics → attributed to Apple Health (conservative source policy).
+            Text("From Apple Health")
+                .font(.tabLabel)
+                .foregroundStyle(Color.textTertiary)
+                .padding(.leading, 4)
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel("Today's activity from Apple Health. Steps \(summary.stepsDisplay), active calories \(summary.caloriesDisplay), sleep \(summary.sleepDisplay).")
-    }
-
-    private func metric(value: String, label: String, symbol: String, tint: Color) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Image(systemName: symbol)
-                .font(.headline)
-                .foregroundStyle(tint)
-            Text(value)
-                .font(.metricSM)
-                .monospacedDigit()
-                .foregroundStyle(Color.textPrimary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.6)
-            Text(label)
-                .font(.labelSM)
-                .tracking(0.8)
-                .foregroundStyle(Color.textSecondary)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }

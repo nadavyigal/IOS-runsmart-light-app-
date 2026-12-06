@@ -48,4 +48,13 @@ final class BidiTextTests: XCTestCase {
         XCTAssertEqual(BidiText.truncate("short", limit: 80), "short")
         XCTAssertEqual(BidiText.truncate("anything", limit: 0), "")
     }
+
+    func testFillLowercasesTheYourCoachStandInInsideASentence() {
+        let iso = BidiText.isolate
+        XCTAssertEqual(BidiText.fill("That's {Coach}'s workout.", ["Coach": "Your coach"]),
+                       "That's \(iso("your coach"))'s workout.")
+        XCTAssertEqual(BidiText.fill("{Coach} set this workout. Ask {Coach}.", ["Coach": "Your coach"]),
+                       "\(iso("Your coach")) set this workout. Ask \(iso("your coach")).")
+        XCTAssertEqual(BidiText.fill("Set by {Coach}", ["Coach": "Dana"]), "Set by \(iso("Dana"))")
+    }
 }

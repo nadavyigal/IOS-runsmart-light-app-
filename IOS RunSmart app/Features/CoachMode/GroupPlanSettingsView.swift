@@ -30,12 +30,12 @@ struct GroupPlanSettingsView: View {
         ContentCard {
             VStack(alignment: .leading, spacing: 14) {
                 Text("Group plan settings")
-                    .font(.headingMD)
+                    .font(.headingMDScaled)
                     .foregroundStyle(Color.textPrimary)
                     .accessibilityAddTraits(.isHeader)
 
                 Text(GroupPlanRules.joinerHint)
-                    .font(.bodyMD)
+                    .font(.bodyMDScaled)
                     .foregroundStyle(Color.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
 
@@ -56,13 +56,13 @@ struct GroupPlanSettingsView: View {
 
                 if let dateNotice, dateNotice.blocksSave {
                     Text(dateNotice.message)
-                        .font(.bodyMD)
-                        .foregroundStyle(Color.accentHeart)
+                        .font(.bodyMDScaled)
+                        .foregroundStyle(Color.accentHeartText)
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityIdentifier("coach-group-plan-date-error")
                 } else if dateNotice == .coversFinal16Weeks {
                     Text(GroupPlanRules.final16WeeksMessage)
-                        .font(.bodyMD)
+                        .font(.bodyMDScaled)
                         .foregroundStyle(Color.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityIdentifier("coach-group-plan-16-weeks")
@@ -70,8 +70,8 @@ struct GroupPlanSettingsView: View {
 
                 if let savedMessage {
                     Text(savedMessage)
-                        .font(.bodyMD.weight(.semibold))
-                        .foregroundStyle(Color.accentSuccess)
+                        .font(.bodyMDScaled.weight(.semibold))
+                        .foregroundStyle(Color.accentSuccessText)
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityIdentifier("coach-group-plan-saved")
                 }
@@ -79,7 +79,7 @@ struct GroupPlanSettingsView: View {
                 if let failureMessage {
                     VStack(alignment: .leading, spacing: 10) {
                         Text(failureMessage)
-                            .font(.bodyMD)
+                            .font(.bodyMDScaled)
                             .foregroundStyle(Color.textPrimary)
                             .fixedSize(horizontal: false, vertical: true)
                         Button("Retry") { onSave(settings) }
@@ -98,8 +98,7 @@ struct GroupPlanSettingsView: View {
                 } label: {
                     HStack {
                         if isSaving {
-                            ProgressView()
-                                .tint(.black)
+                            ButtonSpinner()
                         }
                         Text("Save")
                     }

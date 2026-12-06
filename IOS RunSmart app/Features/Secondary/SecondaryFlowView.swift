@@ -215,6 +215,14 @@ enum SecondaryDestination: Hashable, Identifiable {
     }
 }
 
+extension SecondaryDestination {
+    /// Screens whose board header replaces the generic flow header.
+    var drawsOwnHeader: Bool {
+        if case .workoutDetail = self { return true }
+        return false
+    }
+}
+
 struct SecondaryFlowView: View {
     var destination: SecondaryDestination
 
@@ -223,13 +231,16 @@ struct SecondaryFlowView: View {
             RunSmartBackground()
             SecondaryContentView(destination: destination)
         }
-        .preferredColorScheme(.dark)
+        .preferredColorScheme(.light)
     }
 }
 
 private struct SecondaryContentView: View {
     @EnvironmentObject private var session: SupabaseSession
+    @EnvironmentObject private var coachLinks: CoachLinkStore
     var destination: SecondaryDestination
+
+    private var lockCoachName: String { CoachLockCopy.coachName(coachLinks.currentLink) }
 
     var body: some View {
         if destination == .goalWizard {
@@ -241,7 +252,10 @@ private struct SecondaryContentView: View {
                 JoinCoachView()
                     .id(session.currentUserID)
                     .padding(20)
+                    // Keep the last action clear of the floating tab bar on the Account route.
+                    .padding(.bottom, CustomTabBar.contentAvoidancePadding)
             }
+            .scrollDismissesKeyboard(.interactively)
         } else if destination == .myCoach {
             ScrollView {
                 MyCoachView()
@@ -251,7 +265,9 @@ private struct SecondaryContentView: View {
         } else {
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: RunSmartSpacing.md) {
-                    FlowHeader(destination: destination)
+                    if !destination.drawsOwnHeader {
+                        FlowHeader(destination: destination)
+                    }
                     content
                     Spacer(minLength: 20)
                 }
@@ -271,9 +287,18 @@ private struct SecondaryContentView: View {
         case .planAdjustment:
             PlanAdjustmentScaffold()
         case .reschedule(let workout):
-            RescheduleScaffold(workout: workout)
+            // C8.5 AC 5: a coach-set row never opens an editor, whichever button led here.
+            if workout.coachLocked {
+                CoachLockedWorkoutNotice(workout: workout, coachName: lockCoachName)
+            } else {
+                RescheduleScaffold(workout: workout)
+            }
         case .amendWorkout(let workout):
-            AmendWorkoutScaffold(workout: workout)
+            if workout.coachLocked {
+                CoachLockedWorkoutNotice(workout: workout, coachName: lockCoachName)
+            } else {
+                AmendWorkoutScaffold(workout: workout)
+            }
         case .addActivity:
             AddActivityScaffold()
         case .routeSelector:
@@ -394,116 +419,119 @@ private struct WorkoutDetailScaffold: View {
     @Environment(\.runSmartServices) private var services
     @Environment(\.coachAssistantActive) private var coachAssistantActive
     @EnvironmentObject private var router: AppRouter
+    @EnvironmentObject private var coachLinks: CoachLinkStore
+    @EnvironmentObject private var coachV2Gate: CoachV2Gate
+    @EnvironmentObject private var session: SupabaseSession
     @Environment(\.dismiss) private var dismiss
 
     var workout: WorkoutSummary
-    @State private var runMode = "Outdoor"
     @State private var isRemoving = false
     @State private var isSendingToWatch = false
     @State private var watchMessage: String?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: RunSmartSpacing.md) {
-            GlassCard(glow: Color.lime) {
-                VStack(alignment: .leading, spacing: 14) {
-                    SectionLabel(title: "Workout", trailing: workout.distance)
-                    Text(workout.title)
-                        .font(.title2.bold())
-                    if !workout.detail.isEmpty {
-                        Text(workout.detail)
-                            .font(.body)
-                            .foregroundStyle(.white.opacity(0.84))
-                    } else {
-                        Text(workoutPurpose)
-                            .font(.body)
-                            .foregroundStyle(.white.opacity(0.84))
-                    }
+        VStack(alignment: .leading, spacing: 0) {
+            // Board WorkoutAthlete: label, big title, chips, then "Why".
+            VStack(alignment: .leading, spacing: 12) {
+                Text(verbatim: dayLabel.uppercased())
+                    .font(.labelSM)
+                    .tracking(1.7)
+                    .foregroundStyle(Color.accentPrimary)
+                Text(workout.title)
+                    .font(.system(size: 38, weight: .heavy))
+                    .tracking(-0.76)
+                    .foregroundStyle(Color.textPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
+                if workout.coachLocked {
+                    CoachLockTag(coachName: lockCoachName, workout: workout)
+                }
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 8) { chips }
+                    VStack(alignment: .leading, spacing: 8) { chips }
+                }
+                if !workout.detail.isEmpty {
+                    Text(workout.detail)
+                        .font(.bodyMDScaled)
+                        .foregroundStyle(Color.textBody)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                (Text("Why: ").bold().foregroundColor(Color.accentPrimary)
+                    + Text(workoutPurpose).foregroundColor(Color.textBody))
+                    .font(.bodyMDScaled)
+                    .lineSpacing(4)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, 4)
+            }
 
-                    HStack(spacing: 8) {
-                        FlowChip(text: workout.distance, symbol: "point.topleft.down.curvedto.point.bottomright.up")
-                        if let mins = workout.durationMinutes {
-                            FlowChip(text: "\(mins) min", symbol: "clock")
-                        } else {
-                            FlowChip(text: estimatedDuration, symbol: "clock")
-                        }
-                        if let paceStr = StructuredWorkoutFactory.derivedPaceLabel(workout: workout) {
-                            FlowChip(text: paceStr, symbol: "speedometer")
-                        } else {
-                            FlowChip(text: targetZone, symbol: "heart")
-                        }
-                        if let phase = workout.trainingPhase {
-                            FlowChip(text: phase, symbol: "flag")
-                        }
+            VStack(alignment: .leading, spacing: 0) {
+                Text("STEPS")
+                    .font(.labelSM)
+                    .tracking(1.7)
+                    .foregroundStyle(Color.textSecondary)
+                Text(workout.workoutStructure?.isEmpty == false ? "From the saved plan structure." : "Estimated from the saved workout targets.")
+                    .font(.labelLG.weight(.regular))
+                    .foregroundStyle(Color.textSecondary)
+                    .padding(.top, 2)
+                if let steps = StructuredWorkoutFactory.makeSteps(for: workout) {
+                    ForEach(steps) { step in
+                        WorkoutStepRow(step: step, isLast: step.id == steps.last?.id)
+                    }
+                } else {
+                    Text("Workout breakdown unavailable for this plan item.")
+                        .font(.bodySM)
+                        .foregroundStyle(Color.textSecondary)
+                        .padding(.vertical, 8)
+                }
+            }
+            .padding(.top, 18)
+
+            VStack(spacing: 0) {
+                WorkoutListRow(title: "Warm-up stretches", symbol: "figure.flexibility") {}
+                WorkoutListRow(title: "Add a route", symbol: "map") { router.open(.routeSelector) }
+                WorkoutListRow(title: "Link a run", symbol: "link") { router.open(.addActivity) }
+                if let lockReply {
+                    // C8.5 AC 3 / AC 5 (P4): RunSmart can't move, amend or reshuffle a coach-set row.
+                    CoachLockReplyView(reply: lockReply)
+                        .padding(.vertical, 12)
+                    // C8.15: the athlete may still skip or move it, after a confirm. v2 links only.
+                    if AthleteCoachWorkoutRules.offersChange(workout, v2Enabled: coachV2Gate.isEnabled) {
+                        AthleteCoachWorkoutChangeSection(workout: workout, coachName: lockCoachName,
+                                                         ownerID: session.currentUserID)
+                            .padding(.bottom, 12)
+                    }
+                } else {
+                    WorkoutListRow(title: "Move this workout", symbol: "calendar.badge.clock") {
+                        router.open(.reschedule(workout))
+                    }
+                    WorkoutListRow(title: "Change distance or pace", symbol: "slider.horizontal.3") {
+                        router.open(.amendWorkout(workout))
+                    }
+                    WorkoutListRow(
+                        title: CoachAssistantCopy.apply("Ask the coach to reshuffle the week.", assistant: coachAssistantActive),
+                        symbol: "sparkles"
+                    ) {
+                        router.open(.planAdjustment)
+                    }
+                }
+                // C8.5 AC 5: no remove on a coach-set row.
+                if !workout.coachLocked {
+                    WorkoutListRow(title: isRemoving ? "Removing" : "Remove workout", symbol: "trash", isDestructive: true, showsDivider: false) {
+                        Task { await removeWorkout() }
                     }
                 }
             }
+            .padding(.top, 6)
 
-            GlassCard {
-                VStack(alignment: .leading, spacing: 12) {
-                    SectionLabel(title: "Plan Tools")
-                    LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
-                        ActionTile(title: "Warm-Up Stretches", symbol: "line.3.horizontal") {}
-                        ActionTile(title: "Add Route", symbol: "mappin.and.ellipse") { router.open(.routeSelector) }
-                        ActionTile(title: "Link Activity", symbol: "link") { router.open(.addActivity) }
-                        ActionTile(title: isRemoving ? "Removing" : "Remove Workout", symbol: "trash", tint: .red) {
-                            Task { await removeWorkout() }
-                        }
-                    }
-                }
-            }
-
-            HStack(spacing: 0) {
-                ForEach(["Outdoor", "Treadmill"], id: \.self) { mode in
-                    Button { runMode = mode } label: {
-                        Text(mode.uppercased())
-                            .font(.headline)
-                            .foregroundStyle(runMode == mode ? Color.black : Color.white)
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 14)
-                            .background(runMode == mode ? Color.lime : Color.white.opacity(0.045))
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-
-            GlassCard {
-                VStack(alignment: .leading, spacing: 12) {
-                    HStack {
-                        Image(systemName: "square")
-                            .foregroundStyle(Color.mutedText)
-                        Text("Workout Breakdown")
-                            .font(.headline)
-                        Spacer()
-                    }
-                    Text(workout.workoutStructure?.isEmpty == false ? "From the saved plan structure." : "Estimated from the saved workout targets.")
-                        .font(.caption)
-                        .foregroundStyle(Color.mutedText)
-                    if let steps = StructuredWorkoutFactory.makeSteps(for: workout) {
-                        ForEach(steps) { step in
-                            WorkoutStepRow(step: step)
-                        }
-                    } else {
-                        Text("Workout breakdown unavailable for this plan item.")
-                            .font(.subheadline)
-                            .foregroundStyle(Color.mutedText)
-                            .padding(.vertical, 8)
-                    }
-                }
-            }
-
+            // No Outdoor / Treadmill picker: the recorder is GPS only, so a Treadmill choice
+            // would still start a GPS run (release hand test 2026-12-04). Treadmill mode is its own story.
             Button {
                 router.startRun(with: workout)
             } label: {
-                Text("Start This Workout")
-                    .font(.headline)
-                    .foregroundStyle(Color.black)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 16)
-                    .background(Color.lime)
-                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                Label("Start run", systemImage: "play.fill")
             }
-            .buttonStyle(.plain)
+            .buttonStyle(HeroCTAButtonStyle())
+            .padding(.top, 22)
 
             if !workout.isComplete {
                 Button {
@@ -519,40 +547,55 @@ private struct WorkoutDetailScaffold: View {
                     }
                 } label: {
                     Label(isSendingToWatch ? "Sending…" : "Send to Apple Watch", systemImage: "applewatch")
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 12)
                 }
-                .buttonStyle(.bordered)
+                .buttonStyle(BoardSecondaryButtonStyle())
                 .disabled(isSendingToWatch)
+                .padding(.top, 10)
                 Text("Follow this session in Apple's Workout app. Apple Health read access is needed to import the finished run.")
-                    .font(.caption)
-                    .foregroundStyle(Color.mutedText)
+                    .font(.labelLG.weight(.regular))
+                    .foregroundStyle(Color.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, 8)
             }
             if let watchMessage = AppleWorkoutService.shared.lastIssue ?? watchMessage {
                 Text(watchMessage)
-                    .font(.subheadline)
-                    .foregroundStyle(Color.mutedText)
+                    .font(.bodySM)
+                    .foregroundStyle(Color.textSecondary)
+                    .padding(.top, 8)
                     .accessibilityIdentifier("appleWorkoutStatus")
             }
-
-            GlassCard {
-                VStack(alignment: .leading, spacing: 12) {
-                    SectionLabel(title: CoachAssistantCopy.apply("Coach Actions", assistant: coachAssistantActive))
-                    ActionRow(title: "Reschedule Workout", detail: "Move this session and preserve weekly balance.", symbol: "calendar.badge.clock") {
-                        router.open(.reschedule(workout))
-                    }
-                    ActionRow(title: "Amend Workout", detail: "Update distance, duration, pace, or notes.", symbol: "slider.horizontal.3") {
-                        router.open(.amendWorkout(workout))
-                    }
-                    ActionRow(title: "Choose Route", detail: "Pick a route that matches the target effort.", symbol: "map") {
-                        router.open(.routeSelector)
-                    }
-                    ActionRow(title: "Adjust Plan", detail: CoachAssistantCopy.apply("Ask the coach to reshuffle the week.", assistant: coachAssistantActive), symbol: "slider.horizontal.3") {
-                        router.open(.planAdjustment)
-                    }
-                }
-            }
         }
+        .padding(.top, 4)
+        .padding(.bottom, CustomTabBar.contentAvoidancePadding)
+    }
+
+    @ViewBuilder
+    private var chips: some View {
+        WorkoutDetailChip(text: workout.distance)
+        WorkoutDetailChip(text: workout.durationMinutes.map { "\($0) min" } ?? estimatedDuration)
+        WorkoutDetailChip(text: StructuredWorkoutFactory.derivedPaceLabel(workout: workout) ?? targetZone)
+        if let phase = workout.trainingPhase, !phase.isEmpty {
+            WorkoutDetailChip(text: phase)
+        }
+    }
+
+    /// "Today · Tue 1 Dec", or just the date on another day.
+    private var dayLabel: String {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "EEE d MMM"
+        let date = formatter.string(from: workout.scheduledDate)
+        return Calendar.current.isDateInToday(workout.scheduledDate) ? "Today · \(date)" : date
+    }
+
+    private var lockCoachName: String { CoachLockCopy.coachName(coachLinks.currentLink) }
+
+    /// Nil for any row the athlete may change.
+    private var lockReply: CoachLockReply? {
+        CoachLockReplyBuilder.replyIfLocked(
+            coachName: lockCoachName,
+            workoutID: workout.id.uuidString,
+            provider: WorkoutSummaryLockProvider(workouts: [workout])
+        )
     }
 
     private var workoutPurpose: String {
@@ -614,7 +657,7 @@ private struct PlanAdjustmentScaffold: View {
                     SectionLabel(title: "Coach Assessment")
                     Text("Plan changes now write to your real RunSmart training plan. Open a workout to move, remove, or start it; use the goal wizard to regenerate the block from the web coach.")
                         .font(.callout)
-                        .foregroundStyle(.white.opacity(0.84))
+                        .foregroundStyle(Color.textBody)
                 }
             }
 
@@ -797,7 +840,7 @@ private struct AmendWorkoutScaffold: View {
             Button(action: saveTapped) {
                 HStack {
                     if isSaving {
-                        ProgressView().tint(.black)
+                        ButtonSpinner()
                     } else {
                         Label("Save Amendment", systemImage: "checkmark")
                     }
@@ -908,7 +951,7 @@ private struct AddActivityScaffold: View {
             Button(action: saveRunTapped) {
                 HStack {
                     if isSaving {
-                        ProgressView().tint(.black)
+                        ButtonSpinner()
                     } else {
                         Label("Save Run", systemImage: "checkmark")
                     }
@@ -967,7 +1010,7 @@ private struct RouteSelectorScaffold: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(14)
-                .background(Color.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .background(Color.textPrimary.opacity(0.05), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             } else if allSuggestions.isEmpty {
                 RouteDiscoveryEmptyCard(
                     title: "No routes found",
@@ -1247,7 +1290,7 @@ private struct RunReportScaffold: View {
         .sheet(isPresented: $showSaveRouteSheet) {
             if let run = garminRunWithRoutePoints {
                 SaveRouteSheet(run: run)
-                    .preferredColorScheme(.dark)
+                    .preferredColorScheme(.light)
             }
         }
         .task(id: activity.id) { await loadActivityReport() }
@@ -1550,7 +1593,7 @@ private struct RunReportRichSignalsCard: View {
                             ForEach(insights, id: \.self) { insight in
                                 Label(insight, systemImage: "sparkle")
                                     .font(.callout)
-                                    .foregroundStyle(.white.opacity(0.86))
+                                    .foregroundStyle(Color.textBody)
                             }
                         }
                     }
@@ -1568,7 +1611,7 @@ private struct RunReportRichSignalsCard: View {
                             ForEach(recovery, id: \.self) { step in
                                 Label(step, systemImage: "clock.arrow.circlepath")
                                     .font(.callout)
-                                    .foregroundStyle(.white.opacity(0.86))
+                                    .foregroundStyle(Color.textBody)
                             }
                         }
                     }
@@ -1611,7 +1654,7 @@ private struct RunReportNextWorkoutCard: View {
                                 .font(.buttonLabel)
                             Spacer()
                         }
-                        .foregroundStyle(Color.black)
+                        .foregroundStyle(Color.onAccent)
                         .padding(.horizontal, 16)
                         .frame(height: 50)
                         .background(Color.lime, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
@@ -1668,7 +1711,10 @@ private struct AudioCuesScaffold: View {
     @Environment(\.coachAssistantActive) private var coachAssistantActive
     @AppStorage("runAutoPauseEnabled") private var autoPause = true
     @AppStorage(RunLiveActivityCoordinator.enabledKey) private var liveActivity = true
+    @AppStorage(OnDeviceDebrief.optInKey) private var onDeviceDebrief = false
     @State private var systemAllowsLiveActivities = ActivityAuthorizationInfo().areActivitiesEnabled
+    @State private var onDeviceDebriefReady = OnDeviceDebrief.isOffered
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         VStack(alignment: .leading, spacing: RunSmartSpacing.md) {
@@ -1705,6 +1751,11 @@ private struct AudioCuesScaffold: View {
                     Toggle(CoachAssistantCopy.apply("Extra AI coach cues", assistant: coachAssistantActive), isOn: Binding(get: { coach.isEnabled }, set: { coach.setEnabled($0) }))
                     Text("AI cues need a signed-in account and an internet connection.")
                         .font(.caption).foregroundStyle(Color.mutedText)
+                    if onDeviceDebriefReady {
+                        Toggle("Post-run summary on this iPhone", isOn: $onDeviceDebrief)
+                        Text("Experimental. Apple Intelligence writes your post-run summary on this iPhone. If it can't, RunSmart writes it online as usual. Either way, it's saved to your account like your other summaries.")
+                            .font(.caption).foregroundStyle(Color.mutedText)
+                    }
                 }
             }
             RunnerWeightSettingsView()
@@ -1717,6 +1768,10 @@ private struct AudioCuesScaffold: View {
             for await enabled in info.activityEnablementUpdates {
                 systemAllowsLiveActivities = enabled
             }
+        }
+        // Apple Intelligence is turned on in iOS Settings; re-check when the runner comes back.
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { onDeviceDebriefReady = OnDeviceDebrief.isOffered }
         }
     }
 }
@@ -1783,7 +1838,7 @@ private struct PostRunSummaryScaffold: View {
                     }
                     Text(statusCopy)
                         .font(.callout)
-                        .foregroundStyle(.white.opacity(0.84))
+                        .foregroundStyle(Color.textBody)
                 }
             }
 
@@ -1953,7 +2008,7 @@ private struct TrainingDataEditor: View {
                         .foregroundStyle(Color.textPrimary)
                         .padding(.horizontal, 14)
                         .frame(height: 52)
-                        .background(Color.white.opacity(0.055))
+                        .background(Color.textPrimary.opacity(0.055))
                         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                     Text("13-90 years")
                         .font(.caption)
@@ -2006,7 +2061,7 @@ private struct TrainingDataEditor: View {
             Button(action: saveTapped) {
                 HStack {
                     if isSaving {
-                        ProgressView().tint(.black)
+                        ButtonSpinner()
                     } else {
                         Label("Save Training Data", systemImage: "checkmark")
                     }
@@ -2180,7 +2235,7 @@ private struct GoalFocusEditor: View {
                 VStack(alignment: .leading, spacing: 10) {
                     SectionLabel(title: "Days Per Week")
                     Stepper("\(daysPerWeek) days", value: $daysPerWeek, in: 1...7)
-                        .foregroundStyle(.white)
+                        .foregroundStyle(Color.textPrimary)
                 }
             }
 
@@ -2198,7 +2253,7 @@ private struct GoalFocusEditor: View {
 
             Button(action: saveTapped) {
                 HStack {
-                    if isSaving { ProgressView().tint(.black) }
+                    if isSaving { ButtonSpinner() }
                     else { Label("Save Goals", systemImage: "checkmark") }
                 }
             }
@@ -2647,95 +2702,119 @@ private struct FirstSyncActivityRow: View {
                 .font(.caption.weight(.semibold))
         }
         .padding(8)
-        .background(.white.opacity(0.04))
+        .background(Color.textPrimary.opacity(0.04))
         .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
     }
 }
 
-private struct ActionRow: View {
+private struct WorkoutStepRow: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    var step: WorkoutStep
+    var isLast = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            if dynamicTypeSize.isAccessibilitySize {
+                // Large text: title, then time and target on their own line, so neither squeezes.
+                HStack(alignment: .firstTextBaseline, spacing: 12) {
+                    Circle()
+                        .fill(step.tint)
+                        .frame(width: 8, height: 8)
+                        .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 5 }
+                        .accessibilityHidden(true)
+                    Text(step.title)
+                        .font(.bodyMDScaled)
+                        .foregroundStyle(Color.textPrimary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Text("\(step.duration) · \(step.target)")
+                    .font(.bodyMDScaled)
+                    .foregroundStyle(Color.textSecondary)
+                    .padding(.leading, 20)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                Circle()
+                    .fill(step.tint)
+                    .frame(width: 8, height: 8)
+                    .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 5 }
+                    .accessibilityHidden(true)
+                Text(step.title)
+                    .font(.bodyMDScaled)
+                    .foregroundStyle(Color.textPrimary)
+                Spacer(minLength: 8)
+                Text("\(step.duration) · \(step.target)")
+                    .font(.bodyMDScaled)
+                    .foregroundStyle(Color.textSecondary)
+                    .multilineTextAlignment(.trailing)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            }
+            if !step.note.isEmpty {
+                Text(step.note)
+                    .font(.labelLGScaled)
+                    .foregroundStyle(Color.textSecondary)
+                    .padding(.leading, 20)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(.vertical, 10)
+        .overlay(alignment: .bottom) {
+            if !isLast { Rectangle().fill(Color.border).frame(height: 1) }
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// Board "li" row: icon, 16 semibold title, chevron, hairline below.
+private struct WorkoutListRow: View {
     var title: String
-    var detail: String
     var symbol: String
+    var isDestructive = false
+    var showsDivider = true
     var action: () -> Void
 
     var body: some View {
         Button(action: action) {
             HStack(spacing: 12) {
-                RunSmartIconMark(size: 42, tint: .lime)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(title)
-                        .font(.headline)
-                    Text(detail)
-                        .font(.caption)
-                        .foregroundStyle(Color.mutedText)
-                }
-                Spacer()
-                RunSmartIconMark(size: 22, tint: .mutedText)
+                Image(systemName: symbol)
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(isDestructive ? Color.accentHeartText : Color.accentPrimary)
+                    .frame(width: 24)
+                    .accessibilityHidden(true)
+                Text(title)
+                    .font(.bodyLG.weight(.semibold))
+                    .foregroundStyle(isDestructive ? Color.accentHeartText : Color.textPrimary)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 8)
+                Image(systemName: "chevron.right")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(Color.textTertiary)
+                    .accessibilityHidden(true)
             }
-            .padding(10)
-            .background(.white.opacity(0.045))
-            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .padding(.vertical, 14)
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+            .overlay(alignment: .bottom) {
+                if showsDivider { Rectangle().fill(Color.border).frame(height: 1) }
+            }
         }
         .buttonStyle(.plain)
     }
 }
 
-private struct ActionTile: View {
-    var title: String
-    var symbol: String
-    var tint: Color = Color.lime
-    var action: () -> Void
+/// Board workout chip: berry tint, 14 semibold.
+private struct WorkoutDetailChip: View {
+    var text: String
 
     var body: some View {
-        Button(action: action) {
-            VStack(spacing: 8) {
-                RunSmartIconMark(size: 34, tint: tint)
-                Text(title.uppercased())
-                    .font(.caption.bold())
-                    .multilineTextAlignment(.center)
-                    .foregroundStyle(tint == .red ? .red : .white)
-                    .lineLimit(2)
-                    .minimumScaleFactor(0.78)
-            }
-            .frame(maxWidth: .infinity, minHeight: 86)
-            .padding(10)
-            .background(.white.opacity(0.045))
-            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Color.hairline))
-            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-        }
-        .buttonStyle(.plain)
-    }
-}
-
-private struct WorkoutStepRow: View {
-    var step: WorkoutStep
-
-    var body: some View {
-        HStack(alignment: .top, spacing: 0) {
-            RoundedRectangle(cornerRadius: 3, style: .continuous)
-                .fill(step.tint)
-                .frame(width: 5)
-            VStack(alignment: .leading, spacing: 6) {
-                Text(step.title)
-                    .font(.headline)
-                Text(step.duration)
-                    .font(.subheadline)
-                    .foregroundStyle(Color.mutedText)
-                Text("Target · \(step.target)")
-                    .font(.subheadline)
-                    .foregroundStyle(Color.mutedText)
-                if !step.note.isEmpty {
-                    Text(step.note)
-                        .font(.caption.italic())
-                        .foregroundStyle(Color.mutedText)
-                }
-            }
-            .padding(14)
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .background(.white.opacity(0.055))
-        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Color.hairline))
-        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        Text(verbatim: text)
+            .font(.bodySM.weight(.semibold))
+            .foregroundStyle(Color.accentPrimary)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .background(Color.accentPrimary.opacity(0.12), in: Capsule())
     }
 }
 
@@ -2750,19 +2829,19 @@ private struct AddRunKindTile: View {
                     .fill(LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing))
                 Image(systemName: kind.symbol)
                     .font(.title2.bold())
-                    .foregroundStyle(.white)
+                    .foregroundStyle(Color.textPrimary)
             }
             .frame(height: 58)
             Text(kind.rawValue)
                 .font(.caption.weight(.semibold))
-                .foregroundStyle(.white)
+                .foregroundStyle(Color.textPrimary)
                 .lineLimit(2)
                 .multilineTextAlignment(.center)
                 .minimumScaleFactor(0.72)
         }
         .padding(10)
         .frame(maxWidth: .infinity, minHeight: 116)
-        .background(selected ? Color.lime.opacity(0.12) : Color.white.opacity(0.045))
+        .background(selected ? Color.lime.opacity(0.12) : Color.textPrimary.opacity(0.045))
         .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(selected ? Color.lime : Color.hairline, lineWidth: selected ? 1.4 : 1))
         .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
@@ -2776,7 +2855,7 @@ private struct AddRunKindTile: View {
         case .long: [Color.blue, Color.cyan]
         case .race: [Color.red, Color.pink]
         case .parkrun: [Color.teal, Color.green]
-        case .strength: [Color.gray, Color.white.opacity(0.5)]
+        case .strength: [Color.gray, Color.textTertiary]
         case .recovery: [Color.mint, Color.green.opacity(0.5)]
         }
     }
@@ -2786,8 +2865,8 @@ private struct RunSmartTextFieldStyle: TextFieldStyle {
     func _body(configuration: TextField<Self._Label>) -> some View {
         configuration
             .padding(12)
-            .foregroundStyle(.white)
-            .background(.white.opacity(0.055))
+            .foregroundStyle(Color.textPrimary)
+            .background(Color.textPrimary.opacity(0.055))
             .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Color.hairline))
             .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
@@ -2802,7 +2881,7 @@ private struct FlowTimelineStep: View {
         HStack(alignment: .top, spacing: 12) {
             Text(index)
                 .font(.caption.bold())
-                .foregroundStyle(Color.black)
+                .foregroundStyle(Color.onAccent)
                 .frame(width: 26, height: 26)
                 .background(Color.lime)
                 .clipShape(Circle())
@@ -2868,7 +2947,7 @@ private struct ReadinessBar: View {
             GeometryReader { proxy in
                 ZStack(alignment: .leading) {
                     Capsule()
-                        .fill(.white.opacity(0.08))
+                        .fill(Color.textPrimary.opacity(0.08))
                     Capsule()
                         .fill(LinearGradient(colors: [Color.electricGreen, Color.lime], startPoint: .leading, endPoint: .trailing))
                         .frame(width: proxy.size.width * CGFloat(value))
@@ -2888,7 +2967,7 @@ private struct PlanChangeRow: View {
         HStack(spacing: 12) {
             Text(day)
                 .font(.caption.bold())
-                .foregroundStyle(Color.black)
+                .foregroundStyle(Color.onAccent)
                 .frame(width: 42, height: 42)
                 .background(Color.lime)
                 .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
@@ -2901,7 +2980,7 @@ private struct PlanChangeRow: View {
             }
         }
         .padding(10)
-        .background(.white.opacity(0.045))
+        .background(Color.textPrimary.opacity(0.045))
         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 }
@@ -2925,7 +3004,7 @@ private struct FlowSelectionTile: View {
             Spacer()
         }
         .padding(12)
-        .background(selected ? Color.lime.opacity(0.1) : Color.white.opacity(0.045))
+        .background(selected ? Color.lime.opacity(0.1) : Color.textPrimary.opacity(0.045))
         .overlay(
             RoundedRectangle(cornerRadius: 14, style: .continuous)
                 .stroke(selected ? Color.lime : Color.hairline)
@@ -2952,7 +3031,7 @@ private struct RouteOptionRow: View {
             Spacer()
         }
         .padding(10)
-        .background(selected ? Color.lime.opacity(0.08) : Color.white.opacity(0.045))
+        .background(selected ? Color.lime.opacity(0.08) : Color.textPrimary.opacity(0.045))
         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 }
@@ -2977,7 +3056,7 @@ private struct PreferenceRow: View {
                 .clipShape(Capsule())
         }
         .padding(10)
-        .background(.white.opacity(0.045))
+        .background(Color.textPrimary.opacity(0.045))
         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 }
@@ -2996,7 +3075,7 @@ private struct MetricBadge: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(12)
-        .background(.white.opacity(0.045))
+        .background(Color.textPrimary.opacity(0.045))
         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 }
@@ -3012,7 +3091,7 @@ private struct VoicePreviewCard: View {
                     CoachAvatar(size: 42, showBolt: true)
                     Text(text)
                         .font(.callout)
-                        .foregroundStyle(.white.opacity(0.84))
+                        .foregroundStyle(Color.textBody)
                 }
             }
         }
@@ -3042,9 +3121,33 @@ private struct AccountScaffold: View {
     @State private var showDeleteAccountConfirmation = false
     @State private var isDeletingAccount = false
     @State private var deleteAccountError: String?
+    @State private var showNameSheet = false
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @ScaledMetric(relativeTo: .caption) private var monogramSize: CGFloat = 28
+
+    /// At accessibility sizes the rows stack, so a long or Hebrew name wraps by word and
+    /// the Edit button keeps its full label (release hand test 2026-12-04).
+    private var isLargeType: Bool { typeSize.isAccessibilitySize }
 
     private var email: String {
         session.currentEmail ?? "--"
+    }
+
+    /// Label and value side by side, or label over value at accessibility sizes.
+    @ViewBuilder
+    private func detailRow<Value: View>(_ label: String, @ViewBuilder value: () -> Value) -> some View {
+        if isLargeType {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(label).foregroundStyle(Color.mutedText)
+                value()
+            }
+        } else {
+            HStack {
+                Text(label).foregroundStyle(Color.mutedText)
+                Spacer()
+                value()
+            }
+        }
     }
 
     private var memberSince: String {
@@ -3084,8 +3187,8 @@ private struct AccountScaffold: View {
                     HStack {
                         Text(LeaveCoachCopy.monogram(for: link.coachName))
                             .font(.caption.weight(.bold))
-                            .frame(width: 28, height: 28)
-                            .background(Color.white.opacity(0.08), in: Circle())
+                            .frame(width: monogramSize, height: monogramSize)
+                            .background(Color.textPrimary.opacity(0.08), in: Circle())
                         Text("My coach")
                             .font(.body.weight(.semibold))
                         Spacer()
@@ -3134,19 +3237,33 @@ private struct AccountScaffold: View {
             GlassCard(glow: Color.lime) {
                 VStack(alignment: .leading, spacing: 12) {
                     SectionLabel(title: "Signed In")
-                    HStack(spacing: 14) {
-                        Image(systemName: "person.crop.circle.fill")
-                            .font(.system(size: 38))
-                            .foregroundStyle(Color.lime)
+                    let signedInLayout = isLargeType
+                        ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
+                        : AnyLayout(HStackLayout(spacing: 14))
+                    signedInLayout {
+                        if !isLargeType {
+                            Image(systemName: "person.crop.circle.fill")
+                                .font(.system(size: 38))
+                                .foregroundStyle(Color.lime)
+                        }
                         VStack(alignment: .leading, spacing: 4) {
-                            Text(session.displayName.isEmpty ? "RunSmart Runner" : session.displayName)
+                            Text(RunnerName.resolved(session.displayName) ?? "Add your name")
                                 .font(.headline)
+                                .foregroundStyle(RunnerName.resolved(session.displayName) == nil ? Color.mutedText : Color.textPrimary)
+                                .fixedSize(horizontal: false, vertical: true)
                             Text(email)
                                 .font(.caption)
                                 .foregroundStyle(Color.mutedText)
-                                .lineLimit(1)
+                                .lineLimit(isLargeType ? 2 : 1)
                                 .truncationMode(.middle)
                         }
+                        if !isLargeType { Spacer(minLength: 8) }
+                        Button(RunnerName.resolved(session.displayName) == nil ? "Add" : "Edit") {
+                            showNameSheet = true
+                        }
+                        .buttonStyle(.bordered)
+                        .accessibilityLabel("Edit your name")
+                        .accessibilityIdentifier("settings.editName")
                     }
                 }
             }
@@ -3154,19 +3271,13 @@ private struct AccountScaffold: View {
             GlassCard {
                 VStack(alignment: .leading, spacing: 12) {
                     SectionLabel(title: "Account Details")
-                    HStack {
-                        Text("Email").foregroundStyle(Color.mutedText)
-                        Spacer()
-                        Text(email).font(.subheadline).lineLimit(1).truncationMode(.middle)
+                    detailRow("Email") {
+                        Text(email).font(.subheadline).lineLimit(isLargeType ? 2 : 1).truncationMode(.middle)
                     }
-                    HStack {
-                        Text("Member since").foregroundStyle(Color.mutedText)
-                        Spacer()
+                    detailRow("Member since") {
                         Text(memberSince).font(.subheadline)
                     }
-                    HStack {
-                        Text("Auth provider").foregroundStyle(Color.mutedText)
-                        Spacer()
+                    detailRow("Auth provider") {
                         Label("Apple", systemImage: "apple.logo").font(.subheadline)
                     }
                 }
@@ -3180,7 +3291,7 @@ private struct AccountScaffold: View {
                 }
             } label: {
                 if isSigningOut {
-                    ProgressView().tint(.white)
+                    ProgressView().tint(Color.accentHeartText)
                 } else {
                     Label("Sign Out", systemImage: "rectangle.portrait.and.arrow.right")
                 }
@@ -3205,7 +3316,7 @@ private struct AccountScaffold: View {
                         showDeleteAccountConfirmation = true
                     } label: {
                         if isDeletingAccount {
-                            ProgressView().tint(.white)
+                            ProgressView().tint(Color.accentHeartText)
                         } else {
                             Label("Delete Account", systemImage: "person.crop.circle.badge.minus")
                         }
@@ -3214,6 +3325,9 @@ private struct AccountScaffold: View {
                     .disabled(isDeletingAccount || isSigningOut || isDemoMode)
                 }
             }
+        }
+        .sheet(isPresented: $showNameSheet) {
+            RunnerNameSheet(currentName: session.displayName)
         }
         .confirmationDialog(
             "Delete your RunSmart account?",

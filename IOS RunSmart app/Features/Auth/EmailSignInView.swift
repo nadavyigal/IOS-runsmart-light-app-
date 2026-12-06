@@ -31,7 +31,7 @@ struct EmailSignInView: View {
                 }
                 .scrollDismissesKeyboard(.interactively)
             }
-            .preferredColorScheme(.dark)
+            .preferredColorScheme(.light)
             .navigationTitle(model.mode.title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -98,7 +98,7 @@ struct EmailSignInView: View {
             } label: {
                 Group {
                     if model.isSubmitting {
-                        ProgressView().tint(.black)
+                        ButtonSpinner()
                     } else {
                         Text(model.mode.title).fontWeight(.semibold)
                     }
@@ -106,7 +106,7 @@ struct EmailSignInView: View {
                 .frame(maxWidth: .infinity, minHeight: 52)
             }
             .background(model.canSubmit ? Color.lime : Color.lime.opacity(0.35))
-            .foregroundStyle(.black)
+            .foregroundStyle(model.canSubmit ? Color.onAccent : Color.textPrimary)
             .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
             .disabled(!model.canSubmit)
 
@@ -126,7 +126,7 @@ struct EmailSignInView: View {
 
             Text("Confirm your email")
                 .font(.title3.bold())
-                .foregroundStyle(.white)
+                .foregroundStyle(Color.textPrimary)
 
             Text("We sent a confirmation link to \(model.normalizedEmail). "
                  + "Tap it, then come back and sign in.")
@@ -142,7 +142,7 @@ struct EmailSignInView: View {
                     .frame(maxWidth: .infinity, minHeight: 52)
             }
             .background(Color.lime)
-            .foregroundStyle(.black)
+            .foregroundStyle(Color.onAccent)
             .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         }
     }
@@ -158,11 +158,11 @@ struct EmailSignInView: View {
 private extension View {
     func fieldStyle() -> some View {
         self
-            .foregroundStyle(.white)
+            .foregroundStyle(Color.textPrimary)
             .tint(Color.lime)
             .padding(.horizontal, 16)
             .padding(.vertical, 14)
-            .background(.white.opacity(0.06))
+            .background(Color.textPrimary.opacity(0.06))
             .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.hairline, lineWidth: 0.5))
     }

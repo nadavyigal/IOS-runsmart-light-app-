@@ -10,6 +10,7 @@ struct JoinCoachView: View {
     @EnvironmentObject private var coachLinks: CoachLinkStore
 
     @StateObject private var model: JoinCoachViewModel
+    @FocusState private var isCodeFocused: Bool
 
     init(repository: any CoachLinkRepository = SupabaseCoachLinkRepository()) {
         _model = StateObject(wrappedValue: JoinCoachViewModel(repository: repository))
@@ -58,8 +59,9 @@ struct JoinCoachView: View {
     private var codeEntry: some View {
         VStack(alignment: .leading, spacing: 16) {
             Text("Join a coach")
-                .font(.displayMD)
+                .font(.displayMDScaled)
             TextField("Enter code", text: $model.code)
+                .focused($isCodeFocused)
                 .textInputAutocapitalization(.characters)
                 .autocorrectionDisabled()
                 .padding(14)
@@ -85,11 +87,12 @@ struct JoinCoachView: View {
             if let errorMessage = model.errorMessage {
                 Text(errorMessage)
                     .font(.callout)
-                    .foregroundStyle(Color.accentHeart)
+                    .foregroundStyle(Color.accentHeartText)
                     .fixedSize(horizontal: false, vertical: true)
             }
 
             Button {
+                isCodeFocused = false
                 let athleteID = session.isAuthenticated ? session.currentUserID : nil
                 Task { await model.continueTapped(athleteID: athleteID) }
             } label: {
@@ -138,7 +141,7 @@ struct JoinCoachView: View {
     private func consent(_ coach: CoachLookup) -> some View {
         VStack(alignment: .leading, spacing: 16) {
             Text(CoachConsentCopy.title(coach: coach.displayName))
-                .font(.displayMD)
+                .font(.displayMDScaled)
             // C7.8: the v2 copy (P8) only when the server said it applies to this coach.
             Text(coach.consentVersion >= 2
                  ? CoachConsentCopy.v2Body(coach: coach.displayName)
@@ -150,7 +153,7 @@ struct JoinCoachView: View {
             if let errorMessage = model.errorMessage {
                 Text(errorMessage)
                     .font(.callout)
-                    .foregroundStyle(Color.accentHeart)
+                    .foregroundStyle(Color.accentHeartText)
             }
 
             HStack(spacing: 12) {
@@ -193,7 +196,7 @@ struct JoinCoachView: View {
     private func groupConfirm(_ confirm: GroupPlanConfirm) -> some View {
         VStack(alignment: .leading, spacing: 16) {
             Text(GroupPlanConfirmCopy.title(coach: confirm.coach.displayName))
-                .font(.displayMD)
+                .font(.displayMDScaled)
             Text(GroupPlanConfirmCopy.detailsLine(confirm.settings, calendar: model.calendar))
                 .font(.body)
                 .foregroundStyle(Color.textSecondary)
@@ -207,7 +210,7 @@ struct JoinCoachView: View {
             if let message = model.groupFailureMessage {
                 Text(message)
                     .font(.callout)
-                    .foregroundStyle(Color.accentHeart)
+                    .foregroundStyle(Color.accentHeartText)
                     .fixedSize(horizontal: false, vertical: true)
             }
 
@@ -261,7 +264,7 @@ struct JoinCoachView: View {
     private func building(_ coachName: String) -> some View {
         VStack(alignment: .leading, spacing: 16) {
             Text(GroupPlanConfirmCopy.title(coach: coachName))
-                .font(.displayMD)
+                .font(.displayMDScaled)
             HStack(spacing: 12) {
                 ProgressView()
                 Text(GroupPlanConfirmCopy.building)

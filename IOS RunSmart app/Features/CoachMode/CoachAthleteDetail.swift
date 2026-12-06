@@ -1,4 +1,5 @@
 import Combine
+import Network
 import SwiftUI
 
 /// C5 data for one athlete: this week and last week, read through Story 2.2's consent-checked RPCs.
@@ -11,14 +12,31 @@ final class CoachAthleteDetailModel: ObservableObject {
     @Published private(set) var failure = false
     @Published private(set) var offline = false
     @Published private(set) var revoked = false
+    /// C7.3 AC4: the athlete's run notes the coach may read, by run id. Always empty when Coach v2 is off.
+    @Published private(set) var runNotes: [Int: String] = [:]
+    /// C8.4: the athlete's rows from today through today + 27, rest rows included, as the server has
+    /// them (held changes not applied). Move and Add look here for an occupied day.
+    @Published private(set) var upcoming: [CoachWorkoutSummary] = []
+    /// C8.4: true when the v2 read answered (rows carry a revision), so Edit / Move / Delete can show.
+    @Published private(set) var canEditWorkouts = false
     private(set) var calendar = Calendar(identifier: .gregorian)
+    /// The last load, kept so a held change (5 s undo) redraws the weeks without a fetch.
+    private var loaded: (workouts: [CoachWorkoutSummary], runs: [CoachRunSummary], now: Date, week: CoachAthleteWeek)?
+    private var held: [CoachWorkoutChange] = []
     let athleteID: UUID
+    let coachV2: Bool
     private let service: any CoachReadServing
+    private let fetchNotes: @Sendable ([Int]) async throws -> [Int: String]
     private var inFlight: Task<Void, Never>?
 
-    init(athleteID: UUID, service: any CoachReadServing = CoachReadService()) {
+    init(
+        athleteID: UUID, service: any CoachReadServing = CoachReadService(), coachV2: Bool = false,
+        fetchNotes: @escaping @Sendable ([Int]) async throws -> [Int: String] = { try await CoachRunNotesFetcher.notes(runIDs: $0) }
+    ) {
         self.athleteID = athleteID
         self.service = service
+        self.coachV2 = coachV2
+        self.fetchNotes = fetchNotes
     }
 
     var hasRuns: Bool {
@@ -51,32 +69,109 @@ final class CoachAthleteDetailModel: ObservableObject {
                 revoked = true
                 current = nil
                 previous = nil
+                runNotes = [:]
                 return
             }
             hasPlan = athlete.hasActivePlan
             let week = CoachAthleteWeek(now: now, locale: locale, timeZone: timeZone)
             calendar = week.calendar
             let previousStart = week.calendar.date(byAdding: .day, value: -7, to: week.interval.start)!
+            // C8.4: through today + 27 too, the reach of Add and Move (§B.4, §B.6).
+            let reach = week.calendar.date(byAdding: .day, value: CoachWorkoutDraft.maxDaysAhead,
+                                           to: week.calendar.startOfDay(for: now)) ?? week.lastDay
             async let planned = service.workouts(
-                from: previousStart, to: week.lastDay, athleteIDs: [athleteID], calendar: week.calendar
+                from: previousStart, to: max(week.lastDay, reach), athleteIDs: [athleteID], calendar: week.calendar
             )
             // The server filters run dates in UTC. Fetch the boundary dates and then use the coach's days.
             async let recorded = service.runs(
                 from: previousStart, to: now, athleteIDs: [athleteID], calendar: .coachRunUTC
             )
             let (workouts, runs) = try await (planned, recorded)
-            let weeks = CoachAthleteDays.weeks(
-                workouts: workouts.filter { $0.athleteID == athleteID },
-                runs: runs.filter { $0.athleteID == athleteID }, now: now, week: week
-            )
-            current = weeks.current
-            previous = weeks.previous
+            let athleteRuns = runs.filter { $0.athleteID == athleteID }
+            let athleteWorkouts = workouts.filter { $0.athleteID == athleteID }
+            runNotes = coachV2 ? await notes(for: athleteRuns) : [:]
+            let todayISO = CoachReadDay.iso(now, calendar: week.calendar)
+            upcoming = athleteWorkouts.filter { $0.scheduledDate >= todayISO }
+            canEditWorkouts = coachV2 && athleteWorkouts.contains { $0.coachRevision != nil }
+                || (coachV2 && athleteWorkouts.isEmpty && !CoachReadV2Availability.shared.isMissing)
+            loaded = (athleteWorkouts, athleteRuns, now, week)
+            rebuild()
             updatedAt = now
         } catch {
             guard !Task.isCancelled, !(error is CancellationError) else { return }
             let code = (error as? URLError)?.code
             offline = code == .notConnectedToInternet || code == .networkConnectionLost
             failure = true
+        }
+    }
+
+    /// How many held changes the weeks show now.
+    var heldCount: Int { held.count }
+
+    /// C8.4: the weeks as they will be once the held changes are sent. Undo puts them back.
+    func show(held changes: [CoachWorkoutChange]) {
+        guard changes != held else { return }
+        held = changes
+        rebuild()
+    }
+
+    private func rebuild() {
+        guard let loaded else { return }
+        let workouts = held.reduce(loaded.workouts) { $1.applied(to: $0) }
+        let weeks = CoachAthleteDays.weeks(workouts: workouts, runs: loaded.runs, now: loaded.now, week: loaded.week)
+        current = weeks.current
+        previous = weeks.previous
+    }
+
+    /// B11: the row as the server has it now. Nil when it is gone from the plan.
+    func latest(_ workoutID: UUID, iso: String) async throws -> CoachWorkoutSummary? {
+        guard let date = CoachWorkoutDraft.date(iso, calendar: calendar) else { return nil }
+        let rows = try await service.workouts(from: date, to: date, athleteIDs: [athleteID], calendar: calendar)
+        return rows.first { $0.id == workoutID }
+    }
+
+    /// Reads only runs the server marked `has_note`. A failed read never fails the week:
+    /// notes from the last good read stay, and a run without one shows no note.
+    private func notes(for runs: [CoachRunSummary]) async -> [Int: String] {
+        let ids = runs.filter(\.hasNote).map(\.id)
+        guard !ids.isEmpty else { return [:] }
+        if let fresh = try? await fetchNotes(ids) { return fresh }
+        let kept = Set(ids)
+        return runNotes.filter { kept.contains($0.key) }
+    }
+}
+
+/// C7.3 AC4: what the coach may see of an athlete's shared effort and notes. Nil when Coach v2 is off.
+struct CoachDaySharing: Equatable {
+    let athleteName: String
+    let notes: [Int: String]
+}
+
+/// C7.3 AC4: the lines under Actual for one run. Empty when sharing is off, effort is not shared
+/// and there is no readable note. A hidden note comes back as `has_note` false, so it shows nothing.
+nonisolated struct CoachRunSharingLines: Equatable {
+    let effort: String?
+    let spokenEffort: String?
+    let note: String?
+    let attribution: String?
+    let spokenNote: String?
+
+    var isEmpty: Bool { effort == nil && note == nil }
+
+    init(run: CoachRunSummary, sharing: CoachDaySharing?) {
+        guard let sharing else {
+            effort = nil; spokenEffort = nil; note = nil; attribution = nil; spokenNote = nil
+            return
+        }
+        effort = CoachRunSharingCopy.effort(run.rpe)
+        spokenEffort = effort == nil ? nil : run.rpe.map { "Effort, \($0) of 10" }
+        let text = run.hasNote ? sharing.notes[run.id]?.trimmingCharacters(in: .whitespacesAndNewlines) : nil
+        if let text, !text.isEmpty {
+            note = CoachRunSharingCopy.quotedNote(text)
+            attribution = CoachRunSharingCopy.attribution(athlete: sharing.athleteName)
+            spokenNote = "Note from \(sharing.athleteName): \(text)"
+        } else {
+            note = nil; attribution = nil; spokenNote = nil
         }
     }
 }
@@ -93,14 +188,43 @@ struct CoachAthleteDetailView: View {
     /// C7.1: set once, after the first load, to open on the day the Today row was urgent for.
     @State private var focusedDayISO: String?
     @State private var didFocus = false
+    /// C7.11: "Remove {Athlete}". v2 only (flag-off AC); the server does not need the athlete on v2.
+    @StateObject private var removeModel = RemoveAthleteModel()
+    @State private var showsRemoveSheet = false
+    /// C8.2: the workout editor, and the toast after a save.
+    @State private var editorRequest: CoachWorkoutEditorRequest?
+    @State private var workoutToast: String?
+    private let workoutOutbox = CoachWorkoutOutbox.shared
+    private let workoutService: any CoachWorkoutServing = SupabaseCoachWorkoutService()
+    /// C8.4: move / delete / replace held for 5 s behind "… · Undo".
+    private let changes = CoachWorkoutChangeQueue.shared
+    /// Called after the link ended, before the detail closes, so the roster reloads.
+    private let onRemoved: () -> Void
+    /// C8.4 AC3: the coach runs a group plan, so a delete says only this athlete's plan changes.
+    private let isGroupPlan: Bool
 
     init(destination: CoachAthleteDestination, service: any CoachReadServing = CoachReadService(),
-         feedbackService: any CoachFeedbackServing = SupabaseCoachFeedbackService()) {
+         feedbackService: any CoachFeedbackServing = SupabaseCoachFeedbackService(),
+         replyService: any CoachFeedbackReplyFetching = SupabaseCoachFeedbackReplyService(),
+         isGroupPlan: Bool = false,
+         onRemoved: @escaping () -> Void = {}) {
         self.destination = destination
-        _model = StateObject(wrappedValue: CoachAthleteDetailModel(athleteID: destination.athleteID, service: service))
-        _feedback = StateObject(wrappedValue: CoachFeedbackStore(
-            athleteID: destination.athleteID, athleteName: destination.name, service: feedbackService
+        self.onRemoved = onRemoved
+        self.isGroupPlan = isGroupPlan
+        _model = StateObject(wrappedValue: CoachAthleteDetailModel(
+            athleteID: destination.athleteID, service: service, coachV2: destination.coachV2
         ))
+        _feedback = StateObject(wrappedValue: Self.feedbackStore(
+            destination: destination, service: feedbackService, replies: replyService
+        ))
+    }
+
+    /// C7.7: replies under the notes, only for a Coach v2 athlete (no reply call otherwise).
+    private static func feedbackStore(destination: CoachAthleteDestination, service: any CoachFeedbackServing,
+                                      replies: any CoachFeedbackReplyFetching) -> CoachFeedbackStore {
+        let store = CoachFeedbackStore(athleteID: destination.athleteID, athleteName: destination.name, service: service)
+        if destination.coachV2 { store.enableReplies(replies) }
+        return store
     }
 
     var body: some View {
@@ -122,6 +246,14 @@ struct CoachAthleteDetailView: View {
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
                         Button("Welcome note for \(destination.name)") { showsWelcomeEditor = true }
+                        if destination.coachV2 {
+                            Button(role: .destructive) {
+                                removeModel.cancel()
+                                showsRemoveSheet = true
+                            } label: {
+                                Text(verbatim: CoachRemovalCopy.menuItem(athlete: destination.name))
+                            }
+                        }
                     } label: {
                         Image(systemName: "ellipsis.circle")
                             .frame(width: 44, height: 44)
@@ -133,11 +265,28 @@ struct CoachAthleteDetailView: View {
         .sheet(isPresented: $showsWelcomeEditor) {
             CoachWelcomeEditor(athlete: destination)
         }
-        .task { await model.load() }
-        .task { await feedback.load() }
+        .sheet(isPresented: $showsRemoveSheet) {
+            RemoveAthleteSheet(athleteName: destination.name, model: removeModel) {
+                guard await removeModel.confirm(athleteID: destination.athleteID,
+                                                athleteName: destination.name) else { return }
+                showsRemoveSheet = false
+                onRemoved()
+                dismiss()
+            }
+        }
+        .task {
+            await flushWorkouts()
+            await model.load()
+        }
+        .task {
+            await feedback.load()
+            await feedback.loadReplies()
+        }
         .refreshable {
+            await flushWorkouts()
             await model.load()
             await feedback.load()
+            await feedback.loadReplies()
         }
         .onAppear { feedback.startReachability() }
         .onDisappear { feedback.stopReachability() }
@@ -145,6 +294,25 @@ struct CoachAthleteDetailView: View {
             CoachFeedbackComposer(request: request, store: feedback,
                                   onSaved: { feedback.upsert($0) }, onRevoked: { feedback.markRevoked() })
         }
+        .sheet(item: $editorRequest) { request in
+            if let context = addWorkoutContext {
+                CoachWorkoutEditorView(
+                    model: CoachWorkoutEditorModel(
+                        athleteID: destination.athleteID, athleteName: destination.name, date: request.date,
+                        calendar: model.calendar, takenDates: context.takenDates, restRows: context.restRows
+                    ),
+                    onFinish: context.onFinish
+                )
+            }
+        }
+        .overlay(alignment: .bottom) { toast }
+        .onChange(of: changes.held) { _, _ in
+            // A new hold redraws now. A change that left the queue (sent or undone) is redrawn by
+            // handleChangeResult, after the reload, so the week never flashes the old day.
+            let mine = heldChanges
+            if mine.count >= model.heldCount { model.show(held: mine) }
+        }
+        .onChange(of: changes.results[destination.athleteID]) { _, _ in handleChangeResult() }
         .onChange(of: feedback.revoked) { _, revoked in
             if revoked { Task { await model.load() } }
         }
@@ -153,7 +321,8 @@ struct CoachAthleteDetailView: View {
             if let day = dayFor(iso), let strip = weekContaining(iso) {
                 CoachDayDetailView(
                     day: day, calendar: model.calendar, name: destination.name, feedback: feedback,
-                    weekStart: CoachReadDay.iso(strip.start, calendar: model.calendar)
+                    weekStart: CoachReadDay.iso(strip.start, calendar: model.calendar), sharing: sharing,
+                    addWorkout: addWorkoutContext, actions: actionsContext
                 )
             }
         }
@@ -163,6 +332,134 @@ struct CoachAthleteDetailView: View {
                 try? await Task.sleep(for: .seconds(2))
                 dismiss()
             }
+        }
+    }
+
+    /// C7.3 AC4: effort and notes reach the day detail only while Coach v2 is on.
+    private var sharing: CoachDaySharing? {
+        destination.coachV2 ? CoachDaySharing(athleteName: destination.name, notes: model.runNotes) : nil
+    }
+
+    /// C8.2: adding workouts needs Coach v2, a live link and an active plan (the RPC adds to that plan).
+    private var addWorkoutContext: CoachAddWorkoutContext? {
+        guard destination.coachV2, !model.revoked, !feedback.revoked, model.hasPlan, model.updatedAt != nil else { return nil }
+        return CoachAddWorkoutContext(
+            athleteID: destination.athleteID, athleteName: destination.name, calendar: model.calendar,
+            takenDates: takenDates, needsLatestApp: destination.needsLatestApp, restRows: restRows,
+            onFinish: { result in
+                workoutToast = result == .queued
+                    ? CoachWorkoutCopy.savedOffline(athlete: destination.name)
+                    : CoachWorkoutCopy.added(athlete: destination.name)
+                Task { await model.load() }
+            }
+        )
+    }
+
+    private var pendingWorkouts: [PendingCoachWorkout] {
+        guard let coachID = CoachFeedbackSession.currentCoachID() else { return [] }
+        return workoutOutbox.pending(coachID: coachID, athleteID: destination.athleteID)
+    }
+
+    /// Loaded days with a workout, plus queued ones: one workout per day (spec B.6).
+    /// Rest rows are not "taken": adding there fills the rest row (C8.4).
+    private var takenDates: Set<String> {
+        let loaded = [model.current, model.previous].compactMap { $0 }.flatMap(\.days)
+            .filter { !$0.workouts.isEmpty }.map(\.iso)
+        let ahead = upcomingWithHeld.filter(WorkoutAdherence.counts).map(\.scheduledDate)
+        let restWithoutRevision = upcomingWithHeld.filter { !WorkoutAdherence.counts($0) && $0.coachRevision == nil }
+            .map(\.scheduledDate)
+        return Set(loaded).union(ahead).union(restWithoutRevision).union(pendingWorkouts.map(\.dateISO))
+    }
+
+    /// C8.4: rest rows the coach can fill (they carry a revision).
+    private var restRows: [String: CoachWorkoutSummary] {
+        Dictionary(upcomingWithHeld.filter { !WorkoutAdherence.counts($0) && $0.coachRevision != nil && !changes.isHeld($0.id) }
+            .map { ($0.scheduledDate, $0) }, uniquingKeysWith: { first, _ in first })
+    }
+
+    /// C8.4: Edit / Move / Delete. Needs the v2 read (revisions), a live link and a loaded week.
+    private var actionsContext: CoachWorkoutActionsContext? {
+        guard destination.coachV2, model.canEditWorkouts, !model.revoked, !feedback.revoked,
+              model.updatedAt != nil, !destination.needsLatestApp else { return nil }
+        return CoachWorkoutActionsContext(
+            athleteName: destination.name, calendar: model.calendar, today: .now, isGroupPlan: isGroupPlan,
+            upcoming: upcomingWithHeld,
+            isHeld: { changes.isHeld($0) },
+            hold: { change, text in changes.hold(change, toast: text) },
+            reload: { workout in try await model.latest(workout.id, iso: workout.scheduledDate) },
+            onEdited: { _ in
+                workoutToast = CoachWorkoutCopy.saved
+                Task { await model.load() }
+            }
+        )
+    }
+
+    /// After a held change was sent (or failed): say so and reload, so the weeks show the server's rows.
+    /// The rows from today on as they will be once the held changes land, so a second move in the
+    /// same 5 s window sees the first one's day as taken.
+    private var upcomingWithHeld: [CoachWorkoutSummary] {
+        heldChanges.reduce(model.upcoming) { $1.applied(to: $0) }
+    }
+
+    private var heldChanges: [CoachWorkoutChange] {
+        changes.held(for: destination.athleteID).map(\.change)
+    }
+
+    private func handleChangeResult() {
+        guard let outcome = changes.consume(destination.athleteID) else { return }
+        switch outcome {
+        case .undone:
+            model.show(held: heldChanges)
+            return
+        case .saved:
+            break
+        case .partlySaved:
+            workoutToast = CoachWorkoutCopy.partlySaved
+        case .failed(.linkEnded):
+            workoutToast = CoachWorkoutCopy.linkEnded(athlete: destination.name)
+        case .failed(let failure):
+            workoutToast = failure.message(athlete: destination.name) ?? CoachWorkoutCopy.couldNotSave
+        }
+        Task {
+            await model.load()
+            model.show(held: heldChanges)
+        }
+    }
+
+    private func flushWorkouts() async {
+        guard destination.coachV2, let coachID = CoachFeedbackSession.currentCoachID(),
+              workoutOutbox.pending.contains(where: { $0.coachID == coachID && $0.status == .waiting }) else { return }
+        await workoutOutbox.flush(using: workoutService, coachID: coachID)
+    }
+
+    @ViewBuilder
+    private var addWorkoutSection: some View {
+        if let context = addWorkoutContext {
+            CoachAddWorkoutButton(context: context) {
+                editorRequest = CoachWorkoutEditorRequest(date: context.firstFreeDay())
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var toast: some View {
+        if let held = changes.held(for: destination.athleteID).last {
+            // C8.4 AC4: stays while the change is held; Undo sends nothing.
+            CoachUndoToast(text: held.toast) { changes.undo(held.id) }
+                .padding(.bottom, 100)
+                .padding(.horizontal, 18)
+                .task(id: held.id) {
+                    UIAccessibility.post(notification: .announcement, argument: CoachWorkoutCopy.toastWithUndo(held.toast))
+                }
+        } else if let workoutToast {
+            CoachUndoToast(text: workoutToast)
+                .padding(.bottom, 100)
+                .padding(.horizontal, 18)
+                .task(id: workoutToast) {
+                    UIAccessibility.post(notification: .announcement, argument: workoutToast)
+                    try? await Task.sleep(for: .seconds(5))
+                    self.workoutToast = nil
+                }
         }
     }
 
@@ -183,13 +480,13 @@ struct CoachAthleteDetailView: View {
     private var header: some View {
         HStack(spacing: 12) {
             Text(LeaveCoachCopy.monogram(for: destination.name))
-                .font(.labelLG)
+                .font(.labelLGScaled.weight(.semibold))
                 .foregroundStyle(Color.accentPrimary)
                 .frame(width: 44, height: 44)
                 .background(Color.surfaceElevated, in: Circle())
                 .accessibilityHidden(true)
             Text(destination.name)
-                .font(.headingLG)
+                .font(.headingLGScaled)
                 .foregroundStyle(Color.textPrimary)
                 .accessibilityAddTraits(.isHeader)
         }
@@ -197,6 +494,10 @@ struct CoachAthleteDetailView: View {
 
     @ViewBuilder
     private var content: some View {
+        // Queued and refused workouts show whatever the link or plan state, so a link-ended
+        // or no-plan refusal always keeps its reason and its Discard.
+        CoachPendingWorkoutsList(items: pendingWorkouts, athleteName: destination.name,
+                                 calendar: model.calendar, onDiscard: { workoutOutbox.discard(id: $0) })
         if model.revoked {
             ContentCard {
                 if destination.coachV2 {
@@ -249,20 +550,23 @@ struct CoachAthleteDetailView: View {
     private var weeks: some View {
         if model.showsWeeks, let current = model.current {
             if !model.hasRuns {
-                Text("No runs yet").font(.bodyMD).foregroundStyle(Color.textSecondary)
+                Text("No runs yet").font(.bodyMDScaled).foregroundStyle(Color.textSecondary)
             }
-            Text("This week").font(.headingMD).accessibilityAddTraits(.isHeader)
-            CoachWeekStrip(week: current, calendar: model.calendar, name: destination.name, feedback: feedback)
+            Text("This week").font(.headingMDScaled).accessibilityAddTraits(.isHeader)
+            CoachWeekStrip(week: current, calendar: model.calendar, name: destination.name, feedback: feedback,
+                           sharing: sharing, addWorkout: addWorkoutContext, actions: actionsContext)
+            addWorkoutSection
             weekNote(current)
             if let previous = model.previous {
                 DisclosureGroup(isExpanded: $showsPreviousWeek) {
                     VStack(alignment: .leading, spacing: 10) {
-                        CoachWeekStrip(week: previous, calendar: model.calendar, name: destination.name, feedback: feedback)
+                        CoachWeekStrip(week: previous, calendar: model.calendar, name: destination.name, feedback: feedback,
+                                       sharing: sharing)
                         weekNote(previous)
                     }
                     .padding(.top, 8)
                 } label: {
-                    Text("Last week").font(.headingMD).foregroundStyle(Color.textPrimary)
+                    Text("Last week").font(.headingMDScaled).foregroundStyle(Color.textPrimary)
                 }
                 .tint(Color.accentPrimary)
             }
@@ -302,6 +606,11 @@ struct CoachWeekStrip: View {
     let calendar: Calendar
     let name: String
     var feedback: CoachFeedbackStore?
+    var sharing: CoachDaySharing?
+    /// C8.2: lets an empty future day open the workout editor. Nil offers no Add.
+    var addWorkout: CoachAddWorkoutContext?
+    /// C8.4: Edit / Move / Delete in the day detail. Nil: read-only.
+    var actions: CoachWorkoutActionsContext?
     @Environment(\.dynamicTypeSize) private var size
 
     var body: some View {
@@ -320,7 +629,8 @@ struct CoachWeekStrip: View {
     private func link<Label: View>(_ day: CoachDay, @ViewBuilder label: () -> Label) -> some View {
         NavigationLink {
             CoachDayDetailView(day: day, calendar: calendar, name: name, feedback: feedback,
-                               weekStart: CoachReadDay.iso(week.start, calendar: calendar))
+                               weekStart: CoachReadDay.iso(week.start, calendar: calendar), sharing: sharing,
+                               addWorkout: addWorkout, actions: actions)
         } label: {
             label()
         }
@@ -351,16 +661,23 @@ private struct CoachDayCell: View {
         let marker = day.marker
         VStack(spacing: 4) {
             Text(day.date, format: Date.FormatStyle(calendar: calendar).weekday(.narrow))
-                .font(.labelSM)
+                .font(.labelSMScaled)
                 .foregroundStyle(Color.textSecondary)
             Image(systemName: marker.icon)
                 .font(.system(size: 18, weight: .semibold))
-                .foregroundStyle(marker.color)
+                .foregroundStyle(Color.chipText(for: marker.color))
             Text(marker == .rest ? "Rest" : marker.label)
-                .font(.labelSM)
-                .foregroundStyle(marker.color)
+                .font(.labelSMScaled)
+                .foregroundStyle(Color.chipText(for: marker.color))
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
+            if day.workouts.contains(where: { $0.workout.isCoachSet }) {
+                // C8.4: the coach's own locked workout.
+                Image(systemName: "lock.fill")
+                    .font(.system(size: 9, weight: .semibold))
+                    .foregroundStyle(Color.textSecondary)
+                    .accessibilityHidden(true)
+            }
         }
         .frame(maxWidth: .infinity, minHeight: 64)
         .background(Color.surfaceElevated, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
@@ -374,12 +691,12 @@ private struct CoachDayRow: View {
     var body: some View {
         let marker = day.marker
         HStack(spacing: 12) {
-            Image(systemName: marker.icon).foregroundStyle(marker.color)
+            Image(systemName: marker.icon).foregroundStyle(Color.chipText(for: marker.color))
             VStack(alignment: .leading, spacing: 2) {
                 Text(day.date, format: Date.FormatStyle(calendar: calendar).weekday(.wide).day().month(.wide))
-                    .font(.bodyLG)
+                    .font(.bodyLGScaled)
                     .foregroundStyle(Color.textPrimary)
-                Text(marker.label).font(.bodyMD).foregroundStyle(marker.color)
+                Text(marker.label).font(.bodyMDScaled).foregroundStyle(Color.chipText(for: marker.color))
             }
             Spacer()
             Image(systemName: "chevron.forward").foregroundStyle(Color.textSecondary)
@@ -397,14 +714,35 @@ struct CoachDayDetailView: View {
     let name: String
     var feedback: CoachFeedbackStore?
     var weekStart = ""
+    var sharing: CoachDaySharing?
+    /// C8.2 AC1: an empty day from today on offers "Add workout".
+    var addWorkout: CoachAddWorkoutContext?
+    /// C8.4: Edit / Move / Delete on a workout the coach may change. Nil: read-only.
+    var actions: CoachWorkoutActionsContext?
     @State private var composer: CoachFeedbackRequest?
+    @State private var editorRequest: CoachWorkoutEditorRequest?
+    @State private var editing: CoachWorkoutSummary?
+    @State private var moving: CoachWorkoutSummary?
+    @State private var deleting: CoachWorkoutSummary?
+    @State private var conflict: CoachMoveConflict?
+    /// Set by a save. The day detail pops back only after the editor sheet has finished closing.
+    @State private var popsAfterSave = false
     /// Several runs on one day each load a map; a revoked link is handled once.
     @State private var handledRevoke = false
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         ScrollView(showsIndicators: false) {
-            CoachDayDetailContent(day: day, calendar: calendar, feedback: feedback, weekStart: weekStart,
+            if let addWorkout, addWorkout.offersAdd(on: day.date, isEmpty: day.workouts.isEmpty) {
+                CoachAddWorkoutButton(context: addWorkout) {
+                    editorRequest = CoachWorkoutEditorRequest(date: day.date)
+                }
+                .padding(.horizontal, 18)
+                .padding(.top, 14)
+            }
+            CoachDayDetailContent(day: day, calendar: calendar, athleteName: name, feedback: feedback, weekStart: weekStart,
+                                  sharing: sharing, actions: actions,
+                                  onEdit: { editing = $0 }, onMove: { moving = $0 }, onDelete: { deleting = $0 },
                                   open: { composer = $0 },
                                   onRunRevoked: {
                                       // Back to the athlete screen, which shows "no longer in your group".
@@ -419,6 +757,73 @@ struct CoachDayDetailView: View {
         }
         .navigationTitle(Text(day.date, format: Date.FormatStyle(calendar: calendar).weekday(.wide).day().month(.abbreviated)))
         .navigationBarTitleDisplayMode(.inline)
+        .sheet(item: $editorRequest, onDismiss: {
+            guard popsAfterSave else { return }
+            popsAfterSave = false
+            // Back to the athlete, where the toast and the reloaded week show the change.
+            dismiss()
+        }) { request in
+            if let addWorkout {
+                CoachWorkoutEditorView(
+                    model: CoachWorkoutEditorModel(
+                        athleteID: addWorkout.athleteID, athleteName: addWorkout.athleteName, date: request.date,
+                        calendar: calendar, takenDates: addWorkout.takenDates
+                    ),
+                    onFinish: { result in
+                        addWorkout.onFinish(result)
+                        popsAfterSave = true
+                    }
+                )
+            }
+        }
+        .sheet(item: $editing, onDismiss: {
+            guard popsAfterSave else { return }
+            popsAfterSave = false
+            dismiss()
+        }) { workout in
+            if let actions {
+                CoachWorkoutEditorView(
+                    model: CoachWorkoutEditorModel(
+                        athleteID: workout.athleteID, athleteName: actions.athleteName,
+                        edit: CoachWorkoutEditTarget(workout: workout, reload: { try await actions.reload(workout) }),
+                        calendar: calendar
+                    ),
+                    onFinish: { result in
+                        actions.onEdited(result)
+                        popsAfterSave = true
+                    }
+                )
+            }
+        }
+        .sheet(item: $moving, onDismiss: {
+            guard popsAfterSave else { return }
+            popsAfterSave = false
+            dismiss()
+        }) { workout in
+            if let actions {
+                CoachMoveWorkoutSheet(workout: workout, context: actions) { iso in pickMove(workout, iso: iso, actions: actions) }
+            }
+        }
+        .confirmationDialog(conflictTitle, isPresented: Binding(get: { conflict != nil }, set: { if !$0 { conflict = nil } }),
+                            titleVisibility: .visible, presenting: conflict) { item in
+            if CoachWorkoutMovePolicy.offersSwap {
+                Button(CoachWorkoutCopy.swapDays) { holdAndLeave(.swap(item.mover, item.occupant), toast: swapToast(item)) }
+            }
+            Button(replaceLabel(item.occupant)) {
+                holdAndLeave(.replace(mover: item.mover, occupant: item.occupant),
+                             toast: CoachWorkoutCopy.replaced(weekday: actions?.weekday(item.occupant.scheduledDate) ?? ""))
+            }
+            Button(CoachWorkoutCopy.cancel, role: .cancel) {}
+        }
+        .alert(deleteTitle, isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
+               presenting: deleting) { workout in
+            Button(CoachWorkoutCopy.delete, role: .destructive) {
+                holdAndLeave(.delete(workout), toast: CoachWorkoutCopy.deletedToast)
+            }
+            Button(CoachWorkoutCopy.cancel, role: .cancel) {}
+        } message: { _ in
+            Text(verbatim: actions?.deleteMessage() ?? "")
+        }
         .sheet(item: $composer) { request in
             if let feedback {
                 CoachFeedbackComposer(request: request, store: feedback, onSaved: { feedback.upsert($0) }) {
@@ -431,11 +836,79 @@ struct CoachDayDetailView: View {
     }
 }
 
+extension CoachDayDetailView {
+    private var conflictTitle: String {
+        guard let conflict, let actions else { return "" }
+        return CoachWorkoutCopy.occupied(weekday: actions.weekday(conflict.occupant.scheduledDate),
+                                         type: actions.typeLabel(conflict.occupant), metric: actions.metric(conflict.occupant))
+    }
+
+    private var deleteTitle: String {
+        guard let deleting, let actions else { return "" }
+        return CoachWorkoutCopy.deleteTitle(weekday: actions.weekday(deleting.scheduledDate),
+                                            type: actions.typeLabel(deleting).lowercased(), athlete: actions.athleteName)
+    }
+
+    /// B6: "Replace your {type}" when the occupant is the coach's own workout.
+    private func replaceLabel(_ occupant: CoachWorkoutSummary) -> String {
+        guard occupant.source == "coach", let actions else { return CoachWorkoutCopy.replaceIt }
+        return CoachWorkoutCopy.replaceYour(type: actions.typeLabel(occupant).lowercased())
+    }
+
+    private func swapToast(_ item: CoachMoveConflict) -> String {
+        CoachWorkoutCopy.swapped(weekday: actions?.weekday(item.occupant.scheduledDate) ?? "")
+    }
+
+    /// The B5 sheet's pick. Nil closes the sheet (moved, or B6 opens); a string stays as its message.
+    private func pickMove(_ workout: CoachWorkoutSummary, iso: String, actions: CoachWorkoutActionsContext) -> String? {
+        switch CoachMoveTarget.resolve(moving: workout, toISO: iso, todayISO: actions.todayISO, rows: actions.upcoming) {
+        case .unchanged:
+            return nil
+        case .free:
+            holdAndLeave(.move(workout, toISO: iso), toast: CoachWorkoutCopy.movedTo(weekday: actions.weekday(iso)))
+            return nil
+        case .rest(let occupant):
+            holdAndLeave(.replace(mover: workout, occupant: occupant),
+                         toast: CoachWorkoutCopy.movedTo(weekday: actions.weekday(iso)))
+            return nil
+        case .occupied(let occupant):
+            if actions.isHeld(occupant.id) { return CoachWorkoutCopy.dateTaken }
+            // The sheet closes first; the dialog opens on the day detail.
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(400))
+                conflict = CoachMoveConflict(mover: workout, occupant: occupant)
+            }
+            return nil
+        case .blocked:
+            return CoachWorkoutCopy.dateTaken
+        }
+    }
+
+    /// Starts the 5 s window, then goes back to the athlete, where the "… · Undo" toast shows.
+    private func holdAndLeave(_ change: CoachWorkoutChange, toast: String) {
+        actions?.hold(change, toast)
+        if moving != nil || editing != nil {
+            popsAfterSave = true
+        } else {
+            dismiss()
+        }
+    }
+}
+
 struct CoachDayDetailContent: View {
     let day: CoachDay
     let calendar: Calendar
+    /// C8.15: names the athlete in "Changed by {Athlete}".
+    var athleteName = ""
     var feedback: CoachFeedbackStore?
     var weekStart = ""
+    /// C7.3 AC4: shared effort and notes. Nil (Coach v2 off) shows neither.
+    var sharing: CoachDaySharing?
+    /// C8.4: the ⋯ menu on workouts the coach may change. Nil: none.
+    var actions: CoachWorkoutActionsContext?
+    var onEdit: (CoachWorkoutSummary) -> Void = { _ in }
+    var onMove: (CoachWorkoutSummary) -> Void = { _ in }
+    var onDelete: (CoachWorkoutSummary) -> Void = { _ in }
     var open: (CoachFeedbackRequest) -> Void = { _ in }
     /// Set by the day detail to show each run's map (Story 6.2). Nil draws no map.
     var onRunRevoked: (() -> Void)?
@@ -450,6 +923,12 @@ struct CoachDayDetailContent: View {
             }
             ForEach(day.workouts) { item in
                 workoutCard(item)
+                if let actions, actions.canChange(item.workout) {
+                    // C8.4: the athlete's workout actions component, in coach mode.
+                    WorkoutPlanActions.coach(athleteName: actions.athleteName,
+                                             onEdit: { onEdit(item.workout) }, onMove: { onMove(item.workout) },
+                                             onDelete: { onDelete(item.workout) })
+                }
                 if let run = item.run {
                     mapBlock(run)
                     feedbackSection(run)
@@ -470,14 +949,22 @@ struct CoachDayDetailContent: View {
         return ContentCard {
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
-                    Text(CoachMetricFormat.workoutTitle(workout.type)).font(.headingMD)
+                    Text(CoachMetricFormat.workoutTitle(workout.type)).font(.headingMDScaled)
                     Spacer()
                     Label(marker.label, systemImage: marker.icon)
-                        .font(.labelLG)
-                        .foregroundStyle(marker.color)
+                        .font(.labelLGScaled.weight(.semibold))
+                        .foregroundStyle(Color.chipText(for: marker.color))
+                }
+                if workout.isCoachSet { CoachSetByYouTag() }
+                if let changed = AthleteCoachWorkoutRules.coachTag(for: workout, athlete: athleteName, calendar: calendar) {
+                    // C8.15 AC3: the athlete skipped or moved this workout.
+                    Label(changed, systemImage: "arrow.triangle.swap")
+                        .font(.labelLGScaled.weight(.semibold))
+                        .foregroundStyle(Color.accentEnergyText)
+                        .accessibilityIdentifier("coachWorkout.changedByAthlete")
                 }
                 if item.matchedByDate {
-                    Text("Matched by date").font(.labelLG).foregroundStyle(Color.textSecondary)
+                    Text("Matched by date").font(.labelLGScaled.weight(.semibold)).foregroundStyle(Color.textSecondary)
                 }
                 columnsHeader
                 metricRow("Date", planned: dayText(day.date), actual: run.map { dayText($0.completedAt) })
@@ -505,10 +992,11 @@ struct CoachDayDetailContent: View {
                     actual: run.flatMap(CoachMetricFormat.paceSeconds).map(CoachMetricFormat.pace)
                 )
                 metricRow("Avg HR", planned: nil, actual: run?.averageHeartRate.map(CoachMetricFormat.heartRate))
+                if let run { sharingLines(run) }
                 if run == nil {
                     Text(item.state == .missed ? "Missed" : "Not run yet")
-                        .font(.bodyMD)
-                        .foregroundStyle(item.state == .missed ? Color.accentHeart : Color.textSecondary)
+                        .font(.bodyMDScaled)
+                        .foregroundStyle(item.state == .missed ? Color.accentHeartText : Color.textSecondary)
                 }
             }
         }
@@ -533,7 +1021,7 @@ struct CoachDayDetailContent: View {
         ContentCard {
             VStack(alignment: .leading, spacing: 10) {
                 Label("Extra run", systemImage: CoachDayMarker.extra.icon)
-                    .font(.headingMD)
+                    .font(.headingMDScaled)
                     .foregroundStyle(Color.textPrimary)
                 columnsHeader
                 metricRow("Date", planned: nil, actual: dayText(run.completedAt))
@@ -541,6 +1029,41 @@ struct CoachDayDetailContent: View {
                 metricRow("Duration", planned: nil, actual: CoachMetricFormat.duration(seconds: run.durationSeconds))
                 metricRow("Pace", planned: nil, actual: CoachMetricFormat.paceSeconds(for: run).map(CoachMetricFormat.pace))
                 metricRow("Avg HR", planned: nil, actual: run.averageHeartRate.map(CoachMetricFormat.heartRate))
+                sharingLines(run)
+            }
+        }
+    }
+
+    /// C7.3 AC4: "Effort 7/10", then the note in quotes with the athlete's name under it.
+    /// The note keeps its own direction (a Hebrew note in an English screen reads right to left).
+    @ViewBuilder
+    private func sharingLines(_ run: CoachRunSummary) -> some View {
+        let lines = CoachRunSharingLines(run: run, sharing: sharing)
+        if !lines.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                Divider().overlay(Color.textSecondary.opacity(0.2))
+                if let effort = lines.effort {
+                    Text(effort)
+                        .font(.bodyMDScaled.weight(.semibold))
+                        .foregroundStyle(Color.textPrimary)
+                        .accessibilityLabel(lines.spokenEffort ?? effort)
+                }
+                if let note = lines.note, let attribution = lines.attribution {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(note)
+                            .font(.bodyMDScaled)
+                            .foregroundStyle(Color.textPrimary)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .naturalTextDirection(note)
+                        Text(attribution)
+                            .font(.labelLGScaled.weight(.semibold))
+                            .foregroundStyle(Color.textSecondary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(lines.spokenNote ?? note)
+                }
             }
         }
     }
@@ -551,20 +1074,20 @@ struct CoachDayDetailContent: View {
             Text("Planned").frame(maxWidth: .infinity, alignment: .leading)
             Text("Actual").frame(maxWidth: .infinity, alignment: .leading)
         }
-        .font(.labelLG)
+        .font(.labelLGScaled.weight(.semibold))
         .foregroundStyle(Color.textSecondary)
         .accessibilityHidden(true)
     }
 
     private func metricRow(_ title: String, planned: String?, actual: String?, difference: String? = nil) -> some View {
         HStack(alignment: .firstTextBaseline) {
-            Text(title).font(.bodyMD).foregroundStyle(Color.textSecondary).frame(width: 76, alignment: .leading)
-            Text(planned ?? "—").font(.bodyMD).foregroundStyle(Color.textPrimary)
+            Text(title).font(.bodyMDScaled).foregroundStyle(Color.textSecondary).frame(width: 76, alignment: .leading)
+            Text(planned ?? "—").font(.bodyMDScaled).foregroundStyle(Color.textPrimary)
                 .frame(maxWidth: .infinity, alignment: .leading)
             VStack(alignment: .leading, spacing: 2) {
-                Text(actual ?? "—").font(.bodyMD).foregroundStyle(Color.textPrimary)
+                Text(actual ?? "—").font(.bodyMDScaled).foregroundStyle(Color.textPrimary)
                 if let difference {
-                    Text(difference).font(.labelLG).foregroundStyle(Color.textSecondary)
+                    Text(difference).font(.labelLGScaled.weight(.semibold)).foregroundStyle(Color.textSecondary)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -575,5 +1098,101 @@ struct CoachDayDetailContent: View {
 
     private func dayText(_ date: Date) -> String {
         CoachMetricFormat.isolate(date.formatted(Date.FormatStyle(calendar: calendar).day().month(.abbreviated)))
+    }
+}
+
+// MARK: C7.11 remove confirm
+
+/// "Remove {Athlete}?" Lists the effects, with Cancel and Remove the same size and no timer,
+/// like the athlete's A13 leave sheet. Cancel calls nothing.
+struct RemoveAthleteSheet: View {
+    let athleteName: String
+    @ObservedObject var model: RemoveAthleteModel
+    var onConfirm: () async -> Void
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var pathMonitor: NWPathMonitor?
+
+    var body: some View {
+        ScrollView {
+            RemoveAthleteSheetContent(athleteName: athleteName, model: model, onCancel: {
+                model.cancel()
+                dismiss()
+            }, onConfirm: onConfirm)
+            .padding(20)
+        }
+        .presentationDetents([.large])
+        .interactiveDismissDisabled(model.isWorking)
+        .onAppear(perform: startReachability)
+        .onDisappear {
+            pathMonitor?.cancel()
+            pathMonitor = nil
+        }
+    }
+
+    private func startReachability() {
+        let monitor = NWPathMonitor()
+        monitor.pathUpdateHandler = { path in
+            Task { @MainActor in model.isOnline = path.status == .satisfied }
+        }
+        monitor.start(queue: DispatchQueue(label: "remove-athlete-path"))
+        pathMonitor = monitor
+    }
+}
+
+/// The sheet's content, split out so the screenshot test renders it without a sheet.
+struct RemoveAthleteSheetContent: View {
+    let athleteName: String
+    @ObservedObject var model: RemoveAthleteModel
+    var onCancel: () -> Void
+    var onConfirm: () async -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text(verbatim: CoachRemovalCopy.title(athlete: athleteName))
+                .font(.headingLGScaled)
+                .foregroundStyle(Color.textPrimary)
+                .accessibilityAddTraits(.isHeader)
+            Text(verbatim: CoachRemovalCopy.sheet(athlete: athleteName))
+                .font(.bodyMDScaled)
+                .foregroundStyle(Color.textPrimary)
+                .fixedSize(horizontal: false, vertical: true)
+
+            if let message = model.isOnline ? model.errorMessage : CoachRemovalCopy.offline {
+                Text(verbatim: message)
+                    .font(.bodyMDScaled.weight(.semibold))
+                    .foregroundStyle(Color.accentEnergyText)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            HStack(spacing: 12) {
+                // Same size on purpose: the labels fill each half, so neither action looks preferred.
+                Button(action: onCancel) {
+                    Text(CoachRemovalCopy.cancel)
+                        .frame(maxWidth: .infinity, minHeight: 36)
+                }
+                .buttonStyle(.bordered)
+                .tint(Color.accentPrimary)
+                .disabled(model.isWorking)
+
+                Button {
+                    Task { await onConfirm() }
+                } label: {
+                    Group {
+                        if model.isWorking {
+                            ProgressView()
+                        } else {
+                            Text(verbatim: CoachRemovalCopy.menuItem(athlete: athleteName))
+                                .lineLimit(2)
+                                .multilineTextAlignment(.center)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 36)
+                }
+                .buttonStyle(NeonButtonStyle(isDestructive: true))
+                .disabled(!model.isOnline || model.isWorking)
+            }
+            .frame(maxWidth: .infinity)
+        }
     }
 }

@@ -24,6 +24,33 @@
 --     zero rows, the athlete's effort and note writes raise v2_unavailable and change
 --     nothing, and hiding a note still works. Back on, effort returns and the note
 --     hidden while the flag was off stays hidden.
+--   * C7.4 (M1b): with the flag off, coach_get_athlete_flags returns zero rows and
+--     the roster summary has no flag count, athlete_flag_run and coach_resolve_flag
+--     raise v2_unavailable and change nothing (the app's outbox keeps them), and
+--     athlete_remove_flag still works (a privacy action). Back on, the queued flag
+--     lands, the coach reads it and resolves the open one.
+--   * C7.11 (M5b): with the flag off, coach_remove_athlete and the 1.2.6
+--     leave_coach still end the link and log removed / left (the switch never
+--     blocks ending a link); my_coach_link_notice returns zero rows and
+--     mark_link_notice_seen raises v2_unavailable and marks nothing. Back on, the
+--     removed athlete sees the notice once; the athlete who left sees none.
+--   * C7.7 (M4): with the flag off, coach_get_feedback_replies returns zero rows,
+--     coach_mark_reply_read marks nothing, athlete_reply_to_feedback raises
+--     v2_unavailable and stores nothing (the app's outbox keeps it), and the athlete
+--     still reads their own replies. Back on, the queued reply lands and the coach
+--     reads both.
+--   * C8.1a (M6a): with the flag off, coach_create_workout, coach_update_workout,
+--     coach_move_workout and coach_delete_workout raise v2_unavailable and change
+--     nothing (no workout row, no queue row); the workouts lock trigger still keeps
+--     a locked row's planned fields and still refuses its delete. Back on, the
+--     queued edit lands.
+--   * C8.1b (M6b): with the flag off, athlete_change_coach_workout raises
+--     v2_unavailable and changes nothing (the app's outbox keeps it), and the plans
+--     trigger still refuses a direct deactivation (coach_workouts_present). Back
+--     on, the queued skip lands. With the flag off, athlete_replace_training_plan
+--     still works (not gated, so an athlete with locked rows can always
+--     regenerate) and coach_remove_athlete still ends the link and releases the
+--     locks.
 --
 -- Every later v2 RPC adds its own case to this file (C7.12 DoD): with the flag
 -- off, write RPCs raise v2_unavailable and read RPCs return zero rows.
@@ -35,16 +62,27 @@
 -- Run (the runs fixture, Stories 1.2, 1.3, 1.5 and 2.2, the gate and every earlier
 -- v2 migration, then the newest v2 migration that adds a case here, twice; CI's
 -- matrix row lists the same files):
---   psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/coach_read_fixture.sql
+--   psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/coach_plan_locks_fixture.sql
+--   (coach_read_fixture.sql plus the plans / workouts columns M6a and M6b need)
 --   psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261114210000_coach_role_and_invites.sql
 --   psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261115091000_coach_athlete_links.sql
 --   psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261115194500_leave_coach.sql
 --   psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261117164500_coach_read_rpcs.sql
 --   psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261121100000_coach_v2_gate.sql
 --   psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261121110000_coach_consent_v2.sql
+--   psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261121120000_athlete_run_sharing.sql
 --   psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261121130000_coach_last_seen_and_events.sql
---   psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261121130000_coach_last_seen_and_events.sql
+--   psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261121150000_athlete_run_flags.sql
+--   psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261121160000_coach_link_end.sql
+--   psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261121180000_coach_feedback_replies.sql
+--   psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261122100000_push_tokens_and_prefs.sql
+--   psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261127100000_coach_workout_locks.sql
+--   psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261127110000_coach_plan_locks.sql   (twice)
 --   psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/kill_switch.sql
+-- (C7.7 also needs Story 1.8, 3.1, 3.2, 3.3 and 3.4 before the v2 files:
+-- 20261117130000_coach_plan_mode_group_settings, 20261118100000_coach_feedback,
+-- 20261118120000_athlete_feedback_read, 20261118160000_get_my_coach and
+-- 20261118180000_coach_welcome_note, as in CI's prerequisite list.)
 
 begin;
 
@@ -406,6 +444,304 @@ select pg_temp.expect_count(
   $q$select 1 from public.coach_get_run_notes(array(select id from public.coach_get_athletes_runs(current_date - 1, current_date + 1)))$q$,
   0, 'flag back on: hidden note');
 reset role;
+
+-- C7.4 (M1b): flags with the switch off ---------------------------------------------------
+-- E (acked, C-E listed App Store pair) sends two flags while the flag is on.
+set local role authenticated;
+select pg_temp.act_as('eeeeeeee-0000-4000-8000-00000000000e');
+select public.athlete_flag_run('f1000000-0000-4000-8000-0000000000e1', 'pain', 'knee');
+select public.athlete_flag_run('f2000000-0000-4000-8000-0000000000e2', 'off', null);
+select pg_temp.act_as('cccccccc-0000-4000-8000-00000000000c');
+select pg_temp.expect_count('select 1 from public.coach_get_athlete_flags()', 2, 'C reads flags with the flag on');
+select pg_temp.expect_count(
+  $q$select 1 from public.coach_roster_summary() where athlete_id = 'eeeeeeee-0000-4000-8000-00000000000e' and new_flags = 2$q$,
+  1, 'flag count with the flag on');
+reset role;
+
+update public.runtime_flags set enabled = false, updated_at = now() where key = 'coach_v2';
+
+set local role authenticated;
+select pg_temp.act_as('cccccccc-0000-4000-8000-00000000000c');
+select pg_temp.expect_count('select 1 from public.coach_get_athlete_flags(null, true)', 0, 'flags with the kill switch on');
+select pg_temp.expect_count('select 1 from public.coach_roster_summary()', 0, 'summary (flags) with the kill switch on');
+select pg_temp.expect_error_msg(
+  $q$select public.coach_resolve_flag('f1000000-0000-4000-8000-0000000000e1')$q$,
+  'P0001', 'v2_unavailable', 'resolve with the kill switch on');
+select pg_temp.act_as('eeeeeeee-0000-4000-8000-00000000000e');
+select pg_temp.expect_error_msg(
+  $q$select public.athlete_flag_run('f3000000-0000-4000-8000-0000000000e3', 'pain', 'queued')$q$,
+  'P0001', 'v2_unavailable', 'flag with the kill switch on');
+-- Removing is a privacy action and works with the switch on.
+select pg_temp.expect_count(
+  $q$select 1 where public.athlete_remove_flag('f2000000-0000-4000-8000-0000000000e2') = 'removed'$q$,
+  1, 'remove with the kill switch on');
+reset role;
+do $$
+begin
+  if exists (select 1 from public.athlete_run_flags where id = 'f3000000-0000-4000-8000-0000000000e3')
+     or exists (select 1 from public.athlete_run_flags where id = 'f2000000-0000-4000-8000-0000000000e2')
+     or exists (select 1 from public.athlete_run_flags where resolved_at is not null) then
+    raise exception 'FAIL: a flag write with the kill switch on changed the wrong rows';
+  end if;
+end $$;
+
+update public.runtime_flags set enabled = true, updated_at = now() where key = 'coach_v2';
+
+-- The outbox retries after the switch is back on.
+set local role authenticated;
+select pg_temp.act_as('eeeeeeee-0000-4000-8000-00000000000e');
+select public.athlete_flag_run('f3000000-0000-4000-8000-0000000000e3', 'pain', 'queued');
+select pg_temp.act_as('cccccccc-0000-4000-8000-00000000000c');
+select public.coach_resolve_flag('f1000000-0000-4000-8000-0000000000e1');
+select pg_temp.expect_count('select 1 from public.coach_get_athlete_flags()', 1, 'flag back on: the queued flag is open');
+select pg_temp.expect_count('select 1 from public.coach_get_athlete_flags(null, true)', 2, 'flag back on: with the resolved one');
+reset role;
+
+-- C7.11 (M5b): ending a link with the switch off --------------------------------------
+-- G (v2 TestFlight) is Dana's athlete, H (v2 TestFlight) is Ron's.
+insert into auth.users (id, email, aud, role) values
+  ('99999999-0000-4000-8000-000000000009', 'athlete-g@example.com', 'authenticated', 'authenticated'),
+  ('88888888-0000-4000-8000-000000000008', 'athlete-h@example.com', 'authenticated', 'authenticated');
+insert into public.coach_athlete_links (id, coach_id, athlete_id, status, consented_at) values
+  ('00000009-0000-4000-8000-000000000009', 'aaaaaaaa-0000-4000-8000-00000000000a',
+   '99999999-0000-4000-8000-000000000009', 'active', now()),
+  ('00000008-0000-4000-8000-000000000008', 'cccccccc-0000-4000-8000-00000000000c',
+   '88888888-0000-4000-8000-000000000008', 'active', now());
+insert into public.client_capabilities (user_id, coach_v2, channel) values
+  ('99999999-0000-4000-8000-000000000009', true, 'testflight'),
+  ('88888888-0000-4000-8000-000000000008', true, 'testflight');
+
+update public.runtime_flags set enabled = false, updated_at = now() where key = 'coach_v2';
+
+set local role authenticated;
+-- The switch never blocks ending a link: removal and the 1.2.6 leave both work.
+select pg_temp.act_as('aaaaaaaa-0000-4000-8000-00000000000a');
+select pg_temp.expect_count(
+  $q$select 1 where public.coach_remove_athlete('99999999-0000-4000-8000-000000000009') = 'removed'$q$,
+  1, 'remove with the kill switch on');
+select pg_temp.act_as('88888888-0000-4000-8000-000000000008');
+select public.leave_coach('00000008-0000-4000-8000-000000000008');
+-- The notice is a v2 surface: hidden, and it cannot be marked, while the switch is on.
+select pg_temp.act_as('99999999-0000-4000-8000-000000000009');
+select pg_temp.expect_count('select 1 from public.my_coach_link_notice()', 0, 'notice with the kill switch on');
+select pg_temp.expect_error_msg(
+  $q$select public.mark_link_notice_seen('00000009-0000-4000-8000-000000000009')$q$,
+  'P0001', 'v2_unavailable', 'mark notice with the kill switch on');
+reset role;
+do $$
+begin
+  if not exists (select 1 from public.coach_athlete_links
+                 where id = '00000009-0000-4000-8000-000000000009' and status = 'revoked'
+                   and ended_by = 'coach' and ended_notice_seen_at is null)
+     or not exists (select 1 from public.coach_athlete_links
+                    where id = '00000008-0000-4000-8000-000000000008' and status = 'revoked'
+                      and ended_by = 'athlete') then
+    raise exception 'FAIL: a link end with the kill switch on did not revoke, or marked the notice';
+  end if;
+  if (select count(*) from public.coach_athlete_events
+      where (athlete_id = '99999999-0000-4000-8000-000000000009' and kind = 'removed')
+         or (athlete_id = '88888888-0000-4000-8000-000000000008' and kind = 'left')) <> 2 then
+    raise exception 'FAIL: a link end with the kill switch on did not log its event';
+  end if;
+end $$;
+
+update public.runtime_flags set enabled = true, updated_at = now() where key = 'coach_v2';
+
+-- Back on: the unseen notice shows once.
+set local role authenticated;
+select pg_temp.act_as('99999999-0000-4000-8000-000000000009');
+select pg_temp.expect_count(
+  $q$select 1 from public.my_coach_link_notice() where coach_name = 'Dana'$q$,
+  1, 'notice after the flag is back on');
+select pg_temp.expect_bool(public.mark_link_notice_seen('00000009-0000-4000-8000-000000000009'), true,
+  'mark notice after the flag is back on');
+select pg_temp.expect_count('select 1 from public.my_coach_link_notice()', 0, 'notice shown once');
+select pg_temp.act_as('88888888-0000-4000-8000-000000000008');
+select pg_temp.expect_count('select 1 from public.my_coach_link_notice()', 0, 'no notice after a leave');
+reset role;
+
+-- C7.7 (M4): replies with the switch off ---------------------------------------------------
+-- C (listed App Store coach) wrote E a note. E replies while the flag is on.
+insert into public.coach_feedback (id, coach_id, athlete_id, week_start, kind, text) values
+  ('d7000000-0000-4000-8000-0000000000e7', 'cccccccc-0000-4000-8000-00000000000c', 'eeeeeeee-0000-4000-8000-00000000000e',
+   current_date, 'note', 'Nice week.');
+set local role authenticated;
+select pg_temp.act_as('eeeeeeee-0000-4000-8000-00000000000e');
+select public.athlete_reply_to_feedback('d7000000-0000-4000-8000-0000000000e7', 'Thanks', 'e7100000-0000-4000-8000-0000000000e7');
+select pg_temp.act_as('cccccccc-0000-4000-8000-00000000000c');
+select pg_temp.expect_count('select 1 from public.coach_get_feedback_replies()', 1, 'C reads a reply with the flag on');
+reset role;
+
+update public.runtime_flags set enabled = false, updated_at = now() where key = 'coach_v2';
+
+set local role authenticated;
+select pg_temp.act_as('cccccccc-0000-4000-8000-00000000000c');
+select pg_temp.expect_count('select 1 from public.coach_get_feedback_replies()', 0, 'replies with the kill switch on');
+select pg_temp.expect_count(
+  $q$select 1 where public.coach_mark_reply_read(array['e7100000-0000-4000-8000-0000000000e7']::uuid[]) = 0$q$,
+  1, 'mark read with the kill switch on');
+select pg_temp.expect_count('select 1 from public.coach_roster_summary()', 0, 'summary (replies) with the kill switch on');
+select pg_temp.act_as('eeeeeeee-0000-4000-8000-00000000000e');
+select pg_temp.expect_error_msg(
+  $q$select public.athlete_reply_to_feedback('d7000000-0000-4000-8000-0000000000e7', 'queued', 'e7200000-0000-4000-8000-0000000000e7')$q$,
+  'P0001', 'v2_unavailable', 'reply with the kill switch on');
+-- The athlete's own replies stay readable.
+select pg_temp.expect_count('select 1 from public.my_feedback_replies()', 1, 'own replies with the kill switch on');
+reset role;
+do $$
+begin
+  if exists (select 1 from public.coach_feedback_replies where id = 'e7200000-0000-4000-8000-0000000000e7')
+     or exists (select 1 from public.coach_feedback_replies where read_at is not null) then
+    raise exception 'FAIL: a reply write with the kill switch on changed the wrong rows';
+  end if;
+end $$;
+
+update public.runtime_flags set enabled = true, updated_at = now() where key = 'coach_v2';
+
+-- The outbox retries after the switch is back on.
+set local role authenticated;
+select pg_temp.act_as('eeeeeeee-0000-4000-8000-00000000000e');
+select public.athlete_reply_to_feedback('d7000000-0000-4000-8000-0000000000e7', 'queued', 'e7200000-0000-4000-8000-0000000000e7');
+select pg_temp.act_as('cccccccc-0000-4000-8000-00000000000c');
+select pg_temp.expect_count('select 1 from public.coach_get_feedback_replies()', 2, 'flag back on: the queued reply lands');
+reset role;
+
+-- C8.1a (M6a): coach workout writes with the switch off -------------------------------
+-- A coaches B (TestFlight pair). B has an active plan with one AI workout and one
+-- coach-locked workout written while the flag is on.
+insert into public.plans (id, profile_id, auth_user_id, title, start_date, end_date, is_active) values
+  ('b8100000-0000-4000-8000-0000000000b8', 'bbbbbbbb-0000-4000-8000-00000000000b', 'bbbbbbbb-0000-4000-8000-00000000000b',
+   'B plan', current_date - 7, current_date + 60, true);
+insert into public.workouts (id, plan_id, auth_user_id, week, day, type, distance, scheduled_date) values
+  ('b8000001-0000-4000-8000-0000000000b8', 'b8100000-0000-4000-8000-0000000000b8', 'bbbbbbbb-0000-4000-8000-00000000000b',
+   2, to_char(current_date + 2, 'Dy'), 'easy', 5, current_date + 2),
+  ('b8000002-0000-4000-8000-0000000000b8', 'b8100000-0000-4000-8000-0000000000b8', 'bbbbbbbb-0000-4000-8000-00000000000b',
+   2, to_char(current_date + 3, 'Dy'), 'easy', 5, current_date + 3);
+set local role authenticated;
+select pg_temp.act_as('aaaaaaaa-0000-4000-8000-00000000000a');
+select public.coach_update_workout('b8000002-0000-4000-8000-0000000000b8', 0, 'tempo', 8, null, null, null, null);
+reset role;
+delete from public.athlete_plan_update_queue;
+
+update public.runtime_flags set enabled = false, updated_at = now() where key = 'coach_v2';
+
+set local role authenticated;
+select pg_temp.act_as('aaaaaaaa-0000-4000-8000-00000000000a');
+select pg_temp.expect_error_msg(
+  $q$select public.coach_create_workout('bbbbbbbb-0000-4000-8000-00000000000b', 'b8000003-0000-4000-8000-0000000000b8',
+    current_date + 5, 'easy', 5)$q$, 'P0001', 'v2_unavailable', 'coach_create_workout with the kill switch on');
+select pg_temp.expect_error_msg(
+  $q$select public.coach_update_workout('b8000001-0000-4000-8000-0000000000b8', 0, 'long', 15, null, null, null, null)$q$,
+  'P0001', 'v2_unavailable', 'coach_update_workout with the kill switch on');
+select pg_temp.expect_error_msg(
+  $q$select public.coach_move_workout('b8000002-0000-4000-8000-0000000000b8', current_date + 6, 1)$q$,
+  'P0001', 'v2_unavailable', 'coach_move_workout with the kill switch on');
+select pg_temp.expect_error_msg(
+  $q$select public.coach_delete_workout('b8000002-0000-4000-8000-0000000000b8', 1)$q$,
+  'P0001', 'v2_unavailable', 'coach_delete_workout with the kill switch on');
+-- The athlete still cannot change or delete the locked row.
+select pg_temp.act_as('bbbbbbbb-0000-4000-8000-00000000000b');
+update public.workouts set type = 'easy', distance = 1, locked = false
+where id = 'b8000002-0000-4000-8000-0000000000b8';
+select pg_temp.expect_error_msg(
+  $q$delete from public.workouts where id = 'b8000002-0000-4000-8000-0000000000b8'$q$,
+  'P0001', 'workout_locked', 'athlete deletes a locked workout with the kill switch on');
+reset role;
+do $$
+begin
+  if exists (select 1 from public.workouts where id = 'b8000003-0000-4000-8000-0000000000b8')
+     or exists (select 1 from public.athlete_plan_update_queue)
+     or not exists (select 1 from public.workouts
+                    where id = 'b8000001-0000-4000-8000-0000000000b8'
+                      and type = 'easy' and not locked and source = 'ai')
+     or not exists (select 1 from public.workouts
+                    where id = 'b8000002-0000-4000-8000-0000000000b8'
+                      and type = 'tempo' and distance = 8 and locked and coach_revision = 1
+                      and scheduled_date = current_date + 3) then
+    raise exception 'FAIL: a coach workout write with the kill switch on changed something, or the lock gave way';
+  end if;
+end $$;
+
+update public.runtime_flags set enabled = true, updated_at = now() where key = 'coach_v2';
+
+-- The outbox retries after the switch is back on.
+set local role authenticated;
+select pg_temp.act_as('aaaaaaaa-0000-4000-8000-00000000000a');
+select public.coach_update_workout('b8000001-0000-4000-8000-0000000000b8', 0, 'long', 15, null, null, null, null);
+reset role;
+do $$
+begin
+  if not exists (select 1 from public.workouts
+                 where id = 'b8000001-0000-4000-8000-0000000000b8' and type = 'long' and locked and coach_revision = 1)
+     or not exists (select 1 from public.athlete_plan_update_queue
+                    where athlete_id = 'bbbbbbbb-0000-4000-8000-00000000000b' and change_count = 1) then
+    raise exception 'FAIL: flag back on: the queued coach edit did not land';
+  end if;
+end $$;
+
+-- C8.1b (M6b): athlete skip / move, plan replacement and lock release ------------------
+-- B's plan b81 has two locked future rows (b8000001, b8000002) from the C8.1a case.
+update public.runtime_flags set enabled = false, updated_at = now() where key = 'coach_v2';
+
+set local role authenticated;
+select pg_temp.act_as('bbbbbbbb-0000-4000-8000-00000000000b');
+select pg_temp.expect_error_msg(
+  $q$select public.athlete_change_coach_workout('b8000002-0000-4000-8000-0000000000b8', 'skip', null,
+     'b8e00001-0000-4000-8000-0000000000b8')$q$,
+  'P0001', 'v2_unavailable', 'athlete_change_coach_workout with the kill switch on');
+select pg_temp.expect_error_msg(
+  $q$update public.plans set is_active = false where id = 'b8100000-0000-4000-8000-0000000000b8'$q$,
+  'P0001', 'coach_workouts_present', 'direct plan deactivation with the kill switch on');
+reset role;
+do $$
+begin
+  if exists (select 1 from public.workouts
+             where id = 'b8000002-0000-4000-8000-0000000000b8' and athlete_change is not null)
+     or exists (select 1 from public.coach_athlete_events
+                where client_id = 'b8e00001-0000-4000-8000-0000000000b8')
+     or not exists (select 1 from public.plans where id = 'b8100000-0000-4000-8000-0000000000b8' and is_active) then
+    raise exception 'FAIL: an athlete change with the kill switch on changed something';
+  end if;
+end $$;
+
+update public.runtime_flags set enabled = true, updated_at = now() where key = 'coach_v2';
+
+-- The outbox retries after the switch is back on.
+set local role authenticated;
+select pg_temp.act_as('bbbbbbbb-0000-4000-8000-00000000000b');
+select pg_temp.expect_count(
+  $q$select 1 where public.athlete_change_coach_workout('b8000002-0000-4000-8000-0000000000b8', 'skip', null,
+     'b8e00001-0000-4000-8000-0000000000b8') = 'changed'$q$, 1, 'flag back on: the queued skip lands');
+reset role;
+
+update public.runtime_flags set enabled = false, updated_at = now() where key = 'coach_v2';
+
+-- Plan replacement is not gated: the athlete acknowledges both coach rows.
+set local role authenticated;
+select pg_temp.act_as('bbbbbbbb-0000-4000-8000-00000000000b');
+select public.athlete_replace_training_plan('bbbbbbbb-0000-4000-8000-00000000000b',
+  jsonb_build_object('title', 'New goal', 'start_date', current_date, 'end_date', current_date + 28, 'total_weeks', 4),
+  jsonb_build_array(jsonb_build_object('week', 1, 'day', to_char(current_date + 1, 'Dy'), 'type', 'easy',
+                                       'distance', 5, 'scheduled_date', current_date + 1)),
+  2);
+-- Ending the link with the switch on still releases the locks.
+select pg_temp.act_as('aaaaaaaa-0000-4000-8000-00000000000a');
+select public.coach_remove_athlete('bbbbbbbb-0000-4000-8000-00000000000b');
+reset role;
+do $$
+begin
+  if exists (select 1 from public.plans where id = 'b8100000-0000-4000-8000-0000000000b8' and is_active)
+     or not exists (select 1 from public.plans
+                    where auth_user_id = 'bbbbbbbb-0000-4000-8000-00000000000b' and is_active and title = 'New goal') then
+    raise exception 'FAIL: athlete_replace_training_plan did not work with the kill switch on';
+  end if;
+  if exists (select 1 from public.workouts
+             where auth_user_id = 'bbbbbbbb-0000-4000-8000-00000000000b' and locked) then
+    raise exception 'FAIL: coach_remove_athlete with the kill switch on did not release the locks';
+  end if;
+end $$;
+
+update public.runtime_flags set enabled = true, updated_at = now() where key = 'coach_v2';
 
 do $$ begin raise notice 'kill_switch: PASS'; end $$;
 

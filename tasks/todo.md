@@ -1,3 +1,167 @@
+## 2026-12-06: P4.3 Plan: My plan and Athletes
+
+Branch `feat/p4-3-plan-athletes`, stacked on P4.2 (`feat/p4-2-coach-today`, PR #288). PR base: that branch.
+Plan: `docs/plans/2026-12-06-phase4-coach-screens.md` row P4.3. Boards: CoachPlanMine, CoachPlanAthletes.
+No data change, no migration. My plan stays the athlete Plan screen, unchanged.
+
+Board to app (assumptions):
+- Groups become one card each, rows inside with a divider: "Needs you" (Behind), "On track", "No plan yet" (No plan yet + Joining). Label + count on top.
+- Row: monogram, name, "2 of 3 this week · Ran today", a chip only when not on track ("Missed 2", "No plan yet", "Joining"), chevron. The mixed-version line stays under the row.
+- Not built (the roster has no such data or it changes behaviour): the Pain chip and doctor note (Coach Today and P4.4 carry pain), the goal line, "See all 12" collapse.
+- The Athletes pill shows the count once the roster loaded: "Athletes · 14".
+
+Files:
+- [ ] NEW `Features/V2/CoachRosterViews.swift`: `CoachRosterSection` (grouping, pure, tested), `CoachRosterGroupCard`, `CoachRosterRow`; `CoachAthletesNavigation` (`@Observable @MainActor`, the Athletes path, reset when the owner changes).
+- [ ] EDIT `Features/CoachMode/CoachAthleteList.swift`: roster uses the new group cards; paused, failure, skeleton, empty, NavigationLink, `coachV2` and `needsLatestApp` unchanged. Old row view removed. DEBUG roster preview loader.
+- [ ] EDIT `Features/CoachMode/CoachTabView.swift`: title "Athletes"; the path comes from `CoachAthletesNavigation`.
+- [ ] EDIT `App/RunSmartLiteAppShell.swift`: owns one `CoachAthletesNavigation`, passes it to both Athletes places, so My plan and back keeps the open athlete.
+- [ ] EDIT `Features/V2/CoachPlanSegmentsView.swift`: optional athlete count on the Athletes pill.
+- [ ] Tests: grouping, row lines and chips, navigation keeps/resets path; default + AX5 renders in `docs/qa/phase4`.
+
+Verify: build, full unit suite (baseline 1668 passed, 0 failed), renders, code-reviewer.
+What could break: the push-to-athlete open (C7.10) and the evening summary pop now write the shared path; a tab switch now keeps the open athlete too (same stack).
+
+## 2026-12-06: P4.2 Coach Today (athletes first, then your run) + plan setup moves to Profile
+
+Branch `feat/p4-2-coach-today` (PR #288), targeting `main` after P4.1 (PR #287) merged.
+Plan: `docs/plans/2026-12-06-phase4-coach-screens.md` (PR #285). Boards: CoachToday, CoachTodayOwn, AuCoachToday.
+No data change, no migration. Coach v2 gate unchanged: with v2 off a coach's Today is the athlete Today, as now.
+
+Groups (assumption, the boards draw "need you" and "On track" only):
+- Needs you today = Pain or something off, Missed today, Missed yesterday, Behind this week. Always open.
+- Check in = New to review, No plan yet. Open.
+- On track = On track, Rest today. Collapsed row with a count.
+- Runs failed: one "Athletes" group, as now.
+
+Files:
+- [x] EDIT `Services/Coach/CoachTodaySnapshot.swift`: `CoachTodaySection` (needsYou, checkIn, onTrack, athletes) over the existing groups; row `weekLine` "0 of 3 this week, missed Tue"; day letter per day.
+- [x] EDIT `Features/CoachMode/CoachTodayView.swift`: three sections, day letters over the dots, words line, Quiet 3 days as a pill inside the card (praise tags stay under it).
+- [x] NEW `Features/V2/CoachTodaySection.swift`: the athletes block for the Today tab (refresh, 5 min check, analytics, push filter), plus "Set up coaching in Profile" card while no plan mode is saved.
+- [x] EDIT `Features/Today/TodayTabView.swift`: coach + v2 on: athletes block first; then "Your run" and the athlete Today, only if the coach has a plan of their own.
+- [x] EDIT `Features/CoachMode/CoachAthleteList.swift`, `CoachTabView.swift`: Today leaves the Athletes screen (roster + invite stay); plan-mode picker and group form leave it.
+- [x] NEW `Features/V2/CoachingSetupSection.swift` + EDIT `Features/Profile/ProfileTabView.swift`: "Coaching" section with the plan-mode question and group plan settings.
+- [x] EDIT `App/RunSmartLiteAppShell.swift`: coach pushes and the evening summary open Today (where Coach Today now lives).
+- [x] Tests: section mapping, week line, router targets; AX5 + default renders in `docs/qa/phase4`.
+
+Verify: build, full unit suite (baseline 1660 passed, 0 failed), renders, simulator smoke test.
+## 2026-12-03: C8.15 Athlete skips or moves a coach-set workout (D1)
+
+Stacked on C8.4 (PR #275, branch `claude/c84-coach-edit-workouts`). Draft PR with that base.
+Spec: v1.3 C8.15 AC1-7, UX spec §C.5 P3, G2. Canvas: WorkoutCoach and AthleteConfirm boards.
+RPC (live since Batch C, 2026-12-02): `athlete_change_coach_workout(p_id uuid, p_action text, p_new_date date default null, p_request_id uuid default null) → text` ('changed' / 'duplicate'), `supabase/migrations/20261127110000_coach_plan_locks.sql:454`. Errors: `invalid_action`, `bad_request_id` (22023), `link_inactive`, `workout_not_locked`, `v2_unavailable` (P0001), `workout_not_found` (P0002), `workout_not_editable` (past or completed row, or a past new date), `invalid_workout` detail `date` (same day or > today + 366), `date_taken`. No migration, no deploy.
+
+Revision: the RPC takes no `p_revision` and athlete changes don't bump `coach_revision`. So the app checks it itself, the C8.4 way: the row's `coach_revision` and day as the athlete saw them travel with the change; right before the RPC the app reads the row (owner RLS). Changed revision, day or a missing row → "{Coach} just changed this workout." and a reload, nothing sent. A small window between that read and the RPC stays (documented).
+
+Copy (spec AC2 wins over the canvas "Move it anyway?" title; canvas wins for button labels, it is newer):
+- Buttons "Skip this one" / "Move to a day"; caption "{Coach} sees any change. Distance and pace are {Coach}'s call."
+- Confirm "Change it anyway?" / "{Coach} set this workout. {Coach} will see the change." / "Skip it" or "Move to {Friday}" / "Keep it".
+- Toast "Skipped · {Coach} will see it" or "Moved to {Fri} · {Coach} will see it" + Undo, 5 s. Athlete tag "Changed by you". Coach tag "Changed by {Athlete}" (+ " · moved from {Tue}" or " · skipped").
+
+Files:
+- [x] NEW `Services/Coach/AthleteCoachWorkoutChange.swift`: params (all keys encoded), `AthleteCoachWorkoutServing` (+ Supabase, revision read), error map, copy, `AthleteCoachWorkoutChanges` (`@Observable @MainActor`): 5 s hold with Undo, then send; a network failure stays in a UserDefaults outbox with the same `p_request_id` (the RPC answers 'duplicate' on a retry). Flushed on foreground.
+- [x] NEW `Features/V2/AthleteCoachWorkoutChangeViews.swift`: actions block, free-day picker (today to +27, days with any workout not offered, AC7), confirm alert, undo toast.
+- [x] EDIT `Features/Shared/WorkoutPlanActions.swift`: `athleteCoachSet(…)` items on the same component (founder decision C8.4: no second menu).
+- [x] EDIT `Features/Secondary/SecondaryFlowView.swift` (`WorkoutDetailScaffold`): coach-set future row on a v2 gate shows the block under the lock reply. Solo athletes: no change.
+- [x] EDIT `Models/RunSmartModels.swift`, `RunSmartSupabaseClient.swift` (`DBWorkout`), `TrainingPlanRepository.swift`: `coach_revision`, `athlete_change`, `original_date`.
+- [x] EDIT `Features/V2/CoachLockViews.swift`: "Changed by you".
+- [x] EDIT `Features/CoachMode/CoachAthleteDetail.swift`: "Changed by {Athlete}" on the coach's workout card (v2 read already returns both columns).
+- [x] EDIT `Services/Analytics/CoachV2Analytics.swift`: `athlete_changed_coach_workout(action)`.
+- [x] EDIT `Services/Supabase/SupabaseRunSmartServices.swift`: refresh after a change (cache, Watch export, plan notice). `App/RunSmartLiteAppShell.swift`: flush on foreground.
+
+Verify:
+- [x] Unit tests: params encoding, error map, revision check (stale revision, moved day, missing row → nothing sent), hold/undo/fire, outbox keeps request id, duplicate = saved, free-day list, copy, tags.
+- [x] Full suite on iPhone 17 sim; screenshot test of the confirm flow.
+- [x] One `code-reviewer` agent (Tier 1). Draft PR.
+
+- Review fixes (code-reviewer, 2026-12-03): picker closes before the confirm opens (400 ms, as C8.4); a "row changed" failure hides the stale actions and keeps the message.
+- [ ] Hand test with real phones (athlete skips and moves, coach sees "Changed by {Athlete}").
+
+What could break: `DBWorkout` decode (new columns read with `try?`); a skipped workout still shows as today's run (the athlete may still run it; not changed here). Today's card keeps hiding "Skip" on coach rows; the actions live on the workout detail.
+
+## 2026-12-03 — C8.4 Coach edits, moves and deletes upcoming workouts (built, draft PR, not merged)
+
+Founder yes to start C8.4 (relayed 2026-12-03). Founder yes 2026-12-03: add a NEW read RPC as an unapplied migration file in this PR. Do not change v1. Applying it to production needs a separate yes.
+Stacked on C8.2 (PR #273, branch `claude/c82-coach-add-workout-97fbbd`). Open this PR with base = that branch.
+Spec: v1.3 C8.4 AC1-7, UX spec §B.6, §B.11 C8.4. Canvas: https://claude.ai/artifact/DNPfdk7mRTW3fwxBRYt9nH row 4 (Main: athlete plan with "Set by you" lock tags; ChipMenu: Edit / Move to / Delete; Swap / Replace sheet).
+
+Why the migration: `coach_update_workout`, `coach_move_workout` and `coach_delete_workout` need `p_revision` = the row's `coach_revision`. `coach_get_athletes_workouts` (v1) returns no revision, source or locked, and RLS `workouts_owner_access` blocks coach reads (checked in production 2026-12-03, read-only).
+
+- [x] Migration file (unapplied): `supabase/migrations/<ts>_coach_get_athletes_workouts_v2.sql`. Copy v1's body and consent checks from `20261122120000_workout_adherence_state.sql` (latest v1), add `source, locked, coach_edited, coach_revision, workout_structure, intensity, athlete_change, original_date`. Same grants as v1. Rollback file in `supabase/rollback/`. Run `scripts/check_migrations.py`. Mirror to web repo later.
+- [x] `CoachReadService`: try v2, fall back to v1 on PGRST202 (then the coach screens are read-only, no Edit/Move/Delete).
+- [x] `CoachWorkoutService`: update / move / delete params and calls; map `edit_conflict` (40001), `workout_not_editable` (completed: "{Athlete} already ran this workout, so it can't be changed."), `date_taken`.
+- [x] Editor edit mode: header "Edit {weekday}'s workout", prefill from the row, AI row shows "Saving makes this your workout. RunSmart won't change it." (use `RunSmartBrand.appName`).
+- [x] Day chip / day detail menu: Edit, Move to… (B5 date picker), Delete (B7 confirm; group athlete adds "Only {Athlete}'s plan changes.").
+- [x] B6 on an occupied day (Replace built; Swap built but off: founder decision 2026-12-03, C8.4 ships Replace only): Swap days / Replace it / Cancel; past or completed occupants not offered.
+- [x] 5 s "… · Undo" toast for move, delete, swap: no RPC until it expires (AC4).
+- [x] B11 on `edit_conflict`: "This workout changed on another phone." with Load latest / Keep mine.
+- [x] Coach rows: "Set by you" lock tag from v2 `locked`.
+- [x] Athlete side: "Edited by {Coach}" permanent tag when `coach_edited`; deleted day shows "Rest (from {Coach})"; 48 h "Updated" pill (AC7).
+- [x] Tests, full suite on iPhone 17 sim, screenshots, one code-reviewer agent, draft PR.
+- Open question to raise before coding Swap: no swap RPC exists; a swap is two moves through a free day, which can fail halfway. Ask the founder whether to ship Swap or only Replace in C8.4.
+- Build notes (2026-12-03): the server keeps one row per day and a delete leaves a coach rest row, so Replace, Swap and "move onto a rest day" are two RPCs each (update the target row with the workout's fields, then delete or update the other). A failed second call shows "Only part of the change saved. Check both days." and reloads. Swap is the same shape, built, hidden behind `offersSwap`.
+- Not built: offline queue for edit / move / delete (they need the live revision; an offline save shows "Couldn't save. Try again"). VoiceOver keeps the undo toast for 5 s, not until dismissed (§B.9 [ASSUMPTION]). The 48 h "Updated" pill reads `workouts.updated_at`, which any write to a coach row bumps (fine for unrun rows; completed rows never show it).
+
+## 2026-12-03 — C8.2 Coach creates a simple workout (founder OK 2026-12-03, built)
+
+Spec: `docs/coach-mode/v2/coach-experience-v2-full-plan-v1.3.md` C8.2 (AC1-7), UX spec §B.4, §B.8 (B2 row), §B.11 C8.2.
+RPC: `coach_create_workout(p_athlete, p_id, p_date, p_type, p_distance, p_duration, p_pace, p_notes, p_workout_structure, p_intensity) → integer`. Checked live in production 2026-12-03 (read-only): signature matches `supabase/migrations/20261127100000_coach_workout_locks.sql:414`. No migration, no deploy.
+
+Files:
+- [x] NEW `IOS RunSmart app/Services/Coach/CoachWorkoutService.swift`
+  - `CoachWorkoutDraft` (date, type, target distance/time, pace from/to, note) with the exact §B.4 validation strings.
+  - Type map: Easy→`easy`, Long→`long`, Tempo→`tempo`, Intervals→`intervals`, Recovery→`recovery`, Race→`race-pace`, Rest→`rest`.
+  - Target: distance → `p_distance` km, `p_duration` null. Time → `p_distance` 0, `p_duration` minutes. Rest → 0 / null / null.
+  - Text summary first in `notes` for old clients (AC4): "Easy · 6 km · 5:00–5:30 /km", blank line, then the coach's note.
+  - `CoachWorkoutServing` protocol + Supabase impl + mock. Error map: network → queued; `link_inactive`/`not_coach` → link ended; `v2_unavailable` → needs latest app; `date_taken`, `workout_not_editable`, `no_active_plan`, `invalid_*`, missing RPC → "Couldn't save. Try again" style copy.
+  - `CoachWorkoutOutbox` (`@Observable @MainActor`), UserDefaults, same pattern as `CoachFeedbackOutbox`: client UUID as `p_id`, so a retry never makes a second row. Flushed where feedback flushes (`CoachAthleteList.swift:273`).
+- [x] NEW `IOS RunSmart app/Features/CoachMode/CoachWorkoutEditorView.swift`: B2 sheet "New workout for {Athlete}". Fields and defaults per §B.4, Save disabled until valid, Rest hides target and pace, today warning (AC5), "Discard changes?" on swipe-down, offline toast (AC3), link-ended banner with Discard (AC6). Editor model is `@Observable @MainActor`.
+- [x] EDIT `Features/CoachMode/CoachAthleteDetail.swift`:
+  - "Add workout" button under "This week" (date picker covers today to +27), and on the day detail of an empty future day (AC1). Occupied days show no Add (Edit comes in C8.4).
+  - Queued workouts show on their day with a clock glyph and "Waiting to sync" (AC3).
+  - AC7: athlete not v2 (`coach_v2_roster_status`) → button disabled with "{Athlete} needs the latest RunSmart" (brand via `RunSmartBrand.appName`).
+- [x] EDIT `Services/Supabase/RunSmartSupabaseClient.swift` (`DBWorkout`: decode `coach_edited`), `Models/RunSmartModels.swift` (`WorkoutSummary.fromCoach`), `TrainingPlanRepository.swift:1635` mapping.
+- [x] EDIT athlete rows: `Features/Secondary/SecondaryFlowView.swift:428` and the Today card (`Features/Today/TodayTabView.swift` ~1067): coach-created row shows "From {Coach}" (lock glyph kept); other locked rows keep "Set by {Coach}". New copy in `CoachLockCopy`.
+- [x] Analytics: `coach_workout_saved(action: create, has_steps: false)` via `CoachV2Analytics`.
+- No tab or Coach-tab layout change. No new dependency.
+
+Verify:
+- [x] Unit tests (new `CoachWorkoutServiceTests.swift`): validation strings and bounds, Rest hides fields, type and target mapping, text summary, params encode every key, outbox retry keeps the same id, error mapping, link-ended drop.
+- [x] `xcodebuild test -scheme "IOS RunSmart app"` on iPhone 17 simulator, reusing existing DerivedData.
+- [x] Simulator smoke: editor rendered on iPhone 17 sim via `CoachWorkoutEditorScreenshotTests` (default, invalid + today, rest, pending rows). Not driven through a signed-in coach session.
+- [x] One `code-reviewer` agent review (Tier 1). Draft PR.
+
+What could break:
+- `DBWorkout` decode: `coach_edited` read with `try?`, so a row without it stays valid.
+- Server checks the athlete's today in their time zone; the phone uses the coach's. A near-midnight date can come back `workout_not_editable`, shown as "Pick today or a later day".
+- Coach side can't show the lock glyph on synced coach rows: `coach_get_athletes_workouts` doesn't return `source`/`locked`. Needs a read-RPC change later (C8.9), not in this story.
+- Athlete push: none from the app. The digest (C8.16) sends it once deployed.
+
+Decided by founder 2026-12-03: pace range. The table has one `pace` column, so: keep the two wheels from §B.4, store the midpoint in `pace` (the live-run guide uses one target), and write the full range in the text summary.
+- [ ] Hand test with real phones (coach iPhone 17, athlete iPhone 13): add a workout, athlete sees "From {Coach}" after refresh.
+- [ ] Next stories, each after founder yes: C8.4 (edit, move, delete), then C8.15 (athlete skip/move).
+
+## 2026-11-22 — Debrief event + debug compare (Apple membership plan PR 3)
+
+- [x] `RunDebriefPipeline` reports each attempt (generator, outcome, latency, error type) through a `report` closure.
+- [x] PostHog `run_debrief_generated` once per debrief: `source`, `latency_ms`, `on_device_opted_in`, `on_device_ready`, `on_device_unavailable_reason`, `on_device_outcome`, `on_device_latency_ms`, `on_device_error_type`, `cloud_outcome`. No debrief text is sent.
+- [x] Debug builds only: when on-device is opted in and ready, run both generators on the same run in the background and append both texts to `Documents/debrief-compare.jsonl` for the 10-run rating. Never persisted, never sent.
+- [x] Tests: attempt reports, event properties with a spy, compare line encoding. Full suite.
+- [x] Grok Bot review fixes (2026-11-22): `trigger` on the event; no event on a cancelled debrief; compare only for `live_run` with both generators, once per run id; `RunDebriefGenerating: Sendable`; compare helpers `#if DEBUG`; `RunDebriefSession` seam with tests.
+
+## 2026-11-22 — On-device debrief, opt-in (Apple membership plan PR 2)
+
+Founder chose a Settings toggle on 2026-11-22. Off by default; shown only when the app runs in English and Apple's on-device model is ready. Hebrew users never see it.
+- [x] `Services/Coach/OnDeviceDebriefGenerator.swift`: availability gate (iOS 26, model ready, English), opt-in key, prompt built from `RunDebriefInput` (port of `RUN_DEBRIEF_SYSTEM_PROMPT`), `@Generable` output, 12 s timeout, `source: .onDevice`.
+- [x] `PostRunDebriefModel.Source.onDevice` (`on_device`); `run_debriefs.source` is free text, nothing decodes it.
+- [x] `fetchRunDebrief`: on-device first when opted in and no linked coach, then cloud, then fallback. Guests can get the on-device debrief.
+- [x] Toggle "Post-run summary on this iPhone" in Run preferences (`SecondaryFlowView.swift`, `AudioCuesScaffold`).
+- [x] Badge in `PostRunLearningCard` shows "AI" for any generated debrief.
+- [x] Tests: opt-in off by default, prompt facts and size, source raw value, clipping, Hebrew gate (`-testLanguage he`). Full suite.
+- [ ] See the toggle on a signed-in English iPhone with Apple Intelligence on, then run 10 real debriefs (not possible in the simulator: guest preview needs sign-in).
+- Risk: a linked coach's context only reaches the cloud prompt, so on-device is skipped for coach-linked runners.
+- [x] Grok Bot review fixes (2026-11-22): PostHog flag `runsmart-on-device-debrief` as remote kill switch (off when missing, on in Debug); on-device only for `live_run`; on-device timeout 8 s; caption says it's saved to the account; `generatorPlan` pure function with tests.
+- [ ] Nadav creates the PostHog flag `runsmart-on-device-debrief` when the toggle should appear in App Store builds.
+
 ## 2026-11-19 — Live Activity pace for guided workouts
 
 - [x] Send the current guide step’s target to the existing Live Activity.

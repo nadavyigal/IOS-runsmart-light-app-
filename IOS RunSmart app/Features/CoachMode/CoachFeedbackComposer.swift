@@ -74,6 +74,40 @@ final class CoachFeedbackStore: ObservableObject {
         monitor?.cancel()
         monitor = nil
     }
+
+    // MARK: C7.7 replies (Coach v2 only)
+
+    /// The athlete's replies to this coach's notes. Stays empty unless `enableReplies` was called.
+    @Published private(set) var replies: [CoachFeedbackReply] = []
+    private var replyFetcher: (any CoachFeedbackReplyFetching)?
+
+    /// Turns on the reply read. Called only for a Coach v2 athlete detail, so v2 off makes no reply call.
+    func enableReplies(_ fetcher: any CoachFeedbackReplyFetching = SupabaseCoachFeedbackReplyService()) {
+        replyFetcher = fetcher
+    }
+
+    func replies(for noteID: UUID) -> [CoachFeedbackReply] {
+        replies.filter { $0.feedbackID == noteID }.sorted { $0.createdAt < $1.createdAt }
+    }
+
+    /// Reads the replies. A failed read keeps what was shown.
+    func loadReplies() async {
+        guard let replyFetcher else { return }
+        if let rows = try? await replyFetcher.replies(athleteIDs: [athleteID]) {
+            replies = rows.filter { $0.athleteID == athleteID }
+        }
+    }
+
+    /// The coach saw these replies under their note. Best effort; never blocks the screen.
+    func markRepliesRead(_ shown: [CoachFeedbackReply]) async {
+        guard let replyFetcher else { return }
+        let unread = shown.filter { $0.readAt == nil }.map(\.id)
+        guard !unread.isEmpty, (try? await replyFetcher.markRead(replyIDs: unread)) != nil else { return }
+        let now = Date()
+        for id in unread {
+            if let index = replies.firstIndex(where: { $0.id == id }) { replies[index].readAt = now }
+        }
+    }
 }
 
 // MARK: - Composer model
@@ -283,7 +317,7 @@ struct CoachFeedbackComposer: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
                 Text(model.editing == nil ? "Feedback for \(model.athleteName)" : "Edit feedback")
-                    .font(.headingMD)
+                    .font(.headingMDScaled)
                     .foregroundStyle(Color.textPrimary)
                     .accessibilityAddTraits(.isHeader)
                 Spacer()
@@ -332,7 +366,7 @@ struct CoachFeedbackComposer: View {
                 }
             } label: {
                 if model.status == .sending {
-                    ProgressView().tint(Color.black)
+                    ButtonSpinner()
                 } else {
                     Text(model.editing == nil ? "Send" : "Save")
                 }
@@ -376,7 +410,7 @@ struct CoachFeedbackComposer: View {
         ForEach(CoachFeedbackText.chips, id: \.self) { chip in
             Button { model.insertChip(chip) } label: {
                 Text(chip)
-                    .font(.bodyMD)
+                    .font(.bodyMDScaled)
                     .foregroundStyle(Color.accentPrimary)
                     .padding(.horizontal, 12)
                     .frame(minHeight: 44)
@@ -393,21 +427,21 @@ struct CoachFeedbackComposer: View {
         switch model.status {
         case .sent:
             Text(CoachFeedbackCopy.sent(model.athleteName))
-                .font(.bodyMD).foregroundStyle(Color.accentSuccess)
+                .font(.bodyMDScaled).foregroundStyle(Color.accentSuccessText)
         case .notSent:
             HStack {
-                Text(CoachFeedbackCopy.notSent).font(.bodyMD).foregroundStyle(Color.textPrimary)
+                Text(CoachFeedbackCopy.notSent).font(.bodyMDScaled).foregroundStyle(Color.textPrimary)
                 Spacer()
                 Button("Retry") { Task { if let note = await model.send() { onSaved(note); dismiss() } } }
                     .foregroundStyle(Color.accentPrimary)
             }
         case .rejected:
-            Text(CoachFeedbackCopy.rejected).font(.bodyMD).foregroundStyle(Color.textPrimary)
+            Text(CoachFeedbackCopy.rejected).font(.bodyMDScaled).foregroundStyle(Color.textPrimary)
         case .conflict:
-            Text(CoachFeedbackCopy.conflict).font(.bodyMD).foregroundStyle(Color.textPrimary)
+            Text(CoachFeedbackCopy.conflict).font(.bodyMDScaled).foregroundStyle(Color.textPrimary)
         case .revoked:
             Text(CoachFeedbackCopy.left(model.athleteName))
-                .font(.bodyMD).foregroundStyle(Color.textPrimary)
+                .font(.bodyMDScaled).foregroundStyle(Color.textPrimary)
         case .idle, .sending:
             EmptyView()
         }
@@ -528,7 +562,7 @@ struct CoachFeedbackBody: View {
             ForEach(Array(CoachFeedbackText.paragraphs(text).enumerated()), id: \.offset) { _, paragraph in
                 let rtl = CoachFeedbackText.isRightToLeft(paragraph)
                 Text(verbatim: paragraph)
-                    .font(.bodyMD)
+                    .font(.bodyMDScaled)
                     .foregroundStyle(Color.textPrimary)
                     .multilineTextAlignment(.leading)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -549,7 +583,7 @@ struct CoachFeedbackNoteRow: View {
                     Text(verbatim: "You · " + CoachMetricFormat.isolate(Self.relative(note.createdAt)))
                     if note.editedAt != nil { Text("Edited") }
                 }
-                .font(.labelLG)
+                .font(.labelLGScaled.weight(.semibold))
                 .foregroundStyle(Color.textSecondary)
                 CoachFeedbackBody(text: note.text)
             }
@@ -585,6 +619,11 @@ struct CoachFeedbackSection: View {
                 CoachFeedbackNoteRow(note: note) {
                     if let request = CoachFeedbackRequest.edit(note, weekStart: weekStart) { open(request) }
                 }
+                let replies = store.replies(for: note.id)
+                if !replies.isEmpty {
+                    CoachFeedbackRepliesList(replies: replies, athleteName: store.athleteName)
+                        .task(id: replies.map(\.id)) { await store.markRepliesRead(replies) }
+                }
             }
             Button {
                 switch target {
@@ -593,11 +632,45 @@ struct CoachFeedbackSection: View {
                 }
             } label: {
                 Label(buttonTitle, systemImage: "square.and.pencil")
-                    .font(.buttonLabel)
+                    .font(.buttonLabelScaled)
                     .foregroundStyle(Color.accentPrimary)
                     .frame(minHeight: 44)
             }
             .buttonStyle(.plain)
         }
+    }
+}
+
+/// C7.7 AC4: the athlete's replies under the coach's note, in the day detail and week note.
+/// The coach answers by writing a new note (one level only).
+struct CoachFeedbackRepliesList: View {
+    let replies: [CoachFeedbackReply]
+    let athleteName: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            ForEach(replies) { reply in
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(verbatim: FeedbackReplyCopy.athlete(athleteName, time: FeedbackReplyFormat.time(reply.createdAt)))
+                        .font(.labelLGScaled.weight(.semibold))
+                        .foregroundStyle(Color.textSecondary)
+                    // Verbatim, in the athlete's own direction.
+                    Text(verbatim: reply.text)
+                        .font(.bodyMDScaled)
+                        .foregroundStyle(Color.textPrimary)
+                        .naturalTextDirection(reply.text)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .padding(10)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .overlay(alignment: .leading) {
+                    Rectangle().fill(Color.accentPrimary.opacity(0.5)).frame(width: 2)
+                }
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("coach-feedback-reply")
+            }
+        }
+        .padding(.leading, 12)
     }
 }

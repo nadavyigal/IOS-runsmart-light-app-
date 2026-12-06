@@ -11,13 +11,25 @@ private enum CoachTodayItem: Identifiable {
     case offlineStrip(Date?)
     case refreshFailed(Date?)
     case runsBanner
+    /// C7.4: the flags read failed (UX spec A.5, partial data).
+    case flagsBanner
+    /// C7.4: "Marked handled · Undo" for 5 s after Mark handled.
+    case handledToast(UUID)
+    /// C7.4: a queued Mark handled the server refused because the link ended.
+    case actionFailed(UUID)
     case header(title: String, summary: String?, detail: String?)
+    /// C7.10 T6: the push pre-permission card, once, under the header.
+    case pushPrimer
     case skeleton(Int)
     case errorNoCache
     case empty
-    case groupHeader(CoachTodayGroup, total: Int)
+    case groupHeader(CoachTodaySection, total: Int)
     case row(CoachTodayRow)
-    case showAll(CoachTodayGroup, total: Int)
+    case showAll(CoachTodaySection, total: Int)
+    /// C7.6 T2: "Missed today · {n}" with ✕ "Show all".
+    case filterChip(String)
+    /// C7.6 T2: everyone on the 20:00 list has logged a run since.
+    case filterEmptied
 
     var id: String {
         switch self {
@@ -25,28 +37,38 @@ private enum CoachTodayItem: Identifiable {
         case .offlineStrip: "offline"
         case .refreshFailed: "refresh-failed"
         case .runsBanner: "runs-banner"
+        case .flagsBanner: "flags-banner"
+        case .handledToast: "handled-toast"
+        case .actionFailed(let id): "action-failed-\(id.uuidString)"
         case .header: "header"
+        case .pushPrimer: "push-primer"
         case .skeleton(let index): "skeleton-\(index)"
         case .errorNoCache: "error"
         case .empty: "empty"
         case .groupHeader(let group, _): "group-\(group.rawValue)"
         case .row(let row): "row-\(row.id.uuidString)"
         case .showAll(let group, _): "show-all-\(group.rawValue)"
+        case .filterChip: "filter-chip"
+        case .filterEmptied: "filter-emptied"
         }
     }
 }
 
-/// Rows shown in a group before "Show all {n}" (UX spec A.7 item 10).
+/// Rows shown in a section before "Show all {n}" (UX spec A.7 item 10).
 let coachTodayGroupLimit = 8
 
 struct CoachTodayView: View {
     @ObservedObject var model: CoachAthleteListModel
+    /// C7.4: the Mark handled queue, for its toast. The same store the model reads.
+    @ObservedObject var flagStore: CoachFlagStore = .shared
+    /// C7.10: T6 shows while the registrar asks for it (never with v2 off).
+    @ObservedObject var pushRegistrar: RemotePushRegistrar = .shared
     var onShareInvite: (() -> Void)?
     let open: (CoachTodayRow) -> Void
     let retry: () async -> Void
 
-    @State private var expandedGroups: Set<CoachTodayGroup> = []
-    @State private var fullGroups: Set<CoachTodayGroup> = []
+    @State private var expandedGroups: Set<CoachTodaySection> = []
+    @State private var fullGroups: Set<CoachTodaySection> = []
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.locale) private var locale
 
@@ -72,12 +94,29 @@ struct CoachTodayView: View {
             list.append(model.offline ? .offlineStrip(model.updatedAt) : .refreshFailed(model.updatedAt))
         }
         if !snapshot.runsLoaded { list.append(.runsBanner) }
+        if !snapshot.flagsLoaded { list.append(.flagsBanner) }
+        list += flagStore.failedAthletes.map { .actionFailed($0) }
+        if let toast = flagStore.toastFlagID { list.append(.handledToast(toast)) }
         list.append(.header(
             title: snapshot.headerTitle(locale: locale), summary: snapshot.summaryLine, detail: snapshot.caughtUpDetail
         ))
+        if pushRegistrar.showsCoachPrimer { list.append(.pushPrimer) }
         guard snapshot.athleteCount > 0 else { return list + [.empty] }
 
-        let groups = snapshot.groups
+        if let filter = model.todayFilter {
+            // T2 (C7.6 AC5): the summary's list only, no groups.
+            let missed = snapshot.missedRows(for: filter)
+            list.append(.filterChip(CoachTodayFilterCopy.chip(yesterday: missed.yesterday, count: missed.rows.count)))
+            if missed.rows.isEmpty {
+                if snapshot.runsLoaded { list.append(.filterEmptied) }
+            } else {
+                list += missed.rows.map { .row($0) }
+            }
+            return list
+        }
+
+        // P4.2: Needs you today, Check in, On track.
+        let groups = snapshot.sections
         for group in groups {
             let rows = snapshot.rows(in: group)
             list.append(.groupHeader(group, total: rows.count))
@@ -96,9 +135,9 @@ struct CoachTodayView: View {
         return "Today, " + formatter.string(from: Date())
     }
 
-    /// Groups that need the coach are always open. The others start collapsed, except when a group is
-    /// the only one on screen (nobody has a plan yet), where a collapsed header would leave a blank screen.
-    private func isExpanded(_ group: CoachTodayGroup, onlyGroup: Bool) -> Bool {
+    /// Needs you today and Check in are always open. On track starts collapsed, except when it is the
+    /// only section on screen, where a collapsed header would leave a blank screen.
+    private func isExpanded(_ group: CoachTodaySection, onlyGroup: Bool) -> Bool {
         !group.startsCollapsed || onlyGroup || expandedGroups.contains(group)
     }
 
@@ -112,7 +151,7 @@ struct CoachTodayView: View {
                 model.applyPendingUpdate()
             } label: {
                 Text("New updates · Refresh")
-                    .font(.labelLG)
+                    .font(.labelLGScaled.weight(.semibold))
                     .foregroundStyle(Color.accentPrimary)
                     .padding(.horizontal, 16)
                     .frame(minHeight: 44)
@@ -140,21 +179,54 @@ struct CoachTodayView: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
+        case .flagsBanner:
+            ContentCard {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(RunFlagCopy.flagsFailed).foregroundStyle(Color.textPrimary)
+                    tryAgain
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        case .handledToast(let flagID):
+            Button {
+                flagStore.undo(flagID)
+            } label: {
+                Text(RunFlagCopy.markedHandledToast)
+                    .font(.labelLGScaled.weight(.semibold))
+                    .foregroundStyle(Color.surfaceCard)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 20)
+                    .padding(.vertical, 10)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .background(Color.textPrimary, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint("Undo marks the flag open again")
+        case .actionFailed(let athleteID):
+            Button {
+                flagStore.failedAthletes.removeAll { $0 == athleteID }
+            } label: {
+                strip(RunFlagCopy.actionFailed(athlete: model.athleteName(athleteID) ?? "This athlete"))
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint("Dismisses this message")
         case .header(let title, let summary, let detail):
             VStack(alignment: .leading, spacing: 4) {
                 Text(title)
-                    .font(.headingLG)
+                    .font(.headingLGScaled)
                     .foregroundStyle(Color.textPrimary)
                     .accessibilityAddTraits(.isHeader)
                 if let summary {
-                    Text(summary).font(.bodyLG).foregroundStyle(Color.textPrimary)
+                    Text(summary).font(.bodyLGScaled).foregroundStyle(Color.textPrimary)
                 }
                 if let detail {
-                    Text(detail).font(.bodyMD).foregroundStyle(Color.textSecondary)
+                    Text(detail).font(.bodyMDScaled).foregroundStyle(Color.textSecondary)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityElement(children: .combine)
+        case .pushPrimer:
+            RemotePushCoachPrimerCard(registrar: pushRegistrar)
         case .skeleton:
             skeletonRow
         case .errorNoCache:
@@ -168,7 +240,7 @@ struct CoachTodayView: View {
         case .empty:
             ContentCard {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("No athletes yet").font(.headingMD).foregroundStyle(Color.textPrimary)
+                    Text("No athletes yet").font(.headingMDScaled).foregroundStyle(Color.textPrimary)
                     Text("Share your invite link. Athletes show up here once they join.")
                         .foregroundStyle(Color.textSecondary)
                     if let onShareInvite {
@@ -181,20 +253,67 @@ struct CoachTodayView: View {
         case .groupHeader(let group, let total):
             groupHeader(group, total: total)
         case .row(let row):
-            CoachTodayRowView(
-                row: row, needsLatestApp: model.athletesNeedingUpdate.contains(row.id), open: { open(row) }
-            )
+            VStack(spacing: 6) {
+                CoachTodayRowView(
+                    row: row, needsLatestApp: model.athletesNeedingUpdate.contains(row.id), open: { open(row) },
+                    markHandled: row.flags.isEmpty ? nil : { model.markHandled(row) }
+                )
+                // C7.16: under the row, outside its button, so the praise buttons are their own targets.
+                // P4.2: "Quiet 3 days" is inside the card, so only tags to praise are here.
+                if !row.praiseMilestones.isEmpty {
+                    CoachMilestoneStrip(
+                        athleteName: row.name, milestones: row.praiseMilestones,
+                        isReacted: model.isReacted, hasFailed: model.reactionFailed,
+                        react: { model.react(to: $0, with: $1) }
+                    )
+                }
+            }
+        case .filterChip(let title):
+            filterChip(title)
+        case .filterEmptied:
+            ContentCard {
+                Text(CoachTodayFilterCopy.emptied)
+                    .font(.bodyLGScaled)
+                    .foregroundStyle(Color.textPrimary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .accessibilityIdentifier("coach-today-filter-emptied")
         case .showAll(let group, let total):
             Button {
                 fullGroups.insert(group)
             } label: {
                 Text("Show all \(total)")
-                    .font(.labelLG)
+                    .font(.labelLGScaled.weight(.semibold))
                     .foregroundStyle(Color.accentPrimary)
                     .frame(maxWidth: .infinity, minHeight: 44)
             }
             .buttonStyle(.plain)
         }
+    }
+
+    private func filterChip(_ title: String) -> some View {
+        HStack(spacing: 8) {
+            Text(title)
+                .font(.labelLGScaled.weight(.semibold))
+                .foregroundStyle(Color.textPrimary)
+                .accessibilityAddTraits(.isHeader)
+            Spacer(minLength: 8)
+            Button {
+                model.todayFilter = nil
+            } label: {
+                Label(CoachTodayFilterCopy.showAll, systemImage: "xmark")
+                    .font(.labelLGScaled.weight(.semibold))
+                    .foregroundStyle(Color.accentPrimary)
+                    .padding(.horizontal, 14)
+                    .frame(minHeight: 44)
+                    .background(Color.surfaceElevated, in: Capsule())
+                    .overlay(Capsule().stroke(Color.accentPrimary.opacity(0.5), lineWidth: 1))
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("coach-today-filter-show-all")
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityIdentifier("coach-today-filter-chip")
     }
 
     private var tryAgain: some View {
@@ -205,7 +324,7 @@ struct CoachTodayView: View {
     /// Non-dismissable (UX spec A.5, offline).
     private func strip(_ text: String) -> some View {
         Text(text)
-            .font(.labelLG)
+            .font(.labelLGScaled.weight(.semibold))
             .foregroundStyle(Color.textSecondary)
             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
             .padding(.horizontal, 12)
@@ -213,15 +332,15 @@ struct CoachTodayView: View {
     }
 
     @ViewBuilder
-    private func groupHeader(_ group: CoachTodayGroup, total: Int) -> some View {
+    private func groupHeader(_ group: CoachTodaySection, total: Int) -> some View {
         let title = group.title(count: total)
-        if group.startsCollapsed, total > 0, model.today?.groups.count != 1 {
+        if group.startsCollapsed, total > 0, model.today?.sections.count != 1 {
             let open = expandedGroups.contains(group)
             Button {
                 toggle(group)
             } label: {
                 HStack {
-                    Text(title).font(.headingMD).foregroundStyle(Color.textPrimary)
+                    Text(title).font(.headingMDScaled).foregroundStyle(Color.textPrimary)
                     Spacer()
                     // The chevron mirrors in RTL; "forward" and "down" are direction-neutral names.
                     Image(systemName: open ? "chevron.down" : "chevron.forward")
@@ -235,14 +354,14 @@ struct CoachTodayView: View {
             .accessibilityValue(open ? "Expanded" : "Collapsed")
         } else {
             Text(title)
-                .font(.headingMD)
+                .font(.headingMDScaled)
                 .foregroundStyle(Color.textPrimary)
                 .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                 .accessibilityAddTraits(.isHeader)
         }
     }
 
-    private func toggle(_ group: CoachTodayGroup) {
+    private func toggle(_ group: CoachTodaySection) {
         let change = {
             if expandedGroups.contains(group) { expandedGroups.remove(group) } else { expandedGroups.insert(group) }
         }
@@ -291,7 +410,7 @@ extension CoachTodayDayState {
 extension CoachTodayReason {
     var color: Color {
         switch self {
-        case .missedToday, .missedYesterday: Color.accentHeart
+        case .pain, .somethingOff, .missedToday, .missedYesterday: Color.accentHeart
         case .behind: Color.accentEnergy
         case .reply, .newRun, .changedGoal, .changedWorkout: Color.accentPrimary
         }
@@ -302,6 +421,8 @@ struct CoachTodayRowView: View {
     let row: CoachTodayRow
     var needsLatestApp = false
     let open: () -> Void
+    /// C7.4: set only on rows with open flags (UX spec A.3 item 8).
+    var markHandled: (() -> Void)?
     @Environment(\.dynamicTypeSize) private var size
     /// The day the adjustable dots strip is on. Nil until the coach swipes up or down.
     @State private var steppedDay: Int?
@@ -316,7 +437,7 @@ struct CoachTodayRowView: View {
             ContentCard {
                 HStack(alignment: .top, spacing: 12) {
                     Text(LeaveCoachCopy.monogram(for: row.name))
-                        .font(.labelLG)
+                        .font(.labelLGScaled.weight(.semibold))
                         .foregroundStyle(Color.accentPrimary)
                         .frame(width: 44, height: 44)
                         .background(Color.surfaceElevated, in: Circle())
@@ -327,18 +448,27 @@ struct CoachTodayRowView: View {
                         }
                     VStack(alignment: .leading, spacing: 6) {
                         nameAndChip
+                        if let preview = row.flagPreview {
+                            // The athlete's own words, coach-only, in their own direction (C7.15).
+                            Text(verbatim: preview)
+                                .font(.bodyMDScaled)
+                                .foregroundStyle(Color.textPrimary)
+                                .naturalTextDirection(preview)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
                         Text(row.todayLine)
-                            .font(.bodyMD)
+                            .font(.bodyMDScaled)
                             .foregroundStyle(Color.textSecondary)
                             .fixedSize(horizontal: false, vertical: true)
                         if needsLatestApp {
                             // Same mixed-version line as the roster (C7.0 AC6).
-                            Text("Effort, notes and flags aren't available. \(row.name) needs the latest RunSmart.")
-                                .font(.bodyMD)
+                            Text(CoachAthleteUpdateCopy.needsUpdate(row.name))
+                                .font(.bodyMDScaled)
                                 .foregroundStyle(Color.textSecondary)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                         daysLine
+                        if row.isQuiet { quietPill }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
@@ -361,12 +491,26 @@ struct CoachTodayRowView: View {
         }
         .accessibilityAction(named: "Open \(row.name)", open)
         .accessibilityAction(named: "Write feedback", open)
+        .modifier(MarkHandledActions(markHandled: markHandled))
     }
 
     private var spokenLabel: String {
-        needsLatestApp
-            ? row.spokenSentence + " Effort, notes and flags aren't available. \(row.name) needs the latest RunSmart."
-            : row.spokenSentence
+        var label = row.spokenSentence
+        if needsLatestApp { label += " " + CoachAthleteUpdateCopy.needsUpdate(row.name) }
+        if row.isQuiet { label += " " + CoachTodayRowCopy.quietSpoken }
+        return label
+    }
+
+    /// P4.2: "Quiet 3 days · only you see this", inside the card (board CoachToday).
+    private var quietPill: some View {
+        Label(CoachTodayRowCopy.quiet, systemImage: CoachMilestoneKind.quiet3Days.icon)
+            .font(.labelLGScaled.weight(.semibold))
+            .foregroundStyle(Color.textSecondary)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 5)
+            .background(Color.surfaceElevated, in: Capsule())
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.top, 2)
     }
 
     @ViewBuilder
@@ -376,25 +520,25 @@ struct CoachTodayRowView: View {
         layout {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text(row.name)
-                    .font(.bodyLG.weight(.semibold))
+                    .font(.bodyLGScaled.weight(.semibold))
                     .foregroundStyle(Color.textPrimary)
                 if let newLabel = row.newLabel {
                     // Pairs with the dot on the monogram (UX spec A.3 item 4).
                     Text(newLabel)
-                        .font(.labelSM)
+                        .font(.labelSMScaled)
                         .foregroundStyle(Color.accentPrimary)
                         .fixedSize()
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            if let reason = row.reason {
+            if let reason = row.reason, let chip = row.chipText {
                 // Icon plus text: the chip never relies on color.
-                Label(reason.chip, systemImage: reason.icon)
-                    .font(.labelLG)
-                    .foregroundStyle(reason.color)
+                Label(chip, systemImage: reason.icon)
+                    .font(.labelLGScaled.weight(.semibold))
+                    .foregroundStyle(Color.chipText(for: reason.color))
                     .padding(.horizontal, 8)
                     .padding(.vertical, 6)
-                    .background(reason.color.opacity(0.12), in: Capsule())
+                    .background(reason.color.opacity(0.16), in: Capsule())
             }
         }
     }
@@ -411,32 +555,63 @@ struct CoachTodayRowView: View {
     private var daysLine: some View {
         if textOnlyDays {
             VStack(alignment: .leading, spacing: 2) {
-                Text(row.daysSummaryText).font(.bodyMD).foregroundStyle(Color.textPrimary)
+                Text(row.daysSummaryText).font(.bodyMDScaled).foregroundStyle(Color.textPrimary)
                 progress
             }
         } else {
-            let layout = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
-                : AnyLayout(HStackLayout(alignment: .center, spacing: 8))
-            layout {
+            // P4.2: the week in words on its own line, then the days, so the letters never get squeezed.
+            VStack(alignment: .leading, spacing: 6) {
+                progress
                 // Oldest at the leading edge, today at the trailing edge. An HStack mirrors in RTL.
                 HStack(spacing: 6) {
                     ForEach(row.days) { day in
-                        Image(systemName: day.state.glyph)
-                            .font(.system(size: 15, weight: day.state == .planned ? .heavy : .semibold))
-                            .foregroundStyle(day.state.color)
-                            .frame(width: 20, height: 20)
+                        VStack(spacing: 2) {
+                            Text(verbatim: day.letter)
+                                .font(.system(size: 11, weight: .bold))
+                                .foregroundStyle(day.id == row.days.last?.id ? Color.accentPrimary : Color.textSecondary)
+                                .fixedSize()
+                            Image(systemName: day.state.glyph)
+                                .font(.system(size: 15, weight: day.state == .planned ? .heavy : .semibold))
+                                .foregroundStyle(Color.chipText(for: day.state.color))
+                                .frame(width: 20, height: 20)
+                        }
+                        .frame(width: 20)
                     }
                 }
-                if !stacked { Spacer(minLength: 8) }
-                progress
+                .fixedSize()
             }
         }
     }
 
     @ViewBuilder
     private var progress: some View {
-        if let text = row.weekProgress {
-            Text(text).font(.labelSM).foregroundStyle(Color.textSecondary)
+        // P4.2: the week in words, "0 of 3 this week, missed Tue".
+        if let text = row.weekLine {
+            Text(text).font(.labelSMScaled).foregroundStyle(Color.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
+/// P4.2 copy for the Coach Today card.
+enum CoachTodayRowCopy {
+    static let quiet = "Quiet 3 days · only you see this"
+    static let quietSpoken = "Quiet 3 days. Only you see this."
+}
+
+/// C7.4: "Mark handled" as a long-press menu item and a VoiceOver custom action, on flag rows only.
+private struct MarkHandledActions: ViewModifier {
+    let markHandled: (() -> Void)?
+
+    func body(content: Content) -> some View {
+        if let markHandled {
+            content
+                .contextMenu {
+                    Button(RunFlagCopy.markHandled, systemImage: "checkmark.circle", action: markHandled)
+                }
+                .accessibilityAction(named: RunFlagCopy.markHandled, markHandled)
+        } else {
+            content
         }
     }
 }
@@ -447,8 +622,8 @@ struct CoachTodayRowView: View {
 extension CoachTodaySnapshot {
     /// 30 fixture athletes across every group, for the previews and the simulator screenshots.
     static func previewFixture(
-        athletes count: Int = 30, runsLoaded: Bool = true, withNews: Bool = false,
-        now: Date = Date(timeIntervalSince1970: 1_795_000_000)
+        athletes count: Int = 30, runsLoaded: Bool = true, withNews: Bool = false, withFlags: Bool = false,
+        flagsLoaded: Bool = true, withMilestones: Bool = false, now: Date = Date(timeIntervalSince1970: 1_795_000_000)
     ) -> CoachTodaySnapshot {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "Asia/Jerusalem")!
@@ -482,7 +657,9 @@ extension CoachTodaySnapshot {
         }
         return CoachTodaySnapshot.make(
             athletes: athletes, workouts: workouts, runs: runs, runsLoaded: runsLoaded,
-            news: withNews ? previewNews(athletes, now: now) : [:], now: now, week: week,
+            news: withNews ? previewNews(athletes, now: now) : [:],
+            flags: withFlags && flagsLoaded ? previewFlags(athletes, now: now) : [], flagsLoaded: flagsLoaded,
+            milestones: withMilestones ? previewMilestones(athletes) : [:], now: now, week: week,
             locale: Locale(identifier: "en_GB")
         )
     }
@@ -502,6 +679,51 @@ extension CoachTodaySnapshot {
             if let item = patterns[index] { news[athlete.athleteID] = item }
         }
         return news
+    }
+
+    /// C7.16: every tag once, two tags on one athlete, and a milestone on a row that is also urgent.
+    static func previewMilestones(_ athletes: [CoachAthleteSummary]) -> [UUID: [CoachMilestone]] {
+        func make(_ index: Int, _ kinds: [CoachMilestoneKind]) -> (UUID, [CoachMilestone])? {
+            guard athletes.indices.contains(index) else { return nil }
+            let id = athletes[index].athleteID
+            return (id, kinds.map { kind in
+                let target: CoachFeedbackTarget? = kind == .quiet3Days ? nil
+                    : kind == .firstFullWeek ? .week("2026-11-16") : .run(Int64(1000 + index))
+                return CoachMilestone(
+                    athleteID: id, kind: kind, subject: "preview-\(kind.rawValue)", target: target, fallbackTarget: nil
+                )
+            })
+        }
+        let pairs = [
+            make(1, [.firstRun]), make(2, [.firstFullWeek]), make(3, [.longestRun, .firstRun]),
+            make(4, [.quiet3Days]), make(5, [.firstRun]), make(0, [.longestRun])
+        ].compactMap { $0 }
+        return Dictionary(uniqueKeysWithValues: pairs)
+    }
+
+    /// C7.16: the preview milestone that already shows "Reacted".
+    static func previewReacted() -> Set<String> {
+        let id = UUID(uuidString: String(format: "00000000-0000-4000-8000-%012d", 6))!
+        return ["\(id.uuidString.lowercased())|first_run|preview-first_run"]
+    }
+
+    /// C7.4: a pain flag with a note, two flags on one athlete, a run-less "something off" and a deleted run.
+    static func previewFlags(_ athletes: [CoachAthleteSummary], now: Date) -> [CoachRunFlag] {
+        func flag(_ index: Int, _ kind: RunFlagKind, _ note: String?, hoursAgo: Double, runDeleted: Bool = false) -> CoachRunFlag? {
+            guard athletes.indices.contains(index) else { return nil }
+            return CoachRunFlag(
+                id: UUID(uuidString: String(format: "f0000000-0000-4000-8000-%012d", index * 10 + Int(hoursAgo)))!,
+                athleteID: athletes[index].athleteID, runID: runDeleted ? nil : index, runDeleted: runDeleted,
+                kind: kind, note: note, createdAt: now.addingTimeInterval(-hoursAgo * 3600)
+            )
+        }
+        return [
+            flag(0, .pain, "Knee, after Sunday's long run", hoursAgo: 30),
+            flag(3, .off, "Slept badly all week and my legs feel heavy on every easy run so far", hoursAgo: 5),
+            flag(6, .pain, "כאב בשוק השמאלית", hoursAgo: 8),
+            flag(6, .off, nil, hoursAgo: 2),
+            flag(7, .off, nil, hoursAgo: 12, runDeleted: true)
+        ].compactMap { $0 }
     }
 
     private static func previewWorkout(_ id: UUID, _ athlete: UUID, _ date: String, _ seed: Int) -> CoachWorkoutSummary {
@@ -548,6 +770,33 @@ extension CoachTodaySnapshot {
     .background(Color.surfaceBase)
 }
 
+#Preview("Coach Today, pain flags") {
+    ScrollView {
+        LazyVStack(alignment: .leading, spacing: 14) {
+            CoachTodayView(
+                model: CoachAthleteListModel.previewModel(.previewFixture(athletes: 10, withNews: true, withFlags: true)),
+                onShareInvite: nil, open: { _ in }, retry: {}
+            )
+        }
+        .padding(.horizontal, 18)
+    }
+    .background(Color.surfaceBase)
+}
+
+#Preview("Coach Today, milestones") {
+    let snapshot = CoachTodaySnapshot.previewFixture(athletes: 10, withNews: true, withMilestones: true)
+    ScrollView {
+        LazyVStack(alignment: .leading, spacing: 14) {
+            CoachTodayView(
+                model: CoachAthleteListModel.previewModel(snapshot, reacted: CoachTodaySnapshot.previewReacted()),
+                onShareInvite: nil, open: { _ in }, retry: {}
+            )
+        }
+        .padding(.horizontal, 18)
+    }
+    .background(Color.surfaceBase)
+}
+
 #Preview("Coach Today, runs failed") {
     ScrollView {
         LazyVStack(alignment: .leading, spacing: 14) {
@@ -563,9 +812,9 @@ extension CoachTodaySnapshot {
 
 extension CoachAthleteListModel {
     /// A model that already shows `snapshot`. Previews and screenshots only.
-    static func previewModel(_ snapshot: CoachTodaySnapshot) -> CoachAthleteListModel {
+    static func previewModel(_ snapshot: CoachTodaySnapshot, reacted: Set<String> = []) -> CoachAthleteListModel {
         let model = CoachAthleteListModel()
-        model.loadPreview(snapshot)
+        model.loadPreview(snapshot, reacted: reacted)
         return model
     }
 }

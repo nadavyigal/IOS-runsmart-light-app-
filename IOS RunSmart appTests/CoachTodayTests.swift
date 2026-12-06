@@ -294,10 +294,13 @@ final class CoachTodayTests: XCTestCase {
 
     func testReasonPriorityOrder() {
         let order = CoachTodayReason.allCases.sorted { $0.priority < $1.priority }
-        // C7.2 adds the four "new" reasons after the urgent ones (UX spec A.3 item 5).
-        XCTAssertEqual(order, [.missedToday, .missedYesterday, .behind, .reply, .newRun, .changedGoal, .changedWorkout])
+        // C7.4 puts pain and something off first; C7.2 adds the four "new" reasons after the urgent ones
+        // (UX spec A.3 item 5).
+        XCTAssertEqual(order, [.pain, .somethingOff, .missedToday, .missedYesterday, .behind, .reply, .newRun,
+                               .changedGoal, .changedWorkout])
         XCTAssertEqual(CoachTodayReason.allCases.map(\.chip),
-                       ["Missed today", "Missed yesterday", "Behind", "Reply", "New run", "Changed goal", "Changed your workout"])
+                       ["Pain", "Something off", "Missed today", "Missed yesterday", "Behind", "Reply", "New run",
+                        "Changed goal", "Changed your workout"])
     }
 
     func testBehindRuleTwoMissesOrBelowEightyPercent() throws {
@@ -395,10 +398,10 @@ final class CoachTodayTests: XCTestCase {
         XCTAssertEqual(result.groups, [.noPlan])
         XCTAssertNil(result.rows[0].weekProgress)
         XCTAssertEqual(result.rows[0].spokenSentence, "Yoni. Waiting for a plan.")
-        // C7.4 pain and C7.16 milestones: no group exists yet. C7.2 added "New to review", which has no
-        // header without news (CoachSeenStateTests).
-        XCTAssertEqual(CoachTodayGroup.allCases.count, 8)
-        XCTAssertFalse(CoachTodayGroup.allCases.contains { $0.title(count: 1).contains("Pain") })
+        // C7.16 milestones: no group exists yet. C7.2's "New to review" and C7.4's pain group have no header
+        // without news or open flags (CoachSeenStateTests, RunFlagTests).
+        XCTAssertEqual(CoachTodayGroup.allCases.count, 9)
+        XCTAssertFalse(result.groups.contains(.pain))
     }
 
     func testThirtyAthletesFillTheGroupsAndCollapseAtEight() {
@@ -476,7 +479,8 @@ final class CoachTodayTests: XCTestCase {
         let outbox = CoachV2Outbox(
             defaults: UserDefaults(suiteName: "CoachTodayTests-\(UUID().uuidString)")!, repository: seen
         )
-        return CoachAthleteListModel(service: service, rosterStatus: { [:] }, tracker: tracker, seen: seen, outbox: outbox)
+        return CoachAthleteListModel(service: service, rosterStatus: { [:] }, tracker: tracker, seen: seen, outbox: outbox,
+                                     flagStore: .offline())
     }
 
     private func stubWithAthlete() -> StubRead {
@@ -507,7 +511,8 @@ final class CoachTodayTests: XCTestCase {
         XCTAssertNotNil(list.today)
         let week = CoachAthleteWeek(now: now)
         let sixDaysBack = week.calendar.date(byAdding: .day, value: -6, to: week.calendar.startOfDay(for: now))!
-        XCTAssertEqual(stub.workoutWindows.last?.from, min(week.interval.start, sixDaysBack))
+        // C7.16 adds one wide history read (from 2000) for milestones; the 7-day window is still read fresh.
+        XCTAssertTrue(stub.workoutWindows.contains { $0.from == min(week.interval.start, sixDaysBack) })
         XCTAssertEqual(stub.runWindows.last?.from, min(week.interval.start, sixDaysBack))
         XCTAssertEqual(stub.runWindows.count, 1, "one runs call per refresh, no new RPC")
     }
@@ -665,5 +670,115 @@ final class CoachTodayTests: XCTestCase {
         list.trackTodayViewed()
         if let row = CoachTodaySnapshot.previewFixture(athletes: 3).rows.first { list.trackRowOpened(row) }
         XCTAssertTrue(spy.events.isEmpty)
+    }
+}
+
+// MARK: P4.2 Coach Today on the Today tab
+
+extension CoachTodayTests {
+    func testEveryGroupHasItsSection() {
+        let expected: [CoachTodayGroup: CoachTodaySection] = [
+            .pain: .needsYou, .missedToday: .needsYou, .missedYesterday: .needsYou, .behind: .needsYou,
+            .newToReview: .checkIn, .noPlan: .checkIn,
+            .onTrack: .onTrack, .restToday: .onTrack,
+            .athletes: .athletes
+        ]
+        XCTAssertEqual(expected.count, CoachTodayGroup.allCases.count)
+        for group in CoachTodayGroup.allCases {
+            XCTAssertEqual(CoachTodaySection(group), expected[group], "\(group)")
+        }
+        XCTAssertEqual(CoachTodaySection.needsYou.title(count: 2), "Needs you today (2)")
+        XCTAssertEqual(CoachTodaySection.checkIn.title(count: 1), "Check in (1)")
+        XCTAssertEqual(CoachTodaySection.onTrack.title(count: 12), "On track (12)")
+        XCTAssertTrue(CoachTodaySection.onTrack.startsCollapsed)
+        XCTAssertFalse(CoachTodaySection.needsYou.startsCollapsed)
+        XCTAssertFalse(CoachTodaySection.checkIn.startsCollapsed)
+    }
+
+    func testSectionsComeInScreenOrderWithTheirRows() throws {
+        let missing = UUID(), resting = UUID(), steady = UUID(), waiting = UUID()
+        let athletes = [
+            summary(missing, name: "Avi"), summary(resting, name: "Rest"),
+            summary(steady, name: "Steady"), summary(waiting, name: "Wait", plan: false)
+        ]
+        let workouts = [
+            try workout("2026-11-17", athlete: missing),   // missed yesterday
+            try workout("2026-11-18", athlete: steady)     // planned today
+        ]
+        let result = snapshot(athletes, workouts: workouts, now: "2026-11-18T12:00:00Z")
+        XCTAssertEqual(result.sections, [.needsYou, .checkIn, .onTrack])
+        XCTAssertEqual(result.rows(in: CoachTodaySection.needsYou).map(\.name), ["Avi"])
+        XCTAssertEqual(result.rows(in: CoachTodaySection.checkIn).map(\.name), ["Wait"])
+        // On track keeps the group order: on track before rest today.
+        XCTAssertEqual(result.rows(in: CoachTodaySection.onTrack).map(\.name), ["Steady", "Rest"])
+    }
+
+    func testRunsFailedKeepsOneAthletesSection() throws {
+        let result = try snapshot(workouts: [workout("2026-11-17")], runsLoaded: false)
+        XCTAssertEqual(result.sections, [.athletes])
+    }
+
+    func testWeekLineNamesTheMissedDaysAndEachDayHasItsLetter() throws {
+        // Wed 18 Nov, noon. Week Mon 16 to Sun 22 (en_US here starts Monday).
+        let result = try snapshot(
+            workouts: [workout("2026-11-16"), workout("2026-11-17"), workout("2026-11-18")],
+            now: "2026-11-18T12:00:00Z"
+        )
+        let row = result.rows[0]
+        XCTAssertEqual(row.weekProgress, "0 of 3 this week")
+        XCTAssertEqual(row.missedWeekdays, ["Mon", "Tue"])
+        XCTAssertEqual(row.weekLine, "0 of 3 this week, missed Mon and Tue")
+        // The strip is the last 7 days, today last: Thu 12 to Wed 18.
+        XCTAssertEqual(row.days.map(\.letter), ["T", "F", "S", "S", "M", "T", "W"])
+
+        var one = row
+        one.missedWeekdays = ["Tue"]
+        XCTAssertEqual(one.weekLine, "0 of 3 this week, missed Tue")
+        one.missedWeekdays = ["Mon", "Tue", "Wed"]
+        XCTAssertEqual(one.weekLine, "0 of 3 this week, missed Mon, Tue and Wed")
+        one.missedWeekdays = ["Mon", "Tue", "Wed", "Thu"]
+        XCTAssertEqual(one.weekLine, "0 of 3 this week, missed 4 days")
+        one.missedWeekdays = []
+        XCTAssertEqual(one.weekLine, "0 of 3 this week")
+    }
+
+    func testNoWeekLineWithoutAPlanOrRuns() throws {
+        XCTAssertNil(snapshot([summary(plan: false)], workouts: []).rows[0].weekLine)
+        let failed = try snapshot(workouts: [workout("2026-11-17")], runsLoaded: false).rows[0]
+        XCTAssertNil(failed.weekLine)
+        XCTAssertEqual(failed.missedWeekdays, [])
+    }
+
+    func testQuietSitsInTheCardAndPraiseTagsStayUnder() throws {
+        var row = snapshot(workouts: []).rows[0]
+        XCTAssertFalse(row.isQuiet)
+        let quiet = CoachMilestone(athleteID: athleteID, kind: .quiet3Days, subject: "quiet", target: nil, fallbackTarget: nil)
+        let first = CoachMilestone(athleteID: athleteID, kind: .firstRun, subject: "w1", target: .run(1), fallbackTarget: nil)
+        row.milestones = [first, quiet]
+        XCTAssertTrue(row.isQuiet)
+        XCTAssertEqual(row.praiseMilestones, [first])
+    }
+
+    func testCoachPushesOpenWhereCoachTodayLives() {
+        let router = AppRouter(coachModeEnabled: true)
+        // Coach v2 off: no Coach Today, so the athlete list.
+        router.showCoachToday()
+        XCTAssertEqual(router.selectedTab, .coach)
+
+        router.coachTodayOnToday = true
+        router.selectedTab = .report
+        router.showCoachToday()
+        XCTAssertEqual(router.selectedTab, .today)
+
+        router.selectedTab = .report
+        let id = UUID()
+        router.openRemotePush(.coachAthlete(id: id, name: "Yoni", dayISO: "2026-11-17"))
+        XCTAssertEqual(router.selectedTab, .today)
+        XCTAssertEqual(router.pendingCoachDestination?.athleteID, id)
+
+        router.selectedTab = .report
+        router.openRemotePush(.coachTodayMissed(dayISO: nil))
+        XCTAssertEqual(router.selectedTab, .today)
+        XCTAssertNotNil(router.pendingCoachTodayFilter)
     }
 }
