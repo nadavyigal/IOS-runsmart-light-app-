@@ -47,6 +47,13 @@ final class AppRouter: ObservableObject {
     @Published var coachHasOwnPlan = false
     @Published var coachPlanSegment: CoachPlanSegment = .myPlan
 
+    /// Opens the runner's own plan. For a coach with a plan, that is the My plan segment, even when Plan
+    /// is already selected on Athletes; otherwise `PlanTabView` is not mounted and a focus date is lost.
+    func showMyPlan() {
+        coachPlanSegment = .myPlan
+        selectedTab = .plan
+    }
+
     /// Opens the coach's athlete list wherever it lives for this coach.
     func showAthletes() {
         if coachHasOwnPlan {
@@ -132,7 +139,7 @@ final class AppRouter: ObservableObject {
             selectedTab = .today
         case .plan:
             activeSheet = nil
-            selectedTab = .plan
+            showMyPlan()
         case .coachToday:
             activeSheet = nil
             pendingCoachDestination = nil
@@ -168,7 +175,7 @@ final class AppRouter: ObservableObject {
         case .today:
             selectedTab = .today
         case .plan:
-            selectedTab = .plan
+            showMyPlan()
         case .report:
             selectedTab = .report
         }
@@ -233,6 +240,8 @@ struct RunSmartLiteAppShell: View {
     @State private var didPresentMorningCheckin = false
     @State private var isShowingLaunch = !RunSmartDemoMode.isEnabled
     @State private var planNotice: RunSmartPlanNotice?
+    /// P4.1: the newest coach plan lookup. Older answers that arrive late are dropped.
+    @State private var coachPlanLookup = 0
     @State private var planNoticeDismissTask: Task<Void, Never>?
     @State private var pendingOnboardingCompletion: OnboardingProfile?
     @State private var recordingOnboardingFinished = false
@@ -701,11 +710,15 @@ struct RunSmartLiteAppShell: View {
 
     /// P4.1: whether this coach has a plan of their own. Athletes and plain runners skip the check.
     private func refreshCoachOwnPlan() async {
+        // Two lookups can overlap (role change, plan change). Only the newest one may set the answer.
+        coachPlanLookup += 1
+        let lookup = coachPlanLookup
         guard RunSmartFeatures.coachModeEnabled, coachMode.isCoach, !RunSmartDemoMode.isEnabled else {
             router.coachHasOwnPlan = false
             return
         }
         let hasPlan = await !services.isActivePlanConfirmedMissing()
+        guard lookup == coachPlanLookup else { return }
         router.coachHasOwnPlan = hasPlan
         // The tab that holds athletes moved: keep the coach on the athlete list.
         if hasPlan, router.selectedTab == .coach { router.showAthletes() }

@@ -83,6 +83,16 @@ final class CoachModeTests: XCTestCase {
         XCTAssertEqual(router.coachPlanSegment, .athletes)
     }
 
+    func testPlanLinksOpenMyPlanEvenFromAthletes() {
+        let router = AppRouter(coachModeEnabled: true)
+        router.coachHasOwnPlan = true
+        router.showAthletes()
+        XCTAssertEqual(router.coachPlanSegment, .athletes)
+        router.openRemotePush(.plan)
+        XCTAssertEqual(router.selectedTab, .plan)
+        XCTAssertEqual(router.coachPlanSegment, .myPlan)
+    }
+
     func testTabBarDefaultsToTheNonCoachTabs() {
         // A tab bar built without being told the role must never show the Coach tab.
         let bar = CustomTabBar(selectedTab: .constant(.today))

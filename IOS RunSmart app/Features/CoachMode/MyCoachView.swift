@@ -139,7 +139,7 @@ struct MyCoachView: View {
         guard note.isRunNote else {
             router.planFocusDate = note.weekStartDate(calendar: .current)
             router.activeSheet = nil
-            router.selectedTab = .plan
+            router.showMyPlan()
             return
         }
         openTask?.cancel()
