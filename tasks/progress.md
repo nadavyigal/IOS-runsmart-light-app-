@@ -1,3 +1,12 @@
+# 2026-12-07: Release RunSmart 1.2.8 (53): phase 4 + HealthKit background import
+
+Current Phase: Release prep, branch cursor/release-phase4 from main da6ad88 (#293, #294, #274 merged with founder yes).
+Active Story: MARKETING_VERSION 1.2.7 to 1.2.8 and CURRENT_PROJECT_VERSION 52 to 53 in all six build configurations. Release notes in docs/qa/releases/1.2.8/README.md: phase 4 P4.1 to P4.6 (#287, #288, #289, #290, #292, #294) and HealthKit background import (#293). Test script: docs/qa/phase4/TEST-PASS.md.
+Next Recommended Story: Founder yes to merge and upload build 53, then run docs/qa/phase4/TEST-PASS.md on both phones. Follow-up PR for the P4.6 Log a run draft-saved race (CodeRabbit minor, see the 1.2.8 README).
+Blockers: Not archived, not uploaded. Upload waits for founder yes. #297 (own-workout RPC) is not in this release; its migration is not applied.
+Last Validation: Simulator build succeeded (app and extension 1.2.8 (53)). UTC full unit suite on iPhone 17: 1,775 tests, 1,732 passed, 0 failed, 43 skipped.
+Last Updated: 2026-12-07
+
 # 2026-12-07: #274 updated from main after #293 and #294 merged
 
 Current Phase: Phase 4 docs, PR #274 (PRODUCT.md).
