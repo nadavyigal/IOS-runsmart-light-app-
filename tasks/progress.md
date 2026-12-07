@@ -1,3 +1,12 @@
+# 2026-12-07: P4.6 Log a run, an edit during save stays unsaved
+
+Current Phase: Phase 4 follow-up, branch cursor/p4-6-runlog-draft-fix from main ce716d4 (#298 merged).
+Active Story: CodeRabbit minor from #297 (thread on SecondaryFlowView.swift): fields stayed editable while saveManualRun ran, then savedRun was set on the edited draft, so Cancel dropped the newer input without asking. AddRunLogDraft now counts edits; finishSave shows the confirmation only if no edit happened during the save.
+Next Recommended Story: Founder yes to merge. Not in build 53.
+Blockers: Founder decision.
+Last Validation: UTC full unit suite on iPhone 17: 1,776 tests, 1,733 passed, 0 failed, 43 skipped. New test AddSheetTests.testEditDuringRunLogSaveStaysUnsaved.
+Last Updated: 2026-12-07
+
 # 2026-12-07: Release RunSmart 1.2.8 (53): phase 4 + HealthKit background import
 
 Current Phase: Release prep, branch cursor/release-phase4 from main da6ad88 (#293, #294, #274 merged with founder yes).

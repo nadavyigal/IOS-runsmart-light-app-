@@ -146,6 +146,28 @@ final class AddSheetTests: XCTestCase {
         XCTAssertTrue(draft.hasChanges)
     }
 
+    func testEditDuringRunLogSaveStaysUnsaved() {
+        let run = RecordedRun(id: UUID(), source: .runSmart, startedAt: today, endedAt: today.addingTimeInterval(1800),
+                              distanceMeters: 8000, movingTimeSeconds: 1800, averagePaceSecondsPerKm: 225, routePoints: [])
+        let unchanged = AddRunLogDraft(date: today)
+        unchanged.distanceKm = 8
+        unchanged.isSaving = true
+        unchanged.finishSave(run, revision: unchanged.revision)
+        XCTAssertEqual(unchanged.savedRun?.id, run.id, "an unchanged draft gets its confirmation")
+        XCTAssertFalse(unchanged.isSaving)
+        XCTAssertFalse(unchanged.hasChanges)
+
+        let edited = AddRunLogDraft(date: today)
+        edited.distanceKm = 8
+        edited.isSaving = true
+        let revisionAtSave = edited.revision
+        edited.distanceKm = 10
+        edited.finishSave(run, revision: revisionAtSave)
+        XCTAssertNil(edited.savedRun, "the 8 km save does not confirm the 10 km draft")
+        XCTAssertFalse(edited.isSaving)
+        XCTAssertTrue(edited.hasChanges, "Cancel still asks before dropping the 10 km draft")
+    }
+
     func testRestFillCountsOnlyWhenTheRowTookTheNewType() throws {
         func row(_ type: String) throws -> DBWorkout {
             let payload: [String: Any] = [

@@ -997,6 +997,7 @@ struct AddRunLogForm: View {
 
     private func saveRun() async {
         draft.isSaving = true
+        let revision = draft.revision
         let hr = Int(draft.heartRateText.trimmingCharacters(in: .whitespacesAndNewlines))
         let run = await services.saveManualRun(
             kind: draft.kind,
@@ -1006,8 +1007,7 @@ struct AddRunLogForm: View {
             averageHeartRateBPM: hr,
             notes: draft.notes
         )
-        draft.savedRun = run
-        draft.isSaving = false
+        draft.finishSave(run, revision: revision)
     }
 }
 
