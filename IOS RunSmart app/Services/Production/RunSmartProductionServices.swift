@@ -454,9 +454,20 @@ final class RunSmartLocalStore {
             "runsmart.device.statuses",
             "runsmart.firstSync.reviews",
             "runsmart.healthkit.dailySnapshot",
+            Self.workoutAnchorsKey,
         ]
         for key in keys { defaults.removeObject(forKey: key) }
         TrainingThresholdStore.shared.clearAllAccounts()
+    }
+
+    /// Hides the stored HealthKit run for a workout deleted in Apple Health. The server row is
+    /// kept (Phase 1 policy); a later import of the same id stays hidden. Returns whether a run matched.
+    @discardableResult
+    func hideDeletedHealthWorkout(providerActivityID: String) -> Bool {
+        guard let run = loadRuns().first(where: { $0.source == .healthKit && $0.providerActivityID == providerActivityID }),
+              !isRunHidden(run) else { return false }
+        hideRun(run)
+        return true
     }
 
     private func hideRun(_ run: RecordedRun) {
@@ -2102,3 +2113,21 @@ struct GarminGatewayClient {
         )
     }
 }
+
+// MARK: - HealthKit workout anchors (one per account)
+
+extension RunSmartLocalStore: HealthKitAnchorStoring {
+    fileprivate static let workoutAnchorsKey = "runsmart.healthkit.workoutAnchors"
+
+    func workoutAnchorData(accountKey: String) -> Data? {
+        let anchors = UserDefaults.standard.dictionary(forKey: Self.workoutAnchorsKey) as? [String: Data]
+        return anchors?[accountKey]
+    }
+
+    func setWorkoutAnchorData(_ data: Data?, accountKey: String) {
+        var anchors = UserDefaults.standard.dictionary(forKey: Self.workoutAnchorsKey) as? [String: Data] ?? [:]
+        anchors[accountKey] = data
+        UserDefaults.standard.set(anchors, forKey: Self.workoutAnchorsKey)
+    }
+}
+
