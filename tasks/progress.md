@@ -1,3 +1,30 @@
+# 2026-12-07: #294 updated from main after #293 merged
+
+Current Phase: Phase 4, story P4.6, PR #294.
+Active Story: Merged origin/main (039b10d, #293 HealthKit background import) into cursor/p4-6-add-sheet. Only tasks/progress.md conflicted: kept main's file and prepended the P4.6 entries missing on main. No code conflicts.
+Next Recommended Story: CI green on the new head, then merge #294 (founder approved), then #274.
+Blockers: None.
+Last Validation: No code conflicts, CI runs the full suite on the new head. Previous UTC full unit suite on iPhone 17: 1,739 tests, 1,696 passed, 0 failed, 43 skipped.
+Last Updated: 2026-12-07
+
+# 2026-12-07: P4.6 review fixes (#294)
+
+Current Phase: Phase 4, story P4.6, PR #294.
+Active Story: Fixed 7 of 8 review threads. A rest-day fill updates only while the row is still rest, returns the row, and reports day taken unless the new type landed (a coach lock keeps the old fields without an error). The fill writes null over the old duration, pace, structure and intensity (Flex Week rest days). Log a run keeps its fields across mode switches (AddRunLogDraft held by AddSheetModel). Closing checks every retained draft: run log, own plan, athlete plan. General Add gets Cancel and the same "Discard changes?" guard as the athlete-page sheet.
+Next Recommended Story: Founder decision on the remaining major thread: an atomic own insert needs a migration (RPC sharing the coach plan-day lock, key 61). Then founder yes to merge with #274.
+Blockers: The day check and insert are not atomic against a coach adding a workout the same moment. Correct fix needs a migration; waiting for founder yes on the plan.
+Last Validation: UTC full unit suite on iPhone 17: 1,739 tests, 1,696 passed, 0 failed, 43 skipped (render tests skip without the shots folder).
+Last Updated: 2026-12-07
+
+# 2026-12-07: P4.6 Add sheet
+
+Current Phase: Phase 4, story P4.6, branch cursor/p4-6-add-sheet from main after #292 merged (4f5eac5).
+Active Story: P4.6 one "Add" sheet: Log a run or Plan a workout. Plan a workout writes to the runner's own active plan (no migration): an empty day gets a new row, a single unlocked rest day is filled, any other day is refused. From an athlete's page, For = Me or that athlete (the athlete path reuses the tested coach save). From the general Add, a coach sees Me only plus "To plan for an athlete, open their page." (founder picked athlete_page scope 2026-12-07).
+Next Recommended Story: CodeRabbit review, then founder yes to merge together with #274. Then the single test pass (TestFlight smoke test, Coach Today with a coach account, GARMIN_CONNECT_ENABLED on and Garmin connect).
+Blockers: parkrun cannot be a planned workout: workouts.type check has no parkrun, so it is kept in Log a run only; planning parkrun needs a migration. AX5: the segmented pickers do not grow with Dynamic Type (system control).
+Last Validation: UTC full unit suite on iPhone 17: 1,734 tests, 1,700 passed, 0 failed, 34 skipped (`xcresulttool`). Renders in docs/qa/phase4 (P4.6-*).
+Last Updated: 2026-12-07
+
 # 2026-12-07: #293 HealthKit background review fixes
 
 Current Phase: Stage 2 HealthKit background delivery, PR #293 (branch cursor/healthkit-bg-268).

@@ -713,6 +713,73 @@ final class TrainingPlanRepository {
         }
     }
 
+    /// P4.6 "Plan a workout" for Me: one row in the runner's own active plan. Never creates a plan.
+    /// A rest row the runner owns is filled in place; any other row on that day refuses.
+    func addOwnWorkout(authUserID: UUID, draft: CoachWorkoutDraft, calendar: Calendar) async -> OwnWorkoutSaveResult {
+        invalidateActivePlanCache(authUserID: authUserID)
+        guard let active = await activePlan(authUserID: authUserID) else {
+            return await activePlanPresence(authUserID: authUserID) == false ? .noPlan : .failed
+        }
+        defer { invalidateActivePlanCache(authUserID: authUserID) }
+        let params = draft.params(athleteID: authUserID, workoutID: UUID(), calendar: calendar)
+        let slot = Self.ownWorkoutSlot(active.workouts.filter { $0.scheduledDate == params.p_date })
+        if slot == .taken { return .dayTaken }
+
+        do {
+            if case .fillRest(let restID) = slot {
+                // Only while the row is still rest. A coach lock keeps the planned fields without an
+                // error, so the returned row must carry the new type.
+                let filled: [DBWorkout] = try await supabase
+                    .from("workouts")
+                    .update(DBOwnWorkoutFill(type: params.p_type, distance: params.p_distance, duration: params.p_duration,
+                                             pace: params.p_pace, notes: params.p_notes))
+                    .eq("id", value: restID.uuidString)
+                    .eq("type", value: "rest")
+                    .select()
+                    .execute()
+                    .value
+                guard Self.fillApplied(filled, type: params.p_type) else { return .dayTaken }
+            } else {
+                let planStart = active.plan.startDateAsDate ?? draft.date
+                let week = max(1, (calendar.dateComponents([.weekOfYear], from: planStart, to: draft.date).weekOfYear ?? 0) + 1)
+                try await supabase
+                    .from("workouts")
+                    .insert(DBWorkoutInsert(
+                        planID: active.plan.id.uuidString, authUserID: authUserID.uuidString, week: week,
+                        day: Self.dayLabel(for: draft.date), type: params.p_type, distance: params.p_distance,
+                        duration: params.p_duration, pace: params.p_pace, completed: false, scheduledDate: params.p_date,
+                        notes: params.p_notes, workoutStructure: nil, intensity: nil, trainingPhase: nil
+                    ))
+                    .execute()
+            }
+            print("[TrainingPlanRepo] ✅ added own workout plan=\(active.plan.id) date=\(params.p_date) type=\(params.p_type)")
+            return .saved
+        } catch {
+            if !(error is CancellationError) {
+                print("[TrainingPlanRepo] addOwnWorkout error:", error)
+            }
+            return .failed
+        }
+    }
+
+    enum OwnWorkoutSlot: Equatable {
+        case new
+        case fillRest(UUID)
+        case taken
+    }
+
+    /// The day's rows decide: empty is a new row; one unlocked rest row is filled; anything else is taken.
+    static func ownWorkoutSlot(_ sameDay: [DBWorkout]) -> OwnWorkoutSlot {
+        guard let first = sameDay.first else { return .new }
+        if sameDay.count == 1, first.type == "rest", !first.locked { return .fillRest(first.id) }
+        return .taken
+    }
+
+    /// The conditional fill changed exactly one row, and no coach lock kept its old type.
+    static func fillApplied(_ returned: [DBWorkout], type: String) -> Bool {
+        returned.count == 1 && returned[0].type == type
+    }
+
     private func createRecommendationPlan(authUserID: UUID, suggestion: StructuredNextWorkout, report: RunReportDetail) async -> ActivePlan? {
         let resolved = await identity(authUserID: authUserID)
         let today = Calendar.current.startOfDay(for: Date())
@@ -1474,6 +1541,32 @@ private struct DBWorkoutInsert: Encodable {
         case workoutStructure = "workout_structure"
         case intensity
         case trainingPhase = "training_phase"
+    }
+}
+
+/// Replaces a rest row's whole prescription. A Flex Week rest row can still hold the old workout's
+/// duration, pace and structure, and the structure wins when the run starts, so nils are written as null.
+struct DBOwnWorkoutFill: Encodable {
+    let type: String
+    let distance: Double
+    let duration: Int?
+    let pace: Int?
+    let notes: String
+
+    enum CodingKeys: String, CodingKey {
+        case type, distance, duration, pace, notes, intensity
+        case workoutStructure = "workout_structure"
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(type, forKey: .type)
+        try c.encode(distance, forKey: .distance)
+        try c.encode(duration, forKey: .duration)
+        try c.encode(pace, forKey: .pace)
+        try c.encode(notes, forKey: .notes)
+        try c.encodeNil(forKey: .workoutStructure)
+        try c.encodeNil(forKey: .intensity)
     }
 }
 

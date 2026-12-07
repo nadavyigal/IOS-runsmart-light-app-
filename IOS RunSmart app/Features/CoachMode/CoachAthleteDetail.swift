@@ -194,6 +194,7 @@ struct CoachAthleteDetailView: View {
     /// C8.2: the workout editor, and the toast after a save.
     @State private var editorRequest: CoachWorkoutEditorRequest?
     @State private var workoutToast: String?
+    @Environment(\.runSmartServices) private var services
     private let workoutOutbox = CoachWorkoutOutbox.shared
     private let workoutService: any CoachWorkoutServing = SupabaseCoachWorkoutService()
     /// C8.4: move / delete / replace held for 5 s behind "… · Undo".
@@ -304,13 +305,9 @@ struct CoachAthleteDetailView: View {
         }
         .sheet(item: $editorRequest) { request in
             if let context = addWorkoutContext {
-                CoachWorkoutEditorView(
-                    model: CoachWorkoutEditorModel(
-                        athleteID: destination.athleteID, athleteName: destination.name, date: request.date,
-                        calendar: model.calendar, takenDates: context.takenDates, restRows: context.restRows
-                    ),
-                    onFinish: context.onFinish
-                )
+                AddSheetModal(model: .coach(services: services, context: context, date: request.date)) { recipient, result in
+                    if recipient == .athlete { context.onFinish(result) } else { workoutToast = AddSheetCopy.addedToYourPlan }
+                }
             }
         }
         .overlay(alignment: .bottom) { toast }
@@ -805,6 +802,7 @@ struct CoachDayDetailView: View {
     var actions: CoachWorkoutActionsContext?
     @State private var composer: CoachFeedbackRequest?
     @State private var editorRequest: CoachWorkoutEditorRequest?
+    @Environment(\.runSmartServices) private var services
     @State private var editing: CoachWorkoutSummary?
     @State private var moving: CoachWorkoutSummary?
     @State private var deleting: CoachWorkoutSummary?
@@ -848,16 +846,11 @@ struct CoachDayDetailView: View {
             dismiss()
         }) { request in
             if let addWorkout {
-                CoachWorkoutEditorView(
-                    model: CoachWorkoutEditorModel(
-                        athleteID: addWorkout.athleteID, athleteName: addWorkout.athleteName, date: request.date,
-                        calendar: calendar, takenDates: addWorkout.takenDates
-                    ),
-                    onFinish: { result in
-                        addWorkout.onFinish(result)
-                        popsAfterSave = true
-                    }
-                )
+                AddSheetModal(model: .coach(services: services, context: addWorkout, date: request.date)) { recipient, result in
+                    guard recipient == .athlete else { return }
+                    addWorkout.onFinish(result)
+                    popsAfterSave = true
+                }
             }
         }
         .sheet(item: $editing, onDismiss: {

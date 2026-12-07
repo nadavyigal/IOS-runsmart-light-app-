@@ -52,6 +52,8 @@ final class CoachWorkoutEditorModel {
     @ObservationIgnored private let reload: (@MainActor () async throws -> CoachWorkoutSummary?)?
     /// One id per editor, so a retried Save can never add the workout twice.
     @ObservationIgnored private let workoutID = UUID()
+    /// P4.6: set for "Plan a workout" for Me. Nil for a coach adding to an athlete.
+    @ObservationIgnored private let ownSave: ((CoachWorkoutDraft) async -> OwnWorkoutSaveResult)?
 
     init(athleteID: UUID, athleteName: String, date: Date, today: Date = .now, calendar: Calendar,
          takenDates: Set<String> = [], restRows: [String: CoachWorkoutSummary] = [:],
@@ -74,6 +76,27 @@ final class CoachWorkoutEditorModel {
         self.coachID = coachID
         self.tracker = tracker
         self.reload = nil
+        self.ownSave = nil
+    }
+
+    /// P4.6 "Plan a workout" for Me: the same form; Save goes to the runner's own plan.
+    init(ownPlanFrom date: Date, today: Date = .now, calendar: Calendar,
+         save: @escaping (CoachWorkoutDraft) async -> OwnWorkoutSaveResult) {
+        let draft = CoachWorkoutDraft(date: calendar.startOfDay(for: max(date, today)))
+        self.draft = draft
+        self.initialDraft = draft
+        self.athleteID = UUID()
+        self.athleteName = ""
+        self.today = today
+        self.calendar = calendar
+        self.takenDates = []
+        self.restRows = [:]
+        self.service = MockCoachWorkoutService()
+        self.outbox = .shared
+        self.coachID = { nil }
+        self.tracker = nil
+        self.reload = nil
+        self.ownSave = save
     }
 
     /// C8.4: edit an existing workout. The date is fixed here; "Move to…" changes it.
@@ -96,13 +119,16 @@ final class CoachWorkoutEditorModel {
         self.coachID = coachID
         self.tracker = tracker
         self.reload = target.reload
+        self.ownSave = nil
     }
 
     nonisolated deinit {}
 
     var isEditing: Bool { editing != nil }
+    var isOwnPlan: Bool { ownSave != nil }
 
     var title: String {
+        if isOwnPlan { return AddSheetCopy.planWorkout }
         guard isEditing else { return CoachWorkoutCopy.header(athlete: athleteName) }
         let weekday = draft.date.formatted(Date.FormatStyle(calendar: calendar, timeZone: calendar.timeZone).weekday(.wide))
         return CoachWorkoutCopy.editHeader(weekday: weekday)
@@ -115,7 +141,12 @@ final class CoachWorkoutEditorModel {
     }
 
     /// The type menu, with the row's own type when it isn't one of the menu's.
-    var kinds: [CoachWorkoutKind] { CoachWorkoutKind.menu(including: draft.kind) }
+    var kinds: [CoachWorkoutKind] { isOwnPlan ? CoachWorkoutKind.ownMenu : CoachWorkoutKind.menu(including: draft.kind) }
+
+    var noteLabel: String { isOwnPlan ? AddSheetCopy.note : CoachWorkoutCopy.noteLabel(athlete: athleteName) }
+
+    /// The "may already be out running" line is about an athlete, not the runner's own plan.
+    var showsTodayWarning: Bool { isToday && !isOwnPlan }
 
     var dateRange: ClosedRange<Date> {
         let start = calendar.startOfDay(for: today)
@@ -141,6 +172,7 @@ final class CoachWorkoutEditorModel {
     /// Nil: the editor stays open (a message or the link banner explains why).
     func save() async -> CoachWorkoutEditorResult? {
         guard canSave else { return nil }
+        if let ownSave { return await saveOwn(ownSave) }
         guard let coachID = coachID() else {
             serverMessage = CoachWorkoutCopy.couldNotSave
             return nil
@@ -231,6 +263,19 @@ final class CoachWorkoutEditorModel {
         return await save()
     }
 
+    private func saveOwn(_ ownSave: (CoachWorkoutDraft) async -> OwnWorkoutSaveResult) async -> CoachWorkoutEditorResult? {
+        isSaving = true
+        defer { isSaving = false }
+        serverMessage = nil
+        switch await ownSave(draft) {
+        case .saved: return .saved
+        case .noPlan: serverMessage = AddSheetCopy.noPlan
+        case .dayTaken: serverMessage = CoachWorkoutCopy.dateTaken
+        case .failed: serverMessage = CoachWorkoutCopy.couldNotSave
+        }
+        return nil
+    }
+
     private func update(_ params: CoachUpdateWorkoutParams, sourceBefore: String,
                         action: String = "update") async -> CoachWorkoutEditorResult? {
         isSaving = true
@@ -263,8 +308,53 @@ struct CoachWorkoutEditorView: View {
     var onFinish: (CoachWorkoutEditorResult) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var confirmsDiscard = false
+
+    var body: some View {
+        NavigationStack {
+            CoachWorkoutEditorForm(model: model, onFinish: onFinish)
+                .navigationTitle(Text(verbatim: model.title))
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Cancel") {
+                            if model.hasChanges && !model.linkEnded { confirmsDiscard = true } else { dismiss() }
+                        }
+                        .disabled(model.isSaving)
+                        .accessibilityIdentifier("coachWorkout.cancel")
+                    }
+                }
+                .confirmationDialog(CoachWorkoutCopy.discardChanges, isPresented: $confirmsDiscard, titleVisibility: .visible) {
+                    Button(CoachWorkoutCopy.discard, role: .destructive) { dismiss() }
+                    Button(CoachWorkoutCopy.keepEditing, role: .cancel) {}
+                }
+        }
+        // Swipe-down with unsaved changes goes through Cancel's "Discard changes?" (MVP sheet rule).
+        .interactiveDismissDisabled(model.isSaving || (model.hasChanges && !model.linkEnded))
+    }
+}
+
+extension CoachWorkoutEditorForm where Header == EmptyView {
+    init(model: CoachWorkoutEditorModel, onFinish: @escaping (CoachWorkoutEditorResult) -> Void) {
+        self.init(model: model, onFinish: onFinish) { EmptyView() }
+    }
+}
+
+/// The editor's fields and Save, without the sheet's title bar. P4.6 puts it in the Add sheet
+/// under the For and mode pickers (`header`).
+struct CoachWorkoutEditorForm<Header: View>: View {
+    let model: CoachWorkoutEditorModel
+    var onFinish: (CoachWorkoutEditorResult) -> Void
+    let header: Header
+    @Environment(\.dismiss) private var dismiss
     @FocusState private var focusedField: CoachWorkoutField?
     @Environment(\.dynamicTypeSize) private var typeSize
+
+    init(model: CoachWorkoutEditorModel, onFinish: @escaping (CoachWorkoutEditorResult) -> Void,
+         @ViewBuilder header: () -> Header) {
+        self.model = model
+        self.onFinish = onFinish
+        self.header = header()
+    }
 
     /// Label beside the value by default; label above the value at accessibility sizes.
     private var rowLayout: AnyLayout {
@@ -274,62 +364,46 @@ struct CoachWorkoutEditorView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    if model.linkEnded { linkEndedBanner }
-                    if model.conflict { conflictBanner }
-                    if model.showsTakeOverLine {
-                        Text(verbatim: CoachWorkoutCopy.takesOverAI)
-                            .font(.bodyMDScaled)
-                            .foregroundStyle(Color.textSecondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .accessibilityIdentifier("coachWorkout.takeOver")
-                    }
-                    dateSection
-                    typeSection
-                    if model.draft.showsTarget {
-                        targetSection
-                        paceSection
-                    }
-                    noteSection
-                    if let message = model.serverMessage {
-                        Text(message)
-                            .font(.bodyMDScaled)
-                            .foregroundStyle(Color.accentHeartText)
-                            .accessibilityIdentifier("coachWorkout.serverMessage")
-                    }
-                    saveButton
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                header
+                if model.linkEnded { linkEndedBanner }
+                if model.conflict { conflictBanner }
+                if model.showsTakeOverLine {
+                    Text(verbatim: CoachWorkoutCopy.takesOverAI)
+                        .font(.bodyMDScaled)
+                        .foregroundStyle(Color.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("coachWorkout.takeOver")
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding()
-                .disabled(model.isSaving)
+                dateSection
+                typeSection
+                if model.draft.showsTarget {
+                    targetSection
+                    paceSection
+                }
+                noteSection
+                if let message = model.serverMessage {
+                    Text(message)
+                        .font(.bodyMDScaled)
+                        .foregroundStyle(Color.accentHeartText)
+                        .accessibilityIdentifier("coachWorkout.serverMessage")
+                }
+                saveButton
             }
-            .background(Color.surfaceBase.ignoresSafeArea())
-            .navigationTitle(Text(verbatim: model.title))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") {
-                        if model.hasChanges && !model.linkEnded { confirmsDiscard = true } else { dismiss() }
-                    }
-                    .disabled(model.isSaving)
-                    .accessibilityIdentifier("coachWorkout.cancel")
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding()
+            .disabled(model.isSaving)
+        }
+        .background(Color.surfaceBase.ignoresSafeArea())
+        .toolbar {
+            ToolbarItem(placement: .keyboard) {
+                HStack {
+                    Spacer()
+                    Button("Done") { focusedField = nil }
                 }
-                ToolbarItem(placement: .keyboard) {
-                    HStack {
-                        Spacer()
-                        Button("Done") { focusedField = nil }
-                    }
-                }
-            }
-            .confirmationDialog(CoachWorkoutCopy.discardChanges, isPresented: $confirmsDiscard, titleVisibility: .visible) {
-                Button(CoachWorkoutCopy.discard, role: .destructive) { dismiss() }
-                Button(CoachWorkoutCopy.keepEditing, role: .cancel) {}
             }
         }
-        // Swipe-down with unsaved changes goes through Cancel's "Discard changes?" (MVP sheet rule).
-        .interactiveDismissDisabled(model.isSaving || (model.hasChanges && !model.linkEnded))
     }
 
     // MARK: Sections
@@ -363,7 +437,7 @@ struct CoachWorkoutEditorView: View {
                     .accessibilityIdentifier("coachWorkout.date")
                 }
             }
-            if model.isToday {
+            if model.showsTodayWarning {
                 Text(verbatim: CoachWorkoutCopy.todayWarning(athlete: model.athleteName))
                     .font(.bodyMDScaled)
                     .foregroundStyle(Color.textSecondary)
@@ -469,7 +543,7 @@ struct CoachWorkoutEditorView: View {
 
     private var noteSection: some View {
         fieldCard(error: model.errors[.note]) {
-            Text(verbatim: CoachWorkoutCopy.noteLabel(athlete: model.athleteName) + " (optional)")
+            Text(verbatim: model.noteLabel + " (optional)")
                 .font(.bodyLGScaled)
             TextEditor(text: binding(\.note))
                 .focused($focusedField, equals: .note)
@@ -477,7 +551,7 @@ struct CoachWorkoutEditorView: View {
                 .padding(8)
                 .scrollContentBackground(.hidden)
                 .background(Color.surfaceElevated, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                .accessibilityLabel(Text(verbatim: CoachWorkoutCopy.noteLabel(athlete: model.athleteName)))
+                .accessibilityLabel(Text(verbatim: model.noteLabel))
                 .accessibilityIdentifier("coachWorkout.note")
             if model.showsNoteCounter {
                 Text("\(model.draft.note.count)/\(CoachWorkoutDraft.noteLimit)")

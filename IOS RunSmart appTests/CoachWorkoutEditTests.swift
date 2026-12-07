@@ -118,14 +118,14 @@ final class CoachWorkoutEditTests: XCTestCase {
     }
 
     func testEditKeepsAnUnknownMenuTypeAndOffersIt() {
-        let workout = row(1, type: "hill", distance: 6)
+        let workout = row(1, type: "fartlek", distance: 6)
         let model = CoachWorkoutEditorModel(athleteID: athleteID, athleteName: "Yoni",
                                             edit: CoachWorkoutEditTarget(workout: workout, reload: { nil }),
                                             today: today, calendar: calendar, service: MockCoachWorkoutService(),
                                             coachID: { [coachID] in coachID })
-        XCTAssertEqual(model.draft.kind, .hill)
-        XCTAssertTrue(model.kinds.contains(.hill))
-        XCTAssertFalse(CoachWorkoutKind.menu.contains(.hill))
+        XCTAssertEqual(model.draft.kind, .fartlek)
+        XCTAssertTrue(model.kinds.contains(.fartlek))
+        XCTAssertFalse(CoachWorkoutKind.menu.contains(.fartlek))
     }
 
     func testUpdateKeepsStepsOnlyWhileTypeAndTargetAreUnchanged() {

@@ -22,8 +22,10 @@ nonisolated enum CoachWorkoutKind: String, CaseIterable, Codable, Identifiable, 
 
     var id: String { rawValue }
 
-    /// The B2 type menu (§B.4).
-    static let menu: [CoachWorkoutKind] = [.easy, .long, .tempo, .intervals, .recovery, .race, .rest]
+    /// The B2 type menu (§B.4), with Hills from the P4.6 Add sheet.
+    static let menu: [CoachWorkoutKind] = [.easy, .long, .tempo, .intervals, .hill, .recovery, .race, .rest]
+    /// P4.6 "Plan a workout" for Me. No Rest; parkrun needs a `workouts.type` the table doesn't allow.
+    static let ownMenu: [CoachWorkoutKind] = menu.filter { $0 != .rest }
 
     /// The menu, plus `current` when it is one of the extra types (editing a RunSmart hill workout).
     static func menu(including current: CoachWorkoutKind) -> [CoachWorkoutKind] {
@@ -46,7 +48,7 @@ nonisolated enum CoachWorkoutKind: String, CaseIterable, Codable, Identifiable, 
         case .recovery: "Recovery"
         case .race: "Race"
         case .rest: "Rest"
-        case .hill: "Hill"
+        case .hill: "Hills"
         case .fartlek: "Fartlek"
         case .timeTrial: "Time trial"
         }
