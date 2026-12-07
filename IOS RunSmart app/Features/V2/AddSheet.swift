@@ -39,6 +39,8 @@ final class AddSheetModel {
     let athleteName: String?
     let own: CoachWorkoutEditorModel
     let athlete: CoachWorkoutEditorModel?
+    /// Held here, not in the form, so switching modes keeps what the runner typed.
+    let log = AddRunLogDraft()
 
     init(mode: AddSheetMode, own: CoachWorkoutEditorModel, athlete: CoachWorkoutEditorModel? = nil) {
         self.own = own
@@ -58,8 +60,44 @@ final class AddSheetModel {
         recipient == .athlete ? athlete ?? own : own
     }
 
-    var hasChanges: Bool { mode == .plan && plan.hasChanges && !plan.linkEnded }
-    var isSaving: Bool { plan.isSaving }
+    /// Every draft the sheet keeps, whichever one is on screen.
+    var hasChanges: Bool {
+        log.hasChanges || Self.unsaved(own) || athlete.map(Self.unsaved) == true
+    }
+    var isSaving: Bool { log.isSaving || own.isSaving || athlete?.isSaving == true }
+
+    /// An ended link cannot save, so its edit is not worth a prompt.
+    private static func unsaved(_ editor: CoachWorkoutEditorModel) -> Bool {
+        editor.hasChanges && !editor.linkEnded
+    }
+}
+
+/// Log a run's fields. An edit after a save clears the confirmation, so the next save is a new run.
+@MainActor
+@Observable
+final class AddRunLogDraft {
+    var kind: WorkoutKind = .easy { didSet { savedRun = nil } }
+    var date: Date { didSet { savedRun = nil } }
+    var distanceKm = 5.0 { didSet { savedRun = nil } }
+    var durationMinutes = 30 { didSet { savedRun = nil } }
+    var heartRateText = "" { didSet { savedRun = nil } }
+    var notes = "" { didSet { savedRun = nil } }
+    var savedRun: RecordedRun?
+    var isSaving = false
+    private let startDate: Date
+
+    init(date: Date = .now) {
+        self.date = date
+        startDate = date
+    }
+
+    nonisolated deinit {}
+
+    var hasChanges: Bool {
+        guard savedRun == nil else { return false }
+        return kind != .easy || date != startDate || distanceKm != 5.0 || durationMinutes != 30
+            || !heartRateText.isEmpty || !notes.isEmpty
+    }
 }
 
 extension AddSheetModel {
@@ -111,7 +149,7 @@ struct AddSheetContent<Header: View>: View {
                 VStack(alignment: .leading, spacing: RunSmartSpacing.md) {
                     header
                     pickers
-                    AddRunLogForm()
+                    AddRunLogForm(draft: model.log)
                 }
                 .padding(20)
             }
@@ -165,7 +203,6 @@ struct AddSheetContent<Header: View>: View {
 struct AddSheetModal: View {
     @State var model: AddSheetModel
     var onFinish: (AddSheetRecipient, CoachWorkoutEditorResult) -> Void
-    @Environment(\.dismiss) private var dismiss
     @State private var confirmsDiscard = false
 
     var body: some View {
@@ -175,19 +212,48 @@ struct AddSheetModal: View {
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
-                        Button(CoachWorkoutCopy.cancel) {
-                            if model.hasChanges { confirmsDiscard = true } else { dismiss() }
-                        }
-                        .disabled(model.isSaving)
-                        .accessibilityIdentifier("addSheet.cancel")
+                        AddSheetCancelButton(model: model, confirmsDiscard: $confirmsDiscard)
                     }
                 }
-                .confirmationDialog(CoachWorkoutCopy.discardChanges, isPresented: $confirmsDiscard, titleVisibility: .visible) {
-                    Button(CoachWorkoutCopy.discard, role: .destructive) { dismiss() }
-                    Button(CoachWorkoutCopy.keepEditing, role: .cancel) {}
-                }
         }
-        .interactiveDismissDisabled(model.isSaving || model.hasChanges)
+        .addSheetDiscardGuard(model: model, confirmsDiscard: $confirmsDiscard)
+    }
+}
+
+/// Cancel: closes at once with nothing unsaved, otherwise asks first.
+struct AddSheetCancelButton: View {
+    let model: AddSheetModel
+    @Binding var confirmsDiscard: Bool
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        Button(CoachWorkoutCopy.cancel) {
+            if model.hasChanges { confirmsDiscard = true } else { dismiss() }
+        }
+        .disabled(model.isSaving)
+        .accessibilityIdentifier("addSheet.cancel")
+    }
+}
+
+/// Blocks swipe-to-close while a draft is unsaved or a save runs, and owns "Discard changes?".
+private struct AddSheetDiscardGuard: ViewModifier {
+    let model: AddSheetModel
+    @Binding var confirmsDiscard: Bool
+    @Environment(\.dismiss) private var dismiss
+
+    func body(content: Content) -> some View {
+        content
+            .confirmationDialog(CoachWorkoutCopy.discardChanges, isPresented: $confirmsDiscard, titleVisibility: .visible) {
+                Button(CoachWorkoutCopy.discard, role: .destructive) { dismiss() }
+                Button(CoachWorkoutCopy.keepEditing, role: .cancel) {}
+            }
+            .interactiveDismissDisabled(model.isSaving || model.hasChanges)
+    }
+}
+
+extension View {
+    func addSheetDiscardGuard(model: AddSheetModel, confirmsDiscard: Binding<Bool>) -> some View {
+        modifier(AddSheetDiscardGuard(model: model, confirmsDiscard: confirmsDiscard))
     }
 }
 

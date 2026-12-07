@@ -1,3 +1,12 @@
+# 2026-12-07: P4.6 review fixes (#294)
+
+Current Phase: Phase 4, story P4.6, PR #294.
+Active Story: Fixed 7 of 8 review threads. A rest-day fill updates only while the row is still rest, returns the row, and reports day taken unless the new type landed (a coach lock keeps the old fields without an error). The fill writes null over the old duration, pace, structure and intensity (Flex Week rest days). Log a run keeps its fields across mode switches (AddRunLogDraft held by AddSheetModel). Closing checks every retained draft: run log, own plan, athlete plan. General Add gets Cancel and the same "Discard changes?" guard as the athlete-page sheet.
+Next Recommended Story: Founder decision on the remaining major thread: an atomic own insert needs a migration (RPC sharing the coach plan-day lock, key 61). Then founder yes to merge with #274.
+Blockers: The day check and insert are not atomic against a coach adding a workout the same moment. Correct fix needs a migration; waiting for founder yes on the plan.
+Last Validation: UTC full unit suite on iPhone 17: 1,739 tests, 1,696 passed, 0 failed, 43 skipped (render tests skip without the shots folder).
+Last Updated: 2026-12-07
+
 # 2026-12-07: P4.6 Add sheet
 
 Current Phase: Phase 4, story P4.6, branch cursor/p4-6-add-sheet from main after #292 merged (4f5eac5).

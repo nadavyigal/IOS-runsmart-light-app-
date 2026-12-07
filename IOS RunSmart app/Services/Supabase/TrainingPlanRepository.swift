@@ -727,12 +727,18 @@ final class TrainingPlanRepository {
 
         do {
             if case .fillRest(let restID) = slot {
-                try await supabase
+                // Only while the row is still rest. A coach lock keeps the planned fields without an
+                // error, so the returned row must carry the new type.
+                let filled: [DBWorkout] = try await supabase
                     .from("workouts")
                     .update(DBOwnWorkoutFill(type: params.p_type, distance: params.p_distance, duration: params.p_duration,
                                              pace: params.p_pace, notes: params.p_notes))
                     .eq("id", value: restID.uuidString)
+                    .eq("type", value: "rest")
+                    .select()
                     .execute()
+                    .value
+                guard Self.fillApplied(filled, type: params.p_type) else { return .dayTaken }
             } else {
                 let planStart = active.plan.startDateAsDate ?? draft.date
                 let week = max(1, (calendar.dateComponents([.weekOfYear], from: planStart, to: draft.date).weekOfYear ?? 0) + 1)
@@ -767,6 +773,11 @@ final class TrainingPlanRepository {
         guard let first = sameDay.first else { return .new }
         if sameDay.count == 1, first.type == "rest", !first.locked { return .fillRest(first.id) }
         return .taken
+    }
+
+    /// The conditional fill changed exactly one row, and no coach lock kept its old type.
+    static func fillApplied(_ returned: [DBWorkout], type: String) -> Bool {
+        returned.count == 1 && returned[0].type == type
     }
 
     private func createRecommendationPlan(authUserID: UUID, suggestion: StructuredNextWorkout, report: RunReportDetail) async -> ActivePlan? {
@@ -1533,12 +1544,30 @@ private struct DBWorkoutInsert: Encodable {
     }
 }
 
-private struct DBOwnWorkoutFill: Encodable {
+/// Replaces a rest row's whole prescription. A Flex Week rest row can still hold the old workout's
+/// duration, pace and structure, and the structure wins when the run starts, so nils are written as null.
+struct DBOwnWorkoutFill: Encodable {
     let type: String
     let distance: Double
     let duration: Int?
     let pace: Int?
     let notes: String
+
+    enum CodingKeys: String, CodingKey {
+        case type, distance, duration, pace, notes, intensity
+        case workoutStructure = "workout_structure"
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(type, forKey: .type)
+        try c.encode(distance, forKey: .distance)
+        try c.encode(duration, forKey: .duration)
+        try c.encode(pace, forKey: .pace)
+        try c.encode(notes, forKey: .notes)
+        try c.encodeNil(forKey: .workoutStructure)
+        try c.encodeNil(forKey: .intensity)
+    }
 }
 
 private struct DBWorkoutFlexUpdate: Encodable {
