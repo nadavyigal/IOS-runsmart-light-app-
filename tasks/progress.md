@@ -16,13 +16,6 @@ Blockers: Founder must type "yes". Real background delivery needs a device (sing
 Last Validation: UTC full unit suite on iPhone 17 after the main merge: 1,714 passed, 0 failed, 41 skipped.
 Last Updated: 2026-12-06
 
-# 2026-12-06: P4.4 Athlete page and day
-
-Current Phase: Phase 4 (coach screens for a coach who also runs), story P4.4, PR into main from cursor/p4-4-athlete-page. P4.3 merged as 912d5a7.
-Active Story: P4.4 week cells name the workout, "+ Add" on empty days from today opens the editor, pain flag card on top with Reply (no chips) and the doctor or physio line, name once (nav title only), one Planned card with the state once and time first, runs under 60 s shown as Not counted and never paired.
-Next Recommended Story: CodeRabbit review, then founder yes to merge. P4.5 empty states may start stacked on this branch.
-Blockers: Founder must type "yes" before merging. Open question: roster and Coach Today counts (CoachAthleteRow.make) still count a sub-60 s run; changing them is a 4th unexpected file. Device, TestFlight, coach-account and Garmin tests wait for one full pass after P4.6.
-Last Validation: After CodeRabbit and Codex fixes (short-run link kept, flag flush and reread, needsLatestApp gate on inline Add, note and feedback on Not counted runs): UTC full unit suite on iPhone 17: 1,684 passed, 0 failed, 41 skipped (render tests skip without the shots folder; earlier run with renders: 1,690 passed). Renders in docs/qa/phase4 (P4.4-*).
 # 2026-12-06: Stage 2 HealthKit background import (supersedes #268)
 
 Current Phase: Stage 2 HealthKit background import; branch cursor/healthkit-bg-268 (main merged in, no rebase).
@@ -30,6 +23,42 @@ Active Story: Review fixes: a background wake while signed out imports nothing (
 Next Recommended Story: Founder yes to merge.
 Blockers: Founder must type "yes" before merging. Background delivery stays registered after sign-out; it now does nothing until someone signs in. Background delivery needs a device to verify (single test pass after P4.6).
 Last Validation: UTC full unit suite on iPhone 17: 1,708 passed, 0 failed, 39 skipped.
+Last Updated: 2026-12-06
+
+# 2026-12-02: #268 review fix, HealthKit import rechecks the account before local writes
+
+Current Phase: Stage 2 (HealthKit background import); iOS #268 draft, review P1 fixed.
+Active Story: Import rechecks the signed-in account after each await, before snapshot, staging, hiding deletions and anchor save.
+Next Recommended Story: Founder device pass (checklist rows 1-10), then both model reviews on #266 and #268.
+Blockers: Background Delivery must be on in the developer portal; signed-device test not run.
+Last Validation: iOS unit suite 1575 passed, 0 failed, 9 skipped on iPhone 17 Pro simulator.
+Last Updated: 2026-12-02
+
+# 2026-11-29: Stage 2, HealthKit background import (Phase 1b)
+
+Current Phase: Analytics program Stage 2; draft PR open; needs App ID background-delivery capability and device test.
+Active Story: Observer + background delivery at launch, anchored import with per-account anchor, deleted workouts hidden, source_app classifier (local + analytics).
+Next Recommended Story: Stage 3: training analytics spec (docs PR in web repo).
+Blockers: Nadav enables HealthKit Background Delivery on App ID com.runsmart.lite; device checklist in docs/qa. No schema change.
+Last Validation: iOS unit suite 1574 passed, 0 failed, 8 skipped; 26 new Stage 2 tests.
+Last Updated: 2026-11-29
+
+# 2026-12-06: P4.5 Empty and error states
+
+Current Phase: Phase 4, story P4.5, branch cursor/p4-5-empty-states, retargeted to main after #290 merged; main merged in.
+Active Story: P4.5 coached runner with no plan sees "Build your plan" naming the coach (founder picked the mode-based copy 2026-12-06); Coach Today with 0 athletes says "No athletes yet" once; renders for no athletes, loading, error, offline, athlete no plan, coached no plan.
+Next Recommended Story: Founder yes on #292. Then P4.6 Add sheet. CodeRabbit fix: a blank coach name reads "Your coach".
+Blockers: Group mode "Use {Coach}'s plan" needs a migration (coach_group_plans is readable by its coach only; athletes see the settings only through lookup_invite with a code), so group mode shows the individual copy for now. No draft or publish exists yet (C8.7), so "offline: publish waits" has nothing to gate.
+Last Validation: UTC full unit suite on iPhone 17 after the main merge: 1,685 passed, 0 failed, 42 skipped. Renders in docs/qa/phase4 (P4.5-*).
+Last Updated: 2026-12-06
+
+# 2026-12-06: P4.4 Athlete page and day
+
+Current Phase: Phase 4 (coach screens for a coach who also runs), story P4.4, PR into main from cursor/p4-4-athlete-page. P4.3 merged as 912d5a7.
+Active Story: P4.4 week cells name the workout, "+ Add" on empty days from today opens the editor, pain flag card on top with Reply (no chips) and the doctor or physio line, name once (nav title only), one Planned card with the state once and time first, runs under 60 s shown as Not counted and never paired.
+Next Recommended Story: CodeRabbit review, then founder yes to merge. P4.5 empty states may start stacked on this branch.
+Blockers: Founder must type "yes" before merging. Open question: roster and Coach Today counts (CoachAthleteRow.make) still count a sub-60 s run; changing them is a 4th unexpected file. Device, TestFlight, coach-account and Garmin tests wait for one full pass after P4.6.
+Last Validation: After CodeRabbit and Codex fixes (short-run link kept, flag flush and reread, needsLatestApp gate on inline Add, note and feedback on Not counted runs): UTC full unit suite on iPhone 17: 1,684 passed, 0 failed, 41 skipped (render tests skip without the shots folder; earlier run with renders: 1,690 passed). Renders in docs/qa/phase4 (P4.4-*).
 Last Updated: 2026-12-06
 
 # 2026-12-06: P4.3 Plan: My plan and Athletes
@@ -193,24 +222,6 @@ Next Recommended Story: Stage 2: HealthKit background import (Phase 1b).
 Blockers: None. No migration. Personal zones and baselines wait for Stage 3/4.
 Last Validation: Full unit suite on iPhone 17 after CodeRabbit fixes: 1680 passed, 0 failed. Renders in docs/qa/phase4 (P4.3-*).
 Last Updated: 2026-12-01
-
-# 2026-12-02: #268 review fix, HealthKit import rechecks the account before local writes
-
-Current Phase: Stage 2 (HealthKit background import); iOS #268 draft, review P1 fixed.
-Active Story: Import rechecks the signed-in account after each await, before snapshot, staging, hiding deletions and anchor save.
-Next Recommended Story: Founder device pass (checklist rows 1-10), then both model reviews on #266 and #268.
-Blockers: Background Delivery must be on in the developer portal; signed-device test not run.
-Last Validation: iOS unit suite 1575 passed, 0 failed, 9 skipped on iPhone 17 Pro simulator.
-Last Updated: 2026-12-02
-
-# 2026-11-29: Stage 2, HealthKit background import (Phase 1b)
-
-Current Phase: Analytics program Stage 2; draft PR open; needs App ID background-delivery capability and device test.
-Active Story: Observer + background delivery at launch, anchored import with per-account anchor, deleted workouts hidden, source_app classifier (local + analytics).
-Next Recommended Story: Stage 3: training analytics spec (docs PR in web repo).
-Blockers: Nadav enables HealthKit Background Delivery on App ID com.runsmart.lite; device checklist in docs/qa. No schema change.
-Last Validation: iOS unit suite 1574 passed, 0 failed, 8 skipped; 26 new Stage 2 tests.
-Last Updated: 2026-11-29
 
 # 2026-11-27: C8.5 AI and athlete side respect coach locks (lane A)
 

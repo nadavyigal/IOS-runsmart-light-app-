@@ -76,7 +76,7 @@ struct PlanTabView: View {
                         planConfirmedMissing: planConfirmedMissing,
                         hasCompletedOnboarding: session.hasCompletedOnboarding
                     ) {
-                        PlanGenerationStatusCard(card: card, onRetry: retryPlanGeneration)
+                        PlanGenerationStatusCard(card: card, coachName: coachPresence.coachName, onRetry: retryPlanGeneration)
                     }
 
                     if let current {
