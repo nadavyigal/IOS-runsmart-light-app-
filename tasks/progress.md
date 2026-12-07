@@ -1,10 +1,19 @@
 # 2026-12-06: PRODUCT.md current problems match main (#274)
 
-Current Phase: Phase 4; P4.3 merged (912d5a7), P4.4 PR #290 open. PRODUCT.md is docs only, to merge together with P4.6.
+Current Phase: Phase 4; P4.3 merged (912d5a7), P4.4 merged (#290, 65fd4e4). PRODUCT.md is docs only, to merge together with P4.6.
 Active Story: Rewrote the "current app's own problems" line: dropped what main fixed (run card leads Today with its Start action; AI Coach line sits inside it), kept the rest with "still open on main 2026-12-06". Marked #274 ready for review.
 Next Recommended Story: Founder yes to merge #274 together with P4.6.
 Blockers: Founder must type "yes" before merging.
 Last Validation: Docs only. Checked against main: TodayTabView puts the run card first with onStart; SecondaryFlowView.swift:908 still says "Add a workout to your plan".
+Last Updated: 2026-12-07
+
+# 2026-12-06: P4.4 Athlete page and day
+
+Current Phase: Phase 4 (coach screens for a coach who also runs), story P4.4, PR into main from cursor/p4-4-athlete-page. P4.3 merged as 912d5a7.
+Active Story: P4.4 week cells name the workout, "+ Add" on empty days from today opens the editor, pain flag card on top with Reply (no chips) and the doctor or physio line, name once (nav title only), one Planned card with the state once and time first, runs under 60 s shown as Not counted and never paired.
+Next Recommended Story: CodeRabbit review, then founder yes to merge. P4.5 empty states may start stacked on this branch.
+Blockers: Founder must type "yes" before merging. Open question: roster and Coach Today counts (CoachAthleteRow.make) still count a sub-60 s run; changing them is a 4th unexpected file. Device, TestFlight, coach-account and Garmin tests wait for one full pass after P4.6.
+Last Validation: After CodeRabbit and Codex fixes (short-run link kept, flag flush and reread, needsLatestApp gate on inline Add, note and feedback on Not counted runs): UTC full unit suite on iPhone 17: 1,684 passed, 0 failed, 41 skipped (render tests skip without the shots folder; earlier run with renders: 1,690 passed). Renders in docs/qa/phase4 (P4.4-*).
 Last Updated: 2026-12-06
 
 # 2026-12-06: P4.3 Plan: My plan and Athletes
@@ -121,15 +130,7 @@ Current Phase: CoachRunner light redesign, step 0 of 6; shared branch redesign/c
 Active Story: DESIGN.md tokens mapped to Swift names; rollout plan maps 69 boards; draft PR into redesign/coachrunner-v1.
 Next Recommended Story: Step 1 foundation: palette swap, remove 11 live dark locks, fix 203 white/black, type, tab bar. Coach edits stay direct save.
 Blockers: Founder OK on step 0; font choice (SF Pro vs rounded); destructive button style; share poster look.
-Last Validation: Docs only, no build needed; token counts measured by grep on 468da58; contrast ratios computed.
-
-# 2026-12-03: RunSmart iOS redesign, design only (canvas + PRODUCT.md)
-
-Current Phase: Coach Experience v2 R3; redesign canvas in progress; design only, no app code changed.
-Active Story: Canvas: coach row fixes 10 pins; new row for a coach with own plan (Today, Plan: My plan / Athletes). PR #274 has PRODUCT.md.
-Next Recommended Story: Founder review of the canvas; then pick which redesign screen to build first.
-Blockers: None for design. Build work waits on founder review of the canvas.
-Last Validation: Overlap check: 0 frame overlaps; 6 pins moved off text in 3 boards; canvas version 1796302172-b1dc.
+Last Validation: Full unit suite on iPhone 17 after CodeRabbit fixes: 1680 passed, 0 failed. Renders in docs/qa/phase4 (P4.3-*).
 Last Updated: 2026-12-03
 
 # 2026-12-02: Coach v2 Batch C applied to production (M6a, M6b)
