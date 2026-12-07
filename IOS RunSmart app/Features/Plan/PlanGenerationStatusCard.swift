@@ -109,7 +109,9 @@ struct PlanGenerationStatusCard: View {
 /// group plan without an invite code.
 enum PlanGenerationCoachedCopy {
     static let title = "Build your plan"
+    /// Older coach accounts can have a blank display name.
     static func body(_ coach: String) -> String {
-        "RunSmart builds it from your goal and schedule. \(coach) can change it after."
+        let name = coach.trimmingCharacters(in: .whitespacesAndNewlines)
+        return "RunSmart builds it from your goal and schedule. \(name.isEmpty ? "Your coach" : name) can change it after."
     }
 }

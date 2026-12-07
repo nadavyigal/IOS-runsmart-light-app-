@@ -5215,6 +5215,10 @@ final class RunSmartReadinessTests: XCTestCase {
             PlanGenerationCoachedCopy.body("Dana"),
             "RunSmart builds it from your goal and schedule. Dana can change it after."
         )
+        XCTAssertEqual(
+            PlanGenerationCoachedCopy.body("  "),
+            "RunSmart builds it from your goal and schedule. Your coach can change it after."
+        )
     }
 
     func testServicesThatCannotConfirmAMissingPlanNeverReportOne() async {
