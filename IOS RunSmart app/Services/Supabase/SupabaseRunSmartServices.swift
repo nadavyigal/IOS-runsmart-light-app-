@@ -10,6 +10,89 @@ enum RunSmartCoachPersistenceError: Error {
 
 // MARK: - SupabaseRunSmartServices
 
+/// One Health import at a time, manual or background. Two at once would both count the same
+/// workout as new and race on the per-account anchor.
+final class HealthSyncGate: @unchecked Sendable {
+    static let shared = HealthSyncGate()
+
+    private let lock = NSLock()
+    private var inFlight = false
+
+    /// A background wake with nobody signed in must not stage runs into the device store,
+    /// where the next account to sign in would see them.
+    static func allows(trigger: HealthKitImportTrigger, signedInUserID: UUID?) -> Bool {
+        trigger != .background || signedInUserID != nil
+    }
+
+    private var followUp: HealthKitImportTrigger?
+    private var connection = 0
+
+    /// False while an import runs; that import then reads once more when it finishes.
+    /// A queued manual tap wins over a queued background wake, so the follow-up still prompts and rereads.
+    func claim(trigger: HealthKitImportTrigger = .manual) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        guard !inFlight else {
+            if followUp != .manual { followUp = trigger }
+            return false
+        }
+        inFlight = true
+        return true
+    }
+
+    /// Ends an import. A trigger means a claim arrived meanwhile: the caller keeps the gate and reads again with it.
+    func finish() -> HealthKitImportTrigger? {
+        lock.lock()
+        defer { lock.unlock() }
+        if let next = followUp {
+            followUp = nil
+            return next
+        }
+        inFlight = false
+        return nil
+    }
+
+    func release() {
+        lock.lock()
+        inFlight = false
+        followUp = nil
+        lock.unlock()
+    }
+
+    /// Bumped on Disconnect. An import started before it must not upload or report connected after it.
+    var connectionGeneration: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return connection
+    }
+
+    func disconnect() {
+        lock.lock()
+        connection += 1
+        followUp = nil
+        lock.unlock()
+    }
+}
+
+/// The runner's own Connect or Disconnect choice for Apple Health. The saved device status can be
+/// overwritten by a sync error, so background registration follows this instead when it exists.
+enum HealthKitConnectionIntent {
+    static let key = "healthkit.connectionIntent"
+
+    static func load(_ defaults: UserDefaults = .standard) -> Bool? {
+        defaults.object(forKey: key) as? Bool
+    }
+
+    static func save(_ connected: Bool, _ defaults: UserDefaults = .standard) {
+        defaults.set(connected, forKey: key)
+    }
+
+    /// Before the first Connect or Disconnect on this build, the saved status decides.
+    static func shouldRegister(intent: Bool?, storedState: DeviceConnectionState?) -> Bool {
+        intent ?? (storedState == .connected)
+    }
+}
+
 final class SupabaseRunSmartServices: RunSmartServiceProviding {
     static let shared = SupabaseRunSmartServices()
 
@@ -1028,7 +1111,10 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
             let status = await healthSync.requestAccess()
             store.saveDeviceStatus(status)
             guard status.state == .connected else { return status }
-            return await syncHealthData()
+            HealthKitConnectionIntent.save(true)
+            let synced = await syncHealthData()
+            Self.startHealthBackgroundDelivery()
+            return synced
         }
         do {
             try await GarminBridge.shared.connect()
@@ -1147,7 +1233,10 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
             message: "Disconnected"
         )
         if provider == HealthKitSyncService.providerName {
+            HealthKitConnectionIntent.save(false)
+            HealthSyncGate.shared.disconnect()
             store.saveDeviceStatus(disconnected)
+            HealthKitBackgroundDelivery.shared.stop()
         }
         return disconnected
     }
@@ -1157,17 +1246,85 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
     func requestHealthAccess() async -> ConnectedDeviceStatus {
         let status = await healthSync.requestAccess()
         store.saveDeviceStatus(status)
+        if status.state == .connected { HealthKitConnectionIntent.save(true) }
         return status
     }
 
     func syncHealthData() async -> ConnectedDeviceStatus {
+        await syncHealthData(trigger: .manual)
+    }
+
+    /// Called by HealthKit background delivery (HealthKitBackgroundDelivery). Never prompts.
+    func syncHealthDataFromBackground() async {
+        _ = await syncHealthData(trigger: .background)
+    }
+
+    /// Registers the Health workout observer and background delivery when Health is connected.
+    /// HealthKit requires this on every launch, including background launches.
+    static func registerHealthBackgroundDeliveryIfConnected() {
+        guard !RunSmartDemoMode.isEnabled else { return }
+        let health = RunSmartLocalStore.shared.loadDeviceStatuses()
+            .first { $0.provider == HealthKitSyncService.providerName }
+        guard HealthKitConnectionIntent.shouldRegister(intent: HealthKitConnectionIntent.load(),
+                                                      storedState: health?.state) else { return }
+        startHealthBackgroundDelivery()
+    }
+
+    static func startHealthBackgroundDelivery() {
+        HealthKitBackgroundDelivery.shared.start {
+            await SupabaseRunSmartServices.shared.syncHealthDataFromBackground()
+        }
+    }
+
+    func syncHealthData(trigger: HealthKitImportTrigger) async -> ConnectedDeviceStatus {
+        let gate = HealthSyncGate.shared
+        guard HealthSyncGate.allows(trigger: trigger, signedInUserID: currentUserID), gate.claim(trigger: trigger) else {
+            return store.loadDeviceStatuses().first { $0.provider == HealthKitSyncService.providerName }
+                ?? ConnectedDeviceStatus(provider: HealthKitSyncService.providerName, state: .disconnected,
+                                         lastSuccessfulSync: nil, permissions: [], message: "Not synced")
+        }
+        let status = await importHealth(trigger: trigger)
+        // A wake or tap that arrived during the import may name a workout its read did not see.
+        while let next = gate.finish() {
+            guard HealthSyncGate.allows(trigger: next, signedInUserID: currentUserID) else {
+                gate.release()
+                break
+            }
+            _ = await importHealth(trigger: next)
+        }
+        return status
+    }
+
+    private func importHealth(trigger: HealthKitImportTrigger) async -> ConnectedDeviceStatus {
         let syncingUserID = currentUserID
-        let result = await healthSync.importHealthData(localStore: store, completionOwnerID: syncingUserID)
+        let generation = HealthSyncGate.shared.connectionGeneration
+        // Same account and no Disconnect since the import started.
+        let isCurrent = { [weak self] in
+            self?.currentUserID == syncingUserID && HealthSyncGate.shared.connectionGeneration == generation
+        }
+        let result = await healthSync.importHealthData(
+            localStore: store,
+            completionOwnerID: syncingUserID,
+            trigger: trigger,
+            isCurrentAccount: isCurrent
+        )
         var status = result.status
-        guard currentUserID == syncingUserID else { return status }
+        if trigger == .background {
+            Analytics.trackHealthKitBackgroundFetchResult(
+                imported: result.runs.count,
+                refreshed: result.refreshedRuns.count,
+                deleted: result.hiddenDeletedCount,
+                error: result.status.state == .error ? "read_failed" : nil
+            )
+        }
+        guard isCurrent() else { return status }
+        if result.hiddenDeletedCount > 0 {
+            store.refreshBenchmarkStats()
+            await postRunsChanged()
+        }
         let syncedCount = await HealthKitImportProcessor.process(result,
             upload: {
-                guard self.currentUserID == syncingUserID else { return 0 }
+                guard isCurrent() else { return 0 }
                 let uploaded = await self.upsertHealthKitRuns($0)
                 // Rows that just reached the server can take the links that were waiting on them.
                 if uploaded > 0, let syncingUserID {
@@ -1176,7 +1333,7 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
                 return uploaded
             },
             complete: { run in
-                guard self.currentUserID == syncingUserID else { return false }
+                guard isCurrent() else { return false }
                 if run.plannedWorkoutID == nil, run.healthCompletionRecovery?.isPending == true {
                     guard let userID = self.currentUserID,
                           let current = self.store.loadRuns().first(where: { $0.id == run.id }),
@@ -1212,10 +1369,10 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
                 return true
             },
             completeNewRuns: { runs in
-                guard let syncingUserID, self.currentUserID == syncingUserID else { return [:] }
+                guard let syncingUserID, isCurrent() else { return [:] }
                 let visible = runs.filter { !self.store.isRunHidden($0) }
                 let matches = await self.planRepo.completeMatchingWorkouts(authUserID: syncingUserID, for: visible)
-                guard self.currentUserID == syncingUserID else { return [:] }
+                guard isCurrent() else { return [:] }
                 await MainActor.run {
                     for match in matches.values {
                         PushService.shared.cancelWorkoutReminder(workoutID: match.id)
@@ -1224,23 +1381,23 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
                 return matches
             },
             processNewest: { run, match in
-                guard self.currentUserID == syncingUserID else { return }
+                guard isCurrent() else { return }
                 _ = await self.processCompletedActivity(run, trigger: .syncNewest) { _ in match }
             },
             refreshRuns: {
-                guard self.currentUserID == syncingUserID else { return }
+                guard isCurrent() else { return }
                 await self.store.rematchStoredRuns()
                 await self.postRunsChanged()
             },
             notifyPlan: {
-                guard self.currentUserID == syncingUserID else { return }
+                guard isCurrent() else { return }
                 // A workout Health just completed must leave the Watch schedule now, not on the
                 // next Today or Plan load.
                 await self.refreshAppleWorkoutExports()
-                guard self.currentUserID == syncingUserID else { return }
+                guard isCurrent() else { return }
                 await MainActor.run { NotificationCenter.default.post(name: .runSmartPlanDidChange, object: nil) }
             })
-        guard currentUserID == syncingUserID else { return status }
+        guard isCurrent() else { return status }
         if let syncedCount {
             status.message = "Imported \(result.runs.count) Health workouts. Refreshed \(result.refreshedRuns.count). Synced \(syncedCount) to RunSmart."
         }
@@ -1249,7 +1406,9 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
         await MainActor.run {
             NotificationCenter.default.post(name: .runSmartHealthDidChange, object: nil)
         }
-        store.saveDeviceStatus(status)
+        if HealthKitBackgroundStatusPolicy.shouldSaveDeviceStatus(trigger: trigger, status: status) {
+            store.saveDeviceStatus(status)
+        }
         saveFirstSyncReviewIfNeeded(
             provider: .healthKit,
             status: status,
