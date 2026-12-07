@@ -1,3 +1,48 @@
+# 2026-12-07: #297 Codex Tier 2 fix (past day refused), updated from main after #299
+
+Current Phase: Follow-up to P4.6, PR #297 (athlete_add_own_workout RPC). Not part of phase 4.
+Active Story: Codex Tier 2 P2 on 4bb1654: the RPC accepted a past date and could insert a workout or fill an unlocked rest row in the past. It now raises workout_not_editable (P0001) for p_date before coach_athlete_today (notification time zone, then the plan's created_in_timezone, then UTC), the same rule as coach_create_workout. The client already maps any RPC error to .failed, so no Swift change. SQL test: past rest row and past empty day raise and write nothing; today saves. Ledger row: past-day rule added and "Mirrored in Running-coach #209"; web #209 re-mirrored byte-identical. Merged origin/main (a7872f4, #299); only tasks/progress.md conflicted, kept main and prepended the #297 entries.
+Next Recommended Story: CI green, then Codex re-review. Do not merge or apply without founder yes.
+Blockers: Migration not applied. SQL suites not run locally (no Docker daemon); CI runs them.
+Last Validation: UTC full unit suite on iPhone 17 after the #299 main merge: 1,779 tests, 1,736 passed, 0 failed, 43 skipped. scripts/check-migration-drift.sh against the #209 worktree: only 20261203120000 drifts (not mirrored on purpose).
+Last Updated: 2026-12-07
+
+# 2026-12-07: #297 race test gate, updated from main after #298
+
+Current Phase: Follow-up to P4.6, PR #297 (athlete_add_own_workout RPC). Not part of phase 4.
+Active Story: CodeRabbit round 3: athlete_add_own_workout_race.sh drops the fixed sleeps. Each holder takes its lock and waits on an advisory gate (race_gate) before commit; the contender starts only after the holder is seen at the gate, and the gate opens only after the contender state is seen. Merged origin/main (ce716d4, #298 release merged); only tasks/progress.md conflicted, kept main and prepended the #297 entries.
+Next Recommended Story: CI green. Founder: ledger row still reads "Not mirrored to the web repo" while the web twin is Running-coach- #209 (both ledgers must change together). Do not merge or apply without founder yes.
+Blockers: Migration not applied. SQL suites not run locally (no Docker daemon); CI runs them.
+Last Validation: SQL test change only, no Swift change. UTC full unit suite on iPhone 17 after the #294 main merge: 1,778 tests, 1,735 passed, 0 failed, 43 skipped.
+Last Updated: 2026-12-07
+
+# 2026-12-07: #297 CodeRabbit round 2 fixes
+
+Current Phase: Follow-up to P4.6, PR #297 (athlete_add_own_workout RPC). Not part of phase 4.
+Active Story: The rest-row lookup takes FOR UPDATE SKIP LOCKED, so the add never waits for a row lock while holding the plan-day key 61 (two adds and two coach moves on swapped days could deadlock); a rest row another writer holds reads as date_taken. Race test case 4 proves it (lock_timeout 1s, then the fill succeeds once free). SQL suite row checks use IS DISTINCT FROM so a null field cannot pass silently.
+Next Recommended Story: CI green. Founder: web-repo twin of the migration (ledger thread left open), apply on its own yes. Do not merge or apply without founder yes.
+Blockers: Migration not applied. SQL suites not run locally (no Docker daemon); CI runs them.
+Last Validation: SQL only, no Swift change. Previous UTC full unit suite on iPhone 17 after the main merge: 1,778 tests, 1,735 passed, 0 failed, 43 skipped.
+Last Updated: 2026-12-07
+
+# 2026-12-07: #297 updated from main after #294 merged
+
+Current Phase: Follow-up to P4.6, PR #297 (athlete_add_own_workout RPC). Not part of phase 4.
+Active Story: Merged origin/main (e7203e2, #294 merged) into cursor/athlete-add-own-workout-rpc. No conflicts. The PR diff vs main is now only the RPC work: migration, rollback, SQL suite and race test, pr-checks.yml matrix rows, TrainingPlanRepository RPC call with PGRST202 fallback, AddSheetTests, docs (rollback, writers, migration ledger).
+Next Recommended Story: CI green including Supabase migrations. Founder decides the two open threads (web-repo twin of the migration; #294 run-log draft note, now merged code). Do not merge or apply without founder yes.
+Blockers: None new. Migration not applied.
+Last Validation: UTC full unit suite on iPhone 17 after the merge: see the next entry or the PR comment.
+Last Updated: 2026-12-07
+
+# 2026-12-07: Atomic own-workout add, athlete_add_own_workout RPC (not phase 4)
+
+Current Phase: Follow-up to P4.6 (#294 CodeRabbit major), branch cursor/athlete-add-own-workout-rpc stacked on cursor/p4-6-add-sheet. Not part of phase 4; does not block the test pass.
+Active Story: Migration 20261207120000_athlete_add_own_workout.sql: one security definer function that locks the plan FOR SHARE, takes the coach plan-day advisory lock (key 61, as coach_create_workout), re-reads the day and inserts, fills the single unlocked rest row (old duration, pace, structure, intensity cleared) or answers date_taken. Statuses saved / date_taken / no_plan / not_owner. Rollback file, SQL suite and a two-connection race test against coach_create_workout, both in the CI db matrix. The app calls the RPC first and falls back to the P4.6 client path on PGRST202.
+Next Recommended Story: PR #297. CodeRabbit fixes done: null-safe owner check (a legacy plan with a null auth_user_id and another user's profile_id is not_owner), a completed rest row is never filled (RPC, client fallback and ownWorkoutSlot), the fill re-checks plan and day. Left for the founder: the web-repo twin PR for the migration; the #294 run-log draft note surfaced on #297. Merge after #294. Apply order: Batch C (applied 2026-12-02), then this file, each on its own founder yes. Not applied.
+Blockers: Batch C is live in production since 2026-12-02 and C8.2 is in build 52, so the coach and runner same-day race in #294 exists today for a v2 pair; this RPC closes it once applied. The runner's own other writers (second device, web sync, suggested workout) do not take key 61 and still race the insert. SQL suites not run locally (no Docker daemon); CI runs them.
+Last Validation: UTC full unit suite on iPhone 17: 1,742 tests, 1,699 passed, 0 failed, 43 skipped (render tests skip without the shots folder). SQL suites run in CI only.
+Last Updated: 2026-12-07
+
 # 2026-12-07: P4.6 Log a run, an edit during save stays unsaved
 
 Current Phase: Phase 4 follow-up, branch cursor/p4-6-runlog-draft-fix from main ce716d4 (#298 merged).
