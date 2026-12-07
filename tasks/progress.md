@@ -7,6 +7,15 @@ Blockers: Batch C is live in production since 2026-12-02 and C8.2 is in build 52
 Last Validation: UTC full unit suite on iPhone 17: 1,742 tests, 1,699 passed, 0 failed, 43 skipped (render tests skip without the shots folder). SQL suites run in CI only.
 Last Updated: 2026-12-07
 
+# 2026-12-07: #294 updated from main after #293 merged
+
+Current Phase: Phase 4, story P4.6, PR #294.
+Active Story: Merged origin/main (039b10d, #293 HealthKit background import) into cursor/p4-6-add-sheet. Only tasks/progress.md conflicted: kept main's file and prepended the P4.6 entries missing on main. No code conflicts.
+Next Recommended Story: CI green on the new head, then merge #294 (founder approved), then #274.
+Blockers: None.
+Last Validation: No code conflicts, CI runs the full suite on the new head. Previous UTC full unit suite on iPhone 17: 1,739 tests, 1,696 passed, 0 failed, 43 skipped.
+Last Updated: 2026-12-07
+
 # 2026-12-07: P4.6 review fixes (#294)
 
 Current Phase: Phase 4, story P4.6, PR #294.
@@ -24,6 +33,51 @@ Next Recommended Story: CodeRabbit review, then founder yes to merge together wi
 Blockers: parkrun cannot be a planned workout: workouts.type check has no parkrun, so it is kept in Log a run only; planning parkrun needs a migration. AX5: the segmented pickers do not grow with Dynamic Type (system control).
 Last Validation: UTC full unit suite on iPhone 17: 1,734 tests, 1,700 passed, 0 failed, 34 skipped (`xcresulttool`). Renders in docs/qa/phase4 (P4.6-*).
 Last Updated: 2026-12-07
+
+# 2026-12-07: #293 HealthKit background review fixes
+
+Current Phase: Stage 2 HealthKit background delivery, PR #293 (branch cursor/healthkit-bg-268).
+Active Story: Fixed all review threads. Stored upload retries are bound to the account that staged them (healthUploadOwnerID); signed out or another account takes none. Failed plan lookups are reread by Health id on manual sync at any age, for their account only (newest 20). Disconnect bumps a connection generation, so an import already running stops writing, uploading and saving status. Background registration follows the runner's own Connect or Disconnect choice, not the last saved status. A manual tap queued during an import keeps manual semantics on the follow-up read. Deleted-workout hides refresh benchmark stats. Device checklist: background instead of force-quit, event order, deleted_count only for a background wake.
+Next Recommended Story: Founder yes to merge. Then close #268 with a link.
+Blockers: Founder yes. Device checks need a real iPhone (docs/qa/healthkit-background-delivery-device-checklist.md).
+Last Validation: UTC full unit suite on iPhone 17: 1,761 tests, 1,720 passed, 0 failed, 41 skipped (`xcresulttool`).
+Last Updated: 2026-12-07
+
+# 2026-12-06: #293 Codex review fixes (HealthKit background import)
+
+Current Phase: Stage 2 HealthKit background import, PR #293 (supersedes #268); main merged in.
+Active Story: Codex P1: runs saved on the phone that still wait for upload or plan completion now join every import (the anchor had moved past them, so they could be stranded). Codex P2: a Health wake during an import now triggers one more read when it finishes (HealthSyncGate follow-up); the delivery class no longer drops such wakes.
+Next Recommended Story: CI, CodeRabbit (rate-limited on first ask), founder yes to merge, then close #268.
+Blockers: Founder must type "yes". Real background delivery needs a device (single test pass after P4.6).
+Last Validation: UTC full unit suite on iPhone 17 after the main merge: 1,714 passed, 0 failed, 41 skipped.
+Last Updated: 2026-12-06
+
+# 2026-12-06: Stage 2 HealthKit background import (supersedes #268)
+
+Current Phase: Stage 2 HealthKit background import; branch cursor/healthkit-bg-268 (main merged in, no rebase).
+Active Story: Review fixes: a background wake while signed out imports nothing (nil == nil passed the account check); one Health import at a time across manual and background (HealthSyncGate), which also stops two imports racing on the anchor; corrected the timeout comment (sync is not cancelled).
+Next Recommended Story: Founder yes to merge.
+Blockers: Founder must type "yes" before merging. Background delivery stays registered after sign-out; it now does nothing until someone signs in. Background delivery needs a device to verify (single test pass after P4.6).
+Last Validation: UTC full unit suite on iPhone 17: 1,708 passed, 0 failed, 39 skipped.
+Last Updated: 2026-12-06
+
+# 2026-12-02: #268 review fix, HealthKit import rechecks the account before local writes
+
+Current Phase: Stage 2 (HealthKit background import); iOS #268 draft, review P1 fixed.
+Active Story: Import rechecks the signed-in account after each await, before snapshot, staging, hiding deletions and anchor save.
+Next Recommended Story: Founder device pass (checklist rows 1-10), then both model reviews on #266 and #268.
+Blockers: Background Delivery must be on in the developer portal; signed-device test not run.
+Last Validation: iOS unit suite 1575 passed, 0 failed, 9 skipped on iPhone 17 Pro simulator.
+Last Updated: 2026-12-02
+
+# 2026-11-29: Stage 2, HealthKit background import (Phase 1b)
+
+Current Phase: Analytics program Stage 2; draft PR open; needs App ID background-delivery capability and device test.
+Active Story: Observer + background delivery at launch, anchored import with per-account anchor, deleted workouts hidden, source_app classifier (local + analytics).
+Next Recommended Story: Stage 3: training analytics spec (docs PR in web repo).
+Blockers: Nadav enables HealthKit Background Delivery on App ID com.runsmart.lite; device checklist in docs/qa. No schema change.
+Last Validation: iOS unit suite 1574 passed, 0 failed, 8 skipped; 26 new Stage 2 tests.
+Last Updated: 2026-11-29
 
 # 2026-12-06: P4.5 Empty and error states
 
