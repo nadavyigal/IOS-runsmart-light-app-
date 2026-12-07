@@ -1,3 +1,12 @@
+# 2026-12-07: Atomic own-workout add, athlete_add_own_workout RPC (not phase 4)
+
+Current Phase: Follow-up to P4.6 (#294 CodeRabbit major), branch cursor/athlete-add-own-workout-rpc stacked on cursor/p4-6-add-sheet. Not part of phase 4; does not block the test pass.
+Active Story: Migration 20261207120000_athlete_add_own_workout.sql: one security definer function that locks the plan FOR SHARE, takes the coach plan-day advisory lock (key 61, as coach_create_workout), re-reads the day and inserts, fills the single unlocked rest row (old duration, pace, structure, intensity cleared) or answers date_taken. Statuses saved / date_taken / no_plan / not_owner. Rollback file, SQL suite and a two-connection race test against coach_create_workout, both in the CI db matrix. The app calls the RPC first and falls back to the P4.6 client path on PGRST202.
+Next Recommended Story: CodeRabbit review. Merge after #294. Apply order: Batch C (applied 2026-12-02), then this file, each on its own founder yes. Not applied.
+Blockers: Batch C is live in production since 2026-12-02 and C8.2 is in build 52, so the coach and runner same-day race in #294 exists today for a v2 pair; this RPC closes it once applied. The runner's own other writers (second device, web sync, suggested workout) do not take key 61 and still race the insert. SQL suites not run locally (no Docker daemon); CI runs them.
+Last Validation: UTC full unit suite on iPhone 17: 1,742 tests, 1,699 passed, 0 failed, 43 skipped (render tests skip without the shots folder). SQL suites run in CI only.
+Last Updated: 2026-12-07
+
 # 2026-12-07: P4.6 review fixes (#294)
 
 Current Phase: Phase 4, story P4.6, PR #294.

@@ -101,6 +101,8 @@ Note on 11 (pre-existing, outside C8.1a, unverified in production): the only uni
 | 17 | `athlete_change_coach_workout` (M6b, D1) | `workouts` UPDATE on the athlete-change path | Only `scheduled_date`, `day`, `week`, `original_date` (first move), `athlete_change`, `athlete_changed_at` change; the row stays locked; logs `athlete_skip` / `athlete_move`; a repeated `p_request_id` returns `duplicate`, also when a retry races the original and a link end (tested, incl. `coach_plan_locks_race.sh`). Lock order: 0 auth users, 1 link, 2 plan, 3 workout, 4 advisory (see Lock order). | C8.15 calls it. |
 | 18 | `athlete_replace_training_plan` (M6b, D2) | `plans` UPDATE `is_active = false` with `runsmart.goal_change`, `plans` INSERT, `workouts` INSERT | Needs the acknowledged count of locked future rows (`count_changed` otherwise); never replaces a published plan; new rows arrive as unlocked AI rows; logs `goal_change` when linked. Not gated on `link_is_v2`. Takes the `auth.users` KEY SHARE and the link first, so a concurrent coach account delete waits instead of deadlocking (race-tested). | C8.5 moves `persistGeneratedPlan` here for linked athletes. Do not also call `athlete_log_goal_change` for the same change, or the coach sees two events. |
 
+| 19 | `athlete_add_own_workout` (`20261207120000`, P4.6 follow-up, not applied) | `workouts` INSERT of one unlocked AI row on the caller's own active plan, or UPDATE of the day's single unlocked rest row (type, distance, duration, pace, notes; structure and intensity cleared) | Security definer with an explicit owner check; never sets `runsmart.coach_write`, so the trigger resets the lock columns on the insert and the conditional update (`type = 'rest' and not locked`) skips a locked coach rest row. Takes the plan `FOR SHARE` (lock 2) and the plan-day advisory key 61 (lock 4) before the write, so it serializes with `coach_create_workout` and the two moves. Returns `saved` / `date_taken` / `no_plan` / `not_owner`. Race-tested in `supabase/tests/athlete_add_own_workout_race.sh`. | `TrainingPlanRepository.addOwnWorkout` (P4.6, #294) calls it first and falls back to its two-request client path on PGRST202 until the file is applied. |
+
 No other writer was found: no Edge Function in either repo writes `workouts` or `plans` (`coach_message`, `coach_notify`, `coach_evening_summary` only read), and no other migration function writes them. `workout_adherence_state` and the coach read RPCs only read.
 
 ## One workout per day
@@ -109,7 +111,7 @@ Production has no unique index on `workouts (plan_id, scheduled_date)`. On 2026-
 
 ## C8.5: how the app and the AI respect the locks (2026-11-27)
 
-Batch C is merged but not applied in production. Every path below reads a missing `locked` / `coach_published` column, or a missing RPC, as "no lock", so solo athletes and today's schema behave as before.
+Batch C was merged but not applied in production when C8.5 was written; it was applied on 2026-12-02 (`docs/plans/2026-12-01-coach-v2-apply-plan.md`, section 7). Every path below reads a missing `locked` / `coach_published` column, or a missing RPC, as "no lock", so solo athletes and today's schema behave as before.
 
 | Path | What C8.5 does |
 |---|---|

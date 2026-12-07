@@ -268,6 +268,22 @@ Warning carried from v1.3 §3.7: once athletes have coach-published workouts, dr
 7. **Account deletion:** an athlete's delete works as before: `delete_account` deletes `plans` with the service role, which the trigger allows, and FK cascades pass. A coach's delete removes their links (in `purge_coach_data_for_deleted_account`, or by FK cascade from `coach_profiles`); the `coach_links_release_locks_on_delete` trigger then unlocks each athlete's future rows and clears `coach_published`, and `plans.coach_id` becomes null (ON DELETE SET NULL, let through by the trigger). A row left locked with `coach_id` null by a coach deleted before M6b is unlocked when that athlete's link ends.
 8. **Verified:** on a throwaway local Postgres (supabase/postgres 17.6.1.158), 2026-11-27: the migration applied twice on top of M6a, then `coach_plan_locks.sql`, `kill_switch.sql`, `coach_link_end_after_m6b.sql` (C7.11 parity) and `coach_workout_locks.sql` passed; the rollback left 0 M6b triggers and functions, both `plans` columns, the M5b `end_coach_link` and the Story 1.8 `replace_group_training_plan` with their grants; `coach_link_end.sql` passed after the rollback; the migration then re-applied cleanly and the parity suite passed again; the M6b then M6a rollbacks ran in order and `coach_link_end.sql` still passed. Two-connection `supabase/tests/coach_plan_locks_race.sh` (manual) passed 7/7: the athlete RPCs and `leave_coach` / `coach_remove_athlete` wait at the coach's `auth.users` row before locking a plan or workout, a coach account delete and a plan replacement finish in either order without a deadlock, and a racing skip retry returns `duplicate`.
 
+### Own-workout add (outside the batches, 2026-12-07)
+
+| File | Story | Rollback file | Status |
+|---|---|---|---|
+| `20261207120000_athlete_add_own_workout.sql` | P4.6 follow-up (#294 review), not phase 4 | `supabase/rollback/20261207120000_athlete_add_own_workout.sql` | written; not applied. Apply after Batch C, on its own founder yes |
+
+#### `20261207120000_athlete_add_own_workout.sql`
+
+1. **Flag to flip first:** none. The function writes only the caller's own active plan and is not behind `coach_v2`. A runner with no coach uses it too.
+2. **Safe with the flag off:** yes; nothing reads the flag. Its rows are ordinary unlocked AI workouts.
+3. **Rollback file:** `supabase/rollback/20261207120000_athlete_add_own_workout.sql`. It drops the function. Every row it wrote stays. Batch C is not touched.
+4. **When not to roll back:** no dependency; nothing else calls it. Rolling it back only brings the two-request client path back (not atomic against a coach write on the same day).
+5. **After the rollback, the app:** gets PGRST202 from `athlete_add_own_workout` and falls back to the P4.6 client path silently. Older builds see no change.
+6. **Account deletion:** no new data. Rows go with `workouts` as before.
+7. **Verified:** not run locally (no Docker daemon on the writing machine on 2026-12-07). CI runs `athlete_add_own_workout` and `athlete_add_own_workout_race` on a throwaway database (the migration applied twice first).
+
 ### Batches D, E, F and M10
 
 Rows are added when Nadav picks those stories after TF-2.

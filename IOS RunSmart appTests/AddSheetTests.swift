@@ -1,4 +1,5 @@
 import XCTest
+import Supabase
 @testable import IOS_RunSmart_app
 
 /// P4.6: the one Add sheet.
@@ -157,6 +158,44 @@ final class AddSheetTests: XCTestCase {
         XCTAssertTrue(TrainingPlanRepository.fillApplied([try row("easy")], type: "easy"))
         XCTAssertFalse(TrainingPlanRepository.fillApplied([], type: "easy"), "the row stopped being rest first")
         XCTAssertFalse(TrainingPlanRepository.fillApplied([try row("rest")], type: "easy"), "a coach lock kept the rest day")
+    }
+
+    /// `athlete_add_own_workout` statuses to the sheet's result; unknown text and not_owner fail.
+    func testOwnWorkoutRPCStatusMapping() {
+        XCTAssertEqual(TrainingPlanRepository.ownWorkoutResult(status: "saved"), .saved)
+        XCTAssertEqual(TrainingPlanRepository.ownWorkoutResult(status: "date_taken"), .dayTaken)
+        XCTAssertEqual(TrainingPlanRepository.ownWorkoutResult(status: "no_plan"), .noPlan)
+        XCTAssertEqual(TrainingPlanRepository.ownWorkoutResult(status: "not_owner"), .failed)
+        XCTAssertEqual(TrainingPlanRepository.ownWorkoutResult(status: "later_status"), .failed)
+        XCTAssertEqual(TrainingPlanRepository.ownWorkoutResult(status: ""), .failed)
+    }
+
+    /// Only a missing function (migration not applied) sends the save down the client path.
+    func testOwnWorkoutFallsBackOnlyWhenTheFunctionIsMissing() {
+        XCTAssertTrue(TrainingPlanRepository.ownWorkoutUsesClientPath(
+            after: PostgrestError(code: "PGRST202", message: "Could not find the function public.athlete_add_own_workout")))
+        XCTAssertFalse(TrainingPlanRepository.ownWorkoutUsesClientPath(after: PostgrestError(code: "P0001", message: "date_taken")))
+        XCTAssertFalse(TrainingPlanRepository.ownWorkoutUsesClientPath(after: PostgrestError(code: "22023", message: "invalid_workout")))
+        XCTAssertFalse(TrainingPlanRepository.ownWorkoutUsesClientPath(after: PostgrestError(code: "42501", message: "not authenticated")))
+        XCTAssertFalse(TrainingPlanRepository.ownWorkoutUsesClientPath(after: URLError(.notConnectedToInternet)))
+    }
+
+    /// The RPC gets the draft's fields under the function's parameter names, nulls written out.
+    func testOwnWorkoutRPCParamsCarryTheDraft() throws {
+        let planID = UUID()
+        let create = CoachCreateWorkoutParams(
+            p_athlete: UUID(), p_id: UUID(), p_date: "2026-12-08", p_type: "tempo", p_distance: 8.5,
+            p_duration: nil, p_pace: 300, p_notes: "own tempo", p_workout_structure: nil, p_intensity: nil)
+        let params = AthleteAddOwnWorkoutParams(planID: planID, create: create)
+        let json = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(params)) as? [String: Any])
+        XCTAssertEqual(Set(json.keys), ["p_plan_id", "p_date", "p_type", "p_distance", "p_duration", "p_pace", "p_notes"])
+        XCTAssertEqual(json["p_plan_id"] as? String, planID.uuidString)
+        XCTAssertEqual(json["p_date"] as? String, "2026-12-08")
+        XCTAssertEqual(json["p_type"] as? String, "tempo")
+        XCTAssertEqual(json["p_distance"] as? Double, 8.5)
+        XCTAssertTrue(json["p_duration"] is NSNull, "a missing duration is sent as null, not left out")
+        XCTAssertEqual(json["p_pace"] as? Int, 300)
+        XCTAssertEqual(json["p_notes"] as? String, "own tempo")
     }
 
     func testRestFillClearsTheOldPrescription() throws {
