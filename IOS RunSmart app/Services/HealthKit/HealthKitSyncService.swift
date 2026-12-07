@@ -84,6 +84,7 @@ struct HealthKitImportBatch {
                 var merged = HealthKitImportMerge.merge(run, stored: stored)
                 if merged != stored {
                     merged.healthUploadPending = true
+                    merged.healthUploadOwnerID = completionOwnerID
                     save(merged)
                     batch.refreshed.append(merged)
                 } else if merged.healthUploadPending == true {
@@ -98,6 +99,7 @@ struct HealthKitImportBatch {
             } else {
                 var pending = run
                 pending.healthUploadPending = true
+                pending.healthUploadOwnerID = completionOwnerID
                 // Persist the originating account with the failed lookup, so a later sync under
                 // another account cannot claim this run. Completion still waits for the lookup.
                 if pending.healthPlanLookupFailed == true, pending.healthCompletionRecovery == nil,
@@ -112,18 +114,37 @@ struct HealthKitImportBatch {
     }
 
     /// Local work still waiting from earlier imports. The anchor has moved past those workouts,
-    /// so a Health read alone would never return them again.
-    mutating func addStoredPendingWork(_ stored: [RecordedRun], isHidden: (RecordedRun) -> Bool) {
+    /// so a Health read alone would never return them again. The device store outlives sign-out,
+    /// so only work the signed-in account staged is taken; another account's waits for that account.
+    mutating func addStoredPendingWork(_ stored: [RecordedRun], ownerID: UUID?, isHidden: (RecordedRun) -> Bool) {
+        guard let ownerID else { return }
         let uploading = Set((imported + refreshed + uploadRetries).compactMap(\.providerActivityID))
         let completing = Set(retries.compactMap(\.providerActivityID))
         for run in stored where run.source == .healthKit && !isHidden(run) {
             guard let id = run.providerActivityID else { continue }
-            if run.healthUploadPending == true, !uploading.contains(id) { uploadRetries.append(run) }
-            if run.healthPlanLookupFailed != true, run.healthCompletionRecovery?.isPending == true,
-               !completing.contains(id) {
+            if run.healthUploadPending == true, run.healthUploadOwnerID == ownerID, !uploading.contains(id) {
+                uploadRetries.append(run)
+            }
+            if run.healthPlanLookupFailed != true, let recovery = run.healthCompletionRecovery,
+               recovery.isPending, recovery.ownerID == ownerID, !completing.contains(id) {
                 retries.append(run)
             }
         }
+    }
+
+    /// Health workouts whose plan lookup failed for this account. The anchor has moved past them,
+    /// so they are read again by id until the lookup succeeds, at any age. Newest first, capped.
+    static func lookupRetryIDs(_ stored: [RecordedRun], ownerID: UUID?, isHidden: (RecordedRun) -> Bool,
+                               limit: Int = 20) -> [UUID] {
+        guard let ownerID else { return [] }
+        return stored
+            .filter { run in
+                run.source == .healthKit && run.healthPlanLookupFailed == true
+                    && run.healthCompletionRecovery?.ownerID == ownerID && !isHidden(run)
+            }
+            .sorted { $0.startedAt > $1.startedAt }
+            .prefix(limit)
+            .compactMap { $0.providerActivityID.flatMap(UUID.init(uuidString:)) }
     }
 }
 
@@ -513,9 +534,16 @@ struct HealthKitSyncService {
                 if !isFirstImport && !isBackground {
                     // Manual sync also re-reads the last week, so heart rate or a route that
                     // reached Health after the workout itself still refreshes the run.
-                    let known = Set(selected.map(\.uuid))
+                    var known = Set(selected.map(\.uuid))
                     let recent = await readRecentRunningWorkoutSamples(store: store, lookbackDays: 7, limit: 20) ?? []
                     selected += recent.filter { !known.contains($0.uuid) }
+                    known.formUnion(recent.map(\.uuid))
+                    let lookupIDs = HealthKitImportBatch.lookupRetryIDs(existing, ownerID: completionOwnerID,
+                                                                       isHidden: localStore.isRunHidden)
+                        .filter { !known.contains($0) }
+                    if !lookupIDs.isEmpty {
+                        selected += await readWorkouts(store: store, uuids: lookupIDs) ?? []
+                    }
                 }
                 let read = await recordedRuns(from: selected, store: store, localRunIDs: localRunIDs)
                 // Reading heart rate and routes awaits; the account may have changed meanwhile.
@@ -539,7 +567,7 @@ struct HealthKitSyncService {
             return HealthKitImportResult(status: failed, runs: [], wellness: wellness, skippedDuplicates: 0)
         }
 
-        batch.addStoredPendingWork(existing, isHidden: localStore.isRunHidden)
+        batch.addStoredPendingWork(existing, ownerID: completionOwnerID, isHidden: localStore.isRunHidden)
 
         for run in batch.imported {
             Analytics.trackHealthKitWorkoutImported(sourceApp: run.healthSourceApp ?? .other, trigger: trigger)
@@ -832,6 +860,13 @@ private extension HealthKitSyncService {
             limit: limit,
             sortDescriptors: [sort]
         ) else { return nil }
+        return samples as? [HKWorkout] ?? []
+    }
+
+    func readWorkouts(store: HKHealthStore, uuids: [UUID]) async -> [HKWorkout]? {
+        let predicate = HKQuery.predicateForObjects(with: Set(uuids))
+        guard let samples = await queriedSamples(store: store, sampleType: workoutType, predicate: predicate,
+                                                 limit: uuids.count, sortDescriptors: nil) else { return nil }
         return samples as? [HKWorkout] ?? []
     }
 

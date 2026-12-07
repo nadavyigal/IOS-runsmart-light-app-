@@ -1,3 +1,12 @@
+# 2026-12-07: #293 HealthKit background review fixes
+
+Current Phase: Stage 2 HealthKit background delivery, PR #293 (branch cursor/healthkit-bg-268).
+Active Story: Fixed all review threads. Stored upload retries are bound to the account that staged them (healthUploadOwnerID); signed out or another account takes none. Failed plan lookups are reread by Health id on manual sync at any age, for their account only (newest 20). Disconnect bumps a connection generation, so an import already running stops writing, uploading and saving status. Background registration follows the runner's own Connect or Disconnect choice, not the last saved status. A manual tap queued during an import keeps manual semantics on the follow-up read. Deleted-workout hides refresh benchmark stats. Device checklist: background instead of force-quit, event order, deleted_count only for a background wake.
+Next Recommended Story: Founder yes to merge. Then close #268 with a link.
+Blockers: Founder yes. Device checks need a real iPhone (docs/qa/healthkit-background-delivery-device-checklist.md).
+Last Validation: UTC full unit suite on iPhone 17: 1,761 tests, 1,720 passed, 0 failed, 41 skipped (`xcresulttool`).
+Last Updated: 2026-12-07
+
 # 2026-12-06: #293 Codex review fixes (HealthKit background import)
 
 Current Phase: Stage 2 HealthKit background import, PR #293 (supersedes #268); main merged in.

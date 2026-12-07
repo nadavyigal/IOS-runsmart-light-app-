@@ -22,12 +22,53 @@ final class HealthKitAnchoredImportTests: XCTestCase {
         XCTAssertTrue(gate.claim())
         XCTAssertFalse(gate.claim())
         XCTAssertFalse(gate.claim(), "several wakes still mean one more read")
-        XCTAssertTrue(gate.finish(), "the running import reads again")
+        XCTAssertNotNil(gate.finish(), "the running import reads again")
         XCTAssertFalse(gate.claim(), "the gate stays held during that read")
-        XCTAssertTrue(gate.finish())
-        XCTAssertFalse(gate.finish())
+        XCTAssertNotNil(gate.finish())
+        XCTAssertNil(gate.finish())
         XCTAssertTrue(gate.claim(), "free once nothing is waiting")
-        XCTAssertFalse(gate.finish())
+        XCTAssertNil(gate.finish())
+    }
+
+    func testAQueuedManualTapKeepsManualSemantics() {
+        let gate = HealthSyncGate()
+        XCTAssertTrue(gate.claim(trigger: .background))
+        XCTAssertFalse(gate.claim(trigger: .background))
+        XCTAssertFalse(gate.claim(trigger: .manual))
+        XCTAssertFalse(gate.claim(trigger: .background), "a later wake must not downgrade the tap")
+        XCTAssertEqual(gate.finish(), .manual)
+        XCTAssertNil(gate.finish())
+
+        XCTAssertTrue(gate.claim(trigger: .manual))
+        XCTAssertFalse(gate.claim(trigger: .background))
+        XCTAssertEqual(gate.finish(), .background)
+        XCTAssertNil(gate.finish())
+    }
+
+    func testDisconnectEndsTheConnectionAnImportStartedIn() {
+        let gate = HealthSyncGate()
+        let before = gate.connectionGeneration
+        XCTAssertTrue(gate.claim(trigger: .manual))
+        XCTAssertFalse(gate.claim(trigger: .background))
+        gate.disconnect()
+        XCTAssertNotEqual(gate.connectionGeneration, before, "the running import must stop writing")
+        XCTAssertNil(gate.finish(), "no follow-up read after Disconnect")
+    }
+
+    func testBackgroundRegistrationFollowsTheRunnersChoice() {
+        XCTAssertTrue(HealthKitConnectionIntent.shouldRegister(intent: true, storedState: .error),
+                      "a sync error must not stop background delivery after relaunch")
+        XCTAssertFalse(HealthKitConnectionIntent.shouldRegister(intent: false, storedState: .connected))
+        XCTAssertTrue(HealthKitConnectionIntent.shouldRegister(intent: nil, storedState: .connected))
+        XCTAssertFalse(HealthKitConnectionIntent.shouldRegister(intent: nil, storedState: .error))
+
+        let defaults = UserDefaults(suiteName: "HealthKitConnectionIntentTests")!
+        defaults.removePersistentDomain(forName: "HealthKitConnectionIntentTests")
+        XCTAssertNil(HealthKitConnectionIntent.load(defaults))
+        HealthKitConnectionIntent.save(true, defaults)
+        XCTAssertEqual(HealthKitConnectionIntent.load(defaults), true)
+        HealthKitConnectionIntent.save(false, defaults)
+        XCTAssertEqual(HealthKitConnectionIntent.load(defaults), false)
     }
 
     func testStoredPendingWorkJoinsEveryImport() {
@@ -38,22 +79,95 @@ final class HealthKitAnchoredImportTests: XCTestCase {
             run.providerActivityID = id
             return run
         }
+        let owner = UUID()
         var upload = run("upload")
         upload.healthUploadPending = true
+        upload.healthUploadOwnerID = owner
         var completion = run("completion")
-        completion.healthCompletionRecovery = HealthKitCompletionRecovery(ownerID: UUID())
+        completion.healthCompletionRecovery = HealthKitCompletionRecovery(ownerID: owner)
         var hidden = run("hidden")
         hidden.healthUploadPending = true
+        hidden.healthUploadOwnerID = owner
         let done = run("done")
         var alreadyRead = run("read")
         alreadyRead.healthUploadPending = true
+        alreadyRead.healthUploadOwnerID = owner
 
         var batch = HealthKitImportBatch()
         batch.imported = [alreadyRead]
-        batch.addStoredPendingWork([upload, completion, hidden, done, alreadyRead], isHidden: { $0.providerActivityID == "hidden" })
+        batch.addStoredPendingWork([upload, completion, hidden, done, alreadyRead], ownerID: owner,
+                                   isHidden: { $0.providerActivityID == "hidden" })
 
         XCTAssertEqual(batch.uploadRetries.compactMap(\.providerActivityID), ["upload"])
         XCTAssertEqual(batch.retries.compactMap(\.providerActivityID), ["completion"])
+    }
+
+    func testStoredPendingWorkStaysWithTheAccountThatStagedIt() {
+        let start = Date(timeIntervalSince1970: 1_790_000_000)
+        let accountA = UUID(), accountB = UUID()
+        var upload = RecordedRun(id: UUID(), source: .healthKit, startedAt: start, endedAt: start.addingTimeInterval(1800),
+                                 distanceMeters: 5000, movingTimeSeconds: 1800, averagePaceSecondsPerKm: 360, routePoints: [])
+        upload.providerActivityID = "a-upload"
+        upload.healthUploadPending = true
+        upload.healthUploadOwnerID = accountA
+        var legacy = upload
+        legacy.providerActivityID = "legacy"
+        legacy.healthUploadOwnerID = nil
+        var completion = upload
+        completion.providerActivityID = "a-completion"
+        completion.healthUploadPending = nil
+        completion.healthCompletionRecovery = HealthKitCompletionRecovery(ownerID: accountA)
+
+        var asB = HealthKitImportBatch()
+        asB.addStoredPendingWork([upload, legacy, completion], ownerID: accountB, isHidden: { _ in false })
+        XCTAssertTrue(asB.uploadRetries.isEmpty, "account B must not upload account A's run")
+        XCTAssertTrue(asB.retries.isEmpty)
+
+        var signedOut = HealthKitImportBatch()
+        signedOut.addStoredPendingWork([upload, completion], ownerID: nil, isHidden: { _ in false })
+        XCTAssertTrue(signedOut.uploadRetries.isEmpty && signedOut.retries.isEmpty)
+
+        var asA = HealthKitImportBatch()
+        asA.addStoredPendingWork([upload, legacy, completion], ownerID: accountA, isHidden: { _ in false })
+        XCTAssertEqual(asA.uploadRetries.compactMap(\.providerActivityID), ["a-upload"])
+        XCTAssertEqual(asA.retries.compactMap(\.providerActivityID), ["a-completion"])
+    }
+
+    func testStagingRecordsWhichAccountOwnsTheUpload() {
+        let start = Date(timeIntervalSince1970: 1_790_000_000)
+        let owner = UUID()
+        var raw = RecordedRun(id: UUID(), source: .healthKit, startedAt: start, endedAt: start.addingTimeInterval(1800),
+                              distanceMeters: 5000, movingTimeSeconds: 1800, averagePaceSecondsPerKm: 360, routePoints: [])
+        raw.providerActivityID = "w1"
+        var saved: [RecordedRun] = []
+        _ = HealthKitImportBatch.apply([raw], existing: [], completionOwnerID: owner,
+                                       isHidden: { _ in false }, save: { saved.append($0) })
+        XCTAssertEqual(saved.first?.healthUploadOwnerID, owner)
+        XCTAssertEqual(saved.first?.healthUploadPending, true)
+    }
+
+    func testFailedPlanLookupsAreReadAgainByIdForTheirAccountOnly() {
+        let now = Date(timeIntervalSince1970: 1_790_000_000)
+        let owner = UUID()
+        func run(_ id: UUID, daysAgo: Double, owner runOwner: UUID?, failed: Bool = true) -> RecordedRun {
+            let start = now.addingTimeInterval(-daysAgo * 86_400)
+            var run = RecordedRun(id: UUID(), source: .healthKit, startedAt: start, endedAt: start.addingTimeInterval(1800),
+                                  distanceMeters: 5000, movingTimeSeconds: 1800, averagePaceSecondsPerKm: 360, routePoints: [])
+            run.providerActivityID = id.uuidString
+            run.healthPlanLookupFailed = failed
+            run.healthCompletionRecovery = HealthKitCompletionRecovery(ownerID: runOwner)
+            return run
+        }
+        let old = UUID(), recent = UUID(), other = UUID(), fine = UUID(), hidden = UUID()
+        let stored = [run(old, daysAgo: 30, owner: owner), run(recent, daysAgo: 1, owner: owner),
+                      run(other, daysAgo: 2, owner: UUID()), run(fine, daysAgo: 3, owner: owner, failed: false),
+                      run(hidden, daysAgo: 4, owner: owner)]
+        let hiddenID = hidden.uuidString
+        let ids = HealthKitImportBatch.lookupRetryIDs(stored, ownerID: owner,
+                                                      isHidden: { $0.providerActivityID == hiddenID })
+        XCTAssertEqual(ids, [recent, old], "older than a week still retries; newest first")
+        XCTAssertEqual(HealthKitImportBatch.lookupRetryIDs(stored, ownerID: owner, isHidden: { _ in false }, limit: 1), [recent])
+        XCTAssertTrue(HealthKitImportBatch.lookupRetryIDs(stored, ownerID: nil, isHidden: { _ in false }).isEmpty)
     }
 
     private final class MemoryAnchors: HealthKitAnchorStoring {

@@ -960,6 +960,8 @@ struct RecordedRun: Identifiable, Codable, Hashable {
     var healthPlanLookupFailed: Bool? = nil
     /// Local retry state; cleared only after the backend confirms a Health run upsert.
     var healthUploadPending: Bool? = nil
+    /// The account that staged the pending upload. Only that account retries it from the store.
+    var healthUploadOwnerID: UUID? = nil
     var healthCompletionRecovery: HealthKitCompletionRecovery? = nil
     var id: UUID
     var providerActivityID: String?
@@ -1012,6 +1014,7 @@ extension RecordedRun {
         merged.plannedWorkoutID = plannedWorkoutID ?? stored.plannedWorkoutID
         merged.healthPlanLookupFailed = healthPlanLookupFailed ?? stored.healthPlanLookupFailed
         merged.healthUploadPending = stored.healthUploadPending ?? healthUploadPending
+        merged.healthUploadOwnerID = healthUploadOwnerID ?? stored.healthUploadOwnerID
         merged.healthCompletionRecovery = stored.healthCompletionRecovery ?? healthCompletionRecovery
         return merged
     }
