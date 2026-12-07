@@ -76,14 +76,15 @@ final class AddSheetModel {
 @MainActor
 @Observable
 final class AddRunLogDraft {
-    var kind: WorkoutKind = .easy { didSet { savedRun = nil } }
-    var date: Date { didSet { savedRun = nil } }
-    var distanceKm = 5.0 { didSet { savedRun = nil } }
-    var durationMinutes = 30 { didSet { savedRun = nil } }
-    var heartRateText = "" { didSet { savedRun = nil } }
-    var notes = "" { didSet { savedRun = nil } }
+    var kind: WorkoutKind = .easy { didSet { edited() } }
+    var date: Date { didSet { edited() } }
+    var distanceKm = 5.0 { didSet { edited() } }
+    var durationMinutes = 30 { didSet { edited() } }
+    var heartRateText = "" { didSet { edited() } }
+    var notes = "" { didSet { edited() } }
     var savedRun: RecordedRun?
     var isSaving = false
+    private(set) var revision = 0
     private let startDate: Date
 
     init(date: Date = .now) {
@@ -97,6 +98,17 @@ final class AddRunLogDraft {
         guard savedRun == nil else { return false }
         return kind != .easy || date != startDate || distanceKm != 5.0 || durationMinutes != 30
             || !heartRateText.isEmpty || !notes.isEmpty
+    }
+
+    /// An edit made while the save was running stays unsaved, so Cancel still asks.
+    func finishSave(_ run: RecordedRun?, revision savedRevision: Int) {
+        isSaving = false
+        if revision == savedRevision { savedRun = run }
+    }
+
+    private func edited() {
+        savedRun = nil
+        revision += 1
     }
 }
 
