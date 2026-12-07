@@ -1,3 +1,12 @@
+# 2026-12-07: #297 race test gate, updated from main after #298
+
+Current Phase: Follow-up to P4.6, PR #297 (athlete_add_own_workout RPC). Not part of phase 4.
+Active Story: CodeRabbit round 3: athlete_add_own_workout_race.sh drops the fixed sleeps. Each holder takes its lock and waits on an advisory gate (race_gate) before commit; the contender starts only after the holder is seen at the gate, and the gate opens only after the contender state is seen. Merged origin/main (ce716d4, #298 release merged); only tasks/progress.md conflicted, kept main and prepended the #297 entries.
+Next Recommended Story: CI green. Founder: ledger row still reads "Not mirrored to the web repo" while the web twin is Running-coach- #209 (both ledgers must change together). Do not merge or apply without founder yes.
+Blockers: Migration not applied. SQL suites not run locally (no Docker daemon); CI runs them.
+Last Validation: SQL test change only, no Swift change. UTC full unit suite on iPhone 17 after the #294 main merge: 1,778 tests, 1,735 passed, 0 failed, 43 skipped.
+Last Updated: 2026-12-07
+
 # 2026-12-07: #297 CodeRabbit round 2 fixes
 
 Current Phase: Follow-up to P4.6, PR #297 (athlete_add_own_workout RPC). Not part of phase 4.
@@ -23,6 +32,15 @@ Active Story: Migration 20261207120000_athlete_add_own_workout.sql: one security
 Next Recommended Story: PR #297. CodeRabbit fixes done: null-safe owner check (a legacy plan with a null auth_user_id and another user's profile_id is not_owner), a completed rest row is never filled (RPC, client fallback and ownWorkoutSlot), the fill re-checks plan and day. Left for the founder: the web-repo twin PR for the migration; the #294 run-log draft note surfaced on #297. Merge after #294. Apply order: Batch C (applied 2026-12-02), then this file, each on its own founder yes. Not applied.
 Blockers: Batch C is live in production since 2026-12-02 and C8.2 is in build 52, so the coach and runner same-day race in #294 exists today for a v2 pair; this RPC closes it once applied. The runner's own other writers (second device, web sync, suggested workout) do not take key 61 and still race the insert. SQL suites not run locally (no Docker daemon); CI runs them.
 Last Validation: UTC full unit suite on iPhone 17: 1,742 tests, 1,699 passed, 0 failed, 43 skipped (render tests skip without the shots folder). SQL suites run in CI only.
+Last Updated: 2026-12-07
+
+# 2026-12-07: Release RunSmart 1.2.8 (53): phase 4 + HealthKit background import
+
+Current Phase: Release prep, branch cursor/release-phase4 from main da6ad88 (#293, #294, #274 merged with founder yes).
+Active Story: MARKETING_VERSION 1.2.7 to 1.2.8 and CURRENT_PROJECT_VERSION 52 to 53 in all six build configurations. Release notes in docs/qa/releases/1.2.8/README.md: phase 4 P4.1 to P4.6 (#287, #288, #289, #290, #292, #294) and HealthKit background import (#293). Test script: docs/qa/phase4/TEST-PASS.md.
+Next Recommended Story: Founder yes to merge and upload build 53, then run docs/qa/phase4/TEST-PASS.md on both phones. Follow-up PR for the P4.6 Log a run draft-saved race (CodeRabbit minor, see the 1.2.8 README).
+Blockers: Not archived, not uploaded. Upload waits for founder yes. #297 (own-workout RPC) is not in this release; its migration is not applied.
+Last Validation: Simulator build succeeded (app and extension 1.2.8 (53)). UTC full unit suite on iPhone 17: 1,775 tests, 1,732 passed, 0 failed, 43 skipped.
 Last Updated: 2026-12-07
 
 # 2026-12-07: #274 updated from main after #293 and #294 merged
