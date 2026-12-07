@@ -413,6 +413,17 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
         return saved
     }
 
+    func addOwnWorkout(_ draft: CoachWorkoutDraft, calendar: Calendar) async -> OwnWorkoutSaveResult {
+        guard let userID = currentUserID else { return .failed }
+        let result = await planRepo.addOwnWorkout(authUserID: userID, draft: draft, calendar: calendar)
+        if result == .saved {
+            await MainActor.run {
+                NotificationCenter.default.post(name: .runSmartPlanDidChange, object: nil)
+            }
+        }
+        return result
+    }
+
     // MARK: CoachChatting
 
     func recentMessages() async -> [CoachMessage] {

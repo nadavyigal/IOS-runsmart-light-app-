@@ -81,7 +81,7 @@ enum SecondaryDestination: Hashable, Identifiable {
         case .planAdjustment: "Plan Adjustment"
         case .reschedule: "Reschedule"
         case .amendWorkout: "Amend Workout"
-        case .addActivity: "Add Activity"
+        case .addActivity: "Add"
         case .routeSelector: "Route Selector"
         case .runReport, .runReportDetail: "Run Report"
         case .postRunSummary: "Post-Run Summary"
@@ -122,7 +122,7 @@ enum SecondaryDestination: Hashable, Identifiable {
         case .amendWorkout:
             "Adjust the workout details in your active plan."
         case .addActivity:
-            "Log a manual run or cross-training session."
+            "Log a run or plan a workout."
         case .routeSelector:
             "Choose a route that fits today's workout."
         case .runReport, .runReportDetail:
@@ -256,6 +256,8 @@ private struct SecondaryContentView: View {
                     .padding(.bottom, CustomTabBar.contentAvoidancePadding)
             }
             .scrollDismissesKeyboard(.interactively)
+        } else if destination == .addActivity {
+            AddActivityRoute(destination: destination)
         } else if destination == .myCoach {
             ScrollView {
                 MyCoachView()
@@ -300,7 +302,7 @@ private struct SecondaryContentView: View {
                 AmendWorkoutScaffold(workout: workout)
             }
         case .addActivity:
-            AddActivityScaffold()
+            EmptyView()
         case .routeSelector:
             RouteSelectorScaffold()
         case .runReport(let activity):
@@ -353,6 +355,27 @@ private struct SecondaryContentView: View {
             EmptyView()
         case .account:
             AccountScaffold()
+        }
+    }
+}
+
+/// P4.6: the general + button opens the one Add sheet for the runner's own log and plan.
+private struct AddActivityRoute: View {
+    var destination: SecondaryDestination
+    @Environment(\.runSmartServices) private var services
+    @Environment(\.isCoachAccount) private var isCoachAccount
+    @State private var model: AddSheetModel?
+
+    var body: some View {
+        Group {
+            if let model {
+                AddSheetContent(model: model, showsAthleteHint: isCoachAccount, onFinish: { _, _ in }) {
+                    FlowHeader(destination: destination)
+                }
+            }
+        }
+        .onAppear {
+            if model == nil { model = .runner(services: services) }
         }
     }
 }
@@ -885,9 +908,11 @@ private struct AmendWorkoutScaffold: View {
     }
 }
 
-private struct AddActivityScaffold: View {
+/// P4.6: the Add sheet's Log a run mode. Saves a past run to history; never touches the plan.
+struct AddRunLogForm: View {
     @Environment(\.runSmartServices) private var services
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     @State private var selectedKind: WorkoutKind = .easy
     @State private var date = Date()
@@ -898,17 +923,14 @@ private struct AddActivityScaffold: View {
     @State private var savedRun: RecordedRun?
     @State private var isSaving = false
 
-    private let runKinds: [WorkoutKind] = [.easy, .tempo, .intervals, .hills, .long, .race, .parkrun]
+    private let runKinds: [WorkoutKind] = [.easy, .long, .tempo, .intervals, .hills, .recovery, .race, .parkrun]
 
     var body: some View {
         VStack(alignment: .leading, spacing: RunSmartSpacing.md) {
             GlassCard(glow: Color.lime) {
                 VStack(alignment: .leading, spacing: 12) {
-                    SectionLabel(title: "Add Run")
-                    Text("Add a workout to your plan, generate a guided version, or use it to keep this week's progress accurate.")
-                        .font(.callout)
-                        .foregroundStyle(Color.mutedText)
-                    LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
+                    SectionLabel(title: "Type")
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: typeSize.isAccessibilitySize ? 2 : 3), spacing: 10) {
                         ForEach(runKinds, id: \.self) { kind in
                             Button { selectedKind = kind } label: {
                                 AddRunKindTile(kind: kind, selected: selectedKind == kind)
@@ -921,8 +943,15 @@ private struct AddActivityScaffold: View {
 
             GlassCard {
                 VStack(alignment: .leading, spacing: 14) {
-                    SectionLabel(title: "Manual Entry")
-                    DatePicker("Date", selection: $date, displayedComponents: [.date, .hourAndMinute])
+                    SectionLabel(title: "Run")
+                    if typeSize.isAccessibilitySize {
+                        // The label above the value, so "Date" never wraps a letter per line.
+                        Text("Date")
+                        DatePicker("Date", selection: $date, in: ...Date(), displayedComponents: [.date, .hourAndMinute])
+                            .labelsHidden()
+                    } else {
+                        DatePicker("Date", selection: $date, in: ...Date(), displayedComponents: [.date, .hourAndMinute])
+                    }
                     VStack(alignment: .leading, spacing: 6) {
                         DetailLine(label: "Distance", value: String(format: "%.1f km", distanceKm))
                         Slider(value: $distanceKm, in: 0.5...42.2, step: 0.1)
@@ -953,7 +982,7 @@ private struct AddActivityScaffold: View {
                     if isSaving {
                         ButtonSpinner()
                     } else {
-                        Label("Save Run", systemImage: "checkmark")
+                        Label("Save run", systemImage: "checkmark")
                     }
                 }
             }

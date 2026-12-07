@@ -1,3 +1,12 @@
+# 2026-12-07: P4.6 Add sheet
+
+Current Phase: Phase 4, story P4.6, branch cursor/p4-6-add-sheet from main after #292 merged (4f5eac5).
+Active Story: P4.6 one "Add" sheet: Log a run or Plan a workout. Plan a workout writes to the runner's own active plan (no migration): an empty day gets a new row, a single unlocked rest day is filled, any other day is refused. From an athlete's page, For = Me or that athlete (the athlete path reuses the tested coach save). From the general Add, a coach sees Me only plus "To plan for an athlete, open their page." (founder picked athlete_page scope 2026-12-07).
+Next Recommended Story: CodeRabbit review, then founder yes to merge together with #274. Then the single test pass (TestFlight smoke test, Coach Today with a coach account, GARMIN_CONNECT_ENABLED on and Garmin connect).
+Blockers: parkrun cannot be a planned workout: workouts.type check has no parkrun, so it is kept in Log a run only; planning parkrun needs a migration. AX5: the segmented pickers do not grow with Dynamic Type (system control).
+Last Validation: UTC full unit suite on iPhone 17: 1,734 tests, 1,700 passed, 0 failed, 34 skipped (`xcresulttool`). Renders in docs/qa/phase4 (P4.6-*).
+Last Updated: 2026-12-07
+
 # 2026-12-06: P4.5 Empty and error states
 
 Current Phase: Phase 4, story P4.5, branch cursor/p4-5-empty-states, retargeted to main after #290 merged; main merged in.

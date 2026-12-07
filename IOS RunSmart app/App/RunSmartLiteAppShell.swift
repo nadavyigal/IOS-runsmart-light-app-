@@ -589,6 +589,7 @@ struct RunSmartLiteAppShell: View {
                     .environmentObject(athleteFeedback)
                     .environmentObject(coachPresence)
                     .environmentObject(recorder)
+                    .environment(\.isCoachAccount, RunSmartFeatures.coachModeEnabled && coachMode.isCoach)
                     .environment(\.coachAssistantActive, assistantContext.linkActive)
                     .environment(\.coachAssistantName, assistantContext.coachDisplayName)
                     .environment(\.runSmartServices, services)

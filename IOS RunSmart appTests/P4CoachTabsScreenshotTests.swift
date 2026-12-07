@@ -344,4 +344,31 @@ final class P4CoachTabsScreenshotTests: XCTestCase {
             }
         }
     }
+
+    /// P4.6: AddLog and AddPlan (runner), the coach's general + (Me only, with the hint), AddCoach (athlete page).
+    func testAddSheet() throws {
+        let out = try folder()
+        let services = DemoRunSmartServices()
+        let context = CoachAddWorkoutContext(athleteID: UUID(), athleteName: "Yoni", calendar: .current, takenDates: [],
+                                             needsLatestApp: false, onFinish: { _ in })
+        let sheets: [(String, Bool, () -> AddSheetModel)] = [
+            ("log", false, { .runner(services: services, mode: .log) }),
+            ("plan", false, { .runner(services: services, mode: .plan) }),
+            ("coach-me", true, { .runner(services: services, mode: .plan) }),
+            ("coach-athlete", false, { .coach(services: services, context: context, date: .now) }),
+        ]
+        for (size, tag) in Self.sizes {
+            for (name, hint, make) in sheets {
+                try render(
+                    NavigationStack {
+                        AddSheetContent(model: make(), showsAthleteHint: hint, onFinish: { _, _ in }) { EmptyView() }
+                            .navigationTitle(AddSheetCopy.title)
+                            .navigationBarTitleDisplayMode(.inline)
+                    }
+                    .environment(\.runSmartServices, services),
+                    name: "P4.6-add-\(name)-\(tag)", size: size, height: size == .large ? 1100 : 2000, to: out
+                )
+            }
+        }
+    }
 }
