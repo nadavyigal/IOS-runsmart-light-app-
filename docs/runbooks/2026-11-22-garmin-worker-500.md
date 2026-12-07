@@ -1,6 +1,6 @@
 # Garmin worker HTTP 500 and Garmin credential rotation (2026-11-22)
 
-Report only. Nothing was changed in production.
+Diagnosis recorded 2026-11-22. Production paused the worker on 2026-12-01. The pause is recorded in migration history.
 
 ## 1. `garmin-worker-drain` returns HTTP 500
 
@@ -31,17 +31,18 @@ The value was not read during this check.
 2. Vercel `running-coach` > Environment Variables > `SUPABASE_SERVICE_ROLE_KEY` (All Environments) > Edit:
    paste the new `sb_secret_...` value, type **Secret**, Save.
 3. Redeploy production (build cache off).
-4. Verify (Run-Smart SQL editor), after the next 5-minute tick:
+4. After the replacement key and deployment are ready, get the founder's separate approval to resume the worker. Use the undo statement in [the pause record](../../supabase/migrations/20261122180000_pause_garmin_worker_drain.sql) to restore the five-minute schedule. Confirm the job is active before waiting for a tick.
+5. Verify in the Run-Smart SQL editor after the first tick from the restored job:
    ```sql
    select status_code, created, left(content::text, 120)
    from net._http_response order by created desc limit 3;
    ```
-   Expect 200. A body like `{"success":true,...}` means the worker claimed jobs (or found none).
-5. This also moves the RunSmart server off the legacy `service_role` key, which Supabase retires at the end of 2026.
+   Match a fresh response to the worker run after the schedule was restored. Expect 200. A body like `{"success":true,...}` means the worker claimed jobs (or found none).
+6. This also moves the RunSmart server off the legacy `service_role` key, which Supabase retires at the end of 2026.
 
 ### Fallback: pause the cron job
 `supabase/migrations/20261122180000_pause_garmin_worker_drain.sql` unschedules the job. The file has the undo line.
-Use it only if the fix has to wait. Mirror it to the web repo `migrations` folder if you apply it.
+Production already ran the pause and records its migration version. Keep the iOS file and its web mirror as repository records.
 
 ### Side finding
 `v0/app/api/devices/garmin/oauth-state.ts:16` falls back to the fixed string

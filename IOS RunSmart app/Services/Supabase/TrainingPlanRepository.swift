@@ -713,6 +713,116 @@ final class TrainingPlanRepository {
         }
     }
 
+    /// P4.6 "Plan a workout" for Me: one row in the runner's own active plan. Never creates a plan.
+    /// A rest row the runner owns is filled in place; any other row on that day refuses.
+    /// The check and the write run in `athlete_add_own_workout`
+    /// (supabase/migrations/20261207120000_athlete_add_own_workout.sql), which shares the coach
+    /// plan-day lock, so a coach adding to the same day at the same moment cannot make a second
+    /// workout. Until that function is applied (PGRST202) the client path below runs as before.
+    func addOwnWorkout(authUserID: UUID, draft: CoachWorkoutDraft, calendar: Calendar) async -> OwnWorkoutSaveResult {
+        invalidateActivePlanCache(authUserID: authUserID)
+        guard let active = await activePlan(authUserID: authUserID) else {
+            return await activePlanPresence(authUserID: authUserID) == false ? .noPlan : .failed
+        }
+        defer { invalidateActivePlanCache(authUserID: authUserID) }
+        let params = draft.params(athleteID: authUserID, workoutID: UUID(), calendar: calendar)
+
+        do {
+            let status: String = try await supabase
+                .rpc(Self.ownWorkoutRPC, params: AthleteAddOwnWorkoutParams(planID: active.plan.id, create: params))
+                .execute()
+                .value
+            print("[TrainingPlanRepo] \(Self.ownWorkoutRPC) plan=\(active.plan.id) date=\(params.p_date) -> \(status)")
+            return Self.ownWorkoutResult(status: status)
+        } catch where Self.ownWorkoutUsesClientPath(after: error) {
+            print("[TrainingPlanRepo] \(Self.ownWorkoutRPC) unavailable, using the client path")
+        } catch {
+            if !(error is CancellationError) {
+                print("[TrainingPlanRepo] \(Self.ownWorkoutRPC) error:", error)
+            }
+            return .failed
+        }
+
+        let slot = Self.ownWorkoutSlot(active.workouts.filter { $0.scheduledDate == params.p_date })
+        if slot == .taken { return .dayTaken }
+
+        do {
+            if case .fillRest(let restID) = slot {
+                // Only while the row is still rest. A coach lock keeps the planned fields without an
+                // error, so the returned row must carry the new type.
+                let filled: [DBWorkout] = try await supabase
+                    .from("workouts")
+                    .update(DBOwnWorkoutFill(type: params.p_type, distance: params.p_distance, duration: params.p_duration,
+                                             pace: params.p_pace, notes: params.p_notes))
+                    .eq("id", value: restID.uuidString)
+                    .eq("type", value: "rest")
+                    .eq("completed", value: false)
+                    .select()
+                    .execute()
+                    .value
+                guard Self.fillApplied(filled, type: params.p_type) else { return .dayTaken }
+            } else {
+                let planStart = active.plan.startDateAsDate ?? draft.date
+                let week = max(1, (calendar.dateComponents([.weekOfYear], from: planStart, to: draft.date).weekOfYear ?? 0) + 1)
+                try await supabase
+                    .from("workouts")
+                    .insert(DBWorkoutInsert(
+                        planID: active.plan.id.uuidString, authUserID: authUserID.uuidString, week: week,
+                        day: Self.dayLabel(for: draft.date), type: params.p_type, distance: params.p_distance,
+                        duration: params.p_duration, pace: params.p_pace, completed: false, scheduledDate: params.p_date,
+                        notes: params.p_notes, workoutStructure: nil, intensity: nil, trainingPhase: nil
+                    ))
+                    .execute()
+            }
+            print("[TrainingPlanRepo] ✅ added own workout plan=\(active.plan.id) date=\(params.p_date) type=\(params.p_type)")
+            return .saved
+        } catch {
+            if !(error is CancellationError) {
+                print("[TrainingPlanRepo] addOwnWorkout error:", error)
+            }
+            return .failed
+        }
+    }
+
+    enum OwnWorkoutSlot: Equatable {
+        case new
+        case fillRest(UUID)
+        case taken
+    }
+
+    /// The day's rows decide: empty is a new row; one unlocked, not-completed rest row is filled
+    /// (the run matcher can complete a rest row; filling it would show the new workout as already
+    /// run); anything else is taken. Same rules as `athlete_add_own_workout`.
+    static func ownWorkoutSlot(_ sameDay: [DBWorkout]) -> OwnWorkoutSlot {
+        guard let first = sameDay.first else { return .new }
+        if sameDay.count == 1, first.type == "rest", !first.locked, !first.completed { return .fillRest(first.id) }
+        return .taken
+    }
+
+    /// The conditional fill changed exactly one row, and no coach lock kept its old type.
+    static func fillApplied(_ returned: [DBWorkout], type: String) -> Bool {
+        returned.count == 1 && returned[0].type == type
+    }
+
+    static let ownWorkoutRPC = "athlete_add_own_workout"
+
+    /// The RPC's status text. `not_owner` cannot happen for the caller's own active plan, so it
+    /// is a failure, as is any text this build does not know.
+    static func ownWorkoutResult(status: String) -> OwnWorkoutSaveResult {
+        switch status {
+        case "saved": .saved
+        case "date_taken": .dayTaken
+        case "no_plan": .noPlan
+        default: .failed
+        }
+    }
+
+    /// Only "function not found" (the migration is not applied) falls back to the client path.
+    /// Every other error is reported, never retried through the non-atomic path.
+    static func ownWorkoutUsesClientPath(after error: Error) -> Bool {
+        CoachLockError.isMissingFunction(error)
+    }
+
     private func createRecommendationPlan(authUserID: UUID, suggestion: StructuredNextWorkout, report: RunReportDetail) async -> ActivePlan? {
         let resolved = await identity(authUserID: authUserID)
         let today = Calendar.current.startOfDay(for: Date())
@@ -1474,6 +1584,71 @@ private struct DBWorkoutInsert: Encodable {
         case workoutStructure = "workout_structure"
         case intensity
         case trainingPhase = "training_phase"
+    }
+}
+
+/// Replaces a rest row's whole prescription. A Flex Week rest row can still hold the old workout's
+/// duration, pace and structure, and the structure wins when the run starts, so nils are written as null.
+struct DBOwnWorkoutFill: Encodable {
+    let type: String
+    let distance: Double
+    let duration: Int?
+    let pace: Int?
+    let notes: String
+
+    enum CodingKeys: String, CodingKey {
+        case type, distance, duration, pace, notes, intensity
+        case workoutStructure = "workout_structure"
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(type, forKey: .type)
+        try c.encode(distance, forKey: .distance)
+        try c.encode(duration, forKey: .duration)
+        try c.encode(pace, forKey: .pace)
+        try c.encode(notes, forKey: .notes)
+        try c.encodeNil(forKey: .workoutStructure)
+        try c.encodeNil(forKey: .intensity)
+    }
+}
+
+/// `athlete_add_own_workout(p_plan_id, p_date, p_type, p_distance, p_duration, p_pace, p_notes)`.
+/// Same field rules as the coach create (`CoachWorkoutDraft.params`); the server computes week and day.
+struct AthleteAddOwnWorkoutParams: Encodable, Equatable {
+    let p_plan_id: UUID
+    /// `yyyy-MM-dd`.
+    let p_date: String
+    let p_type: String
+    let p_distance: Double
+    let p_duration: Int?
+    let p_pace: Int?
+    let p_notes: String
+
+    init(planID: UUID, create: CoachCreateWorkoutParams) {
+        p_plan_id = planID
+        p_date = create.p_date
+        p_type = create.p_type
+        p_distance = create.p_distance
+        p_duration = create.p_duration
+        p_pace = create.p_pace
+        p_notes = create.p_notes
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case p_plan_id, p_date, p_type, p_distance, p_duration, p_pace, p_notes
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(p_plan_id, forKey: .p_plan_id)
+        try c.encode(p_date, forKey: .p_date)
+        try c.encode(p_type, forKey: .p_type)
+        try c.encode(p_distance, forKey: .p_distance)
+        // Explicit nulls: PostgREST matches the function by the keys it receives.
+        try c.encode(p_duration, forKey: .p_duration)
+        try c.encode(p_pace, forKey: .p_pace)
+        try c.encode(p_notes, forKey: .p_notes)
     }
 }
 

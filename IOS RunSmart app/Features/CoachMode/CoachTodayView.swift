@@ -97,8 +97,11 @@ struct CoachTodayView: View {
         if !snapshot.flagsLoaded { list.append(.flagsBanner) }
         list += flagStore.failedAthletes.map { .actionFailed($0) }
         if let toast = flagStore.toastFlagID { list.append(.handledToast(toast)) }
+        // P4.5: with no athletes the empty card already says "No athletes yet".
         list.append(.header(
-            title: snapshot.headerTitle(locale: locale), summary: snapshot.summaryLine, detail: snapshot.caughtUpDetail
+            title: snapshot.headerTitle(locale: locale),
+            summary: snapshot.athleteCount > 0 ? snapshot.summaryLine : nil,
+            detail: snapshot.caughtUpDetail
         ))
         if pushRegistrar.showsCoachPrimer { list.append(.pushPrimer) }
         guard snapshot.athleteCount > 0 else { return list + [.empty] }

@@ -1,3 +1,11 @@
+# 2026-12-07: Garmin pause record refreshed for PR #291
+
+Current Phase: Record the existing production pause in source control.
+Active Story: Merged main into PR #291; kept earlier log entries. Live read-only verification found the migration history version and no garmin-worker-drain job.
+Next Recommended Story: Merge the record when GitHub checks pass and all review threads are resolved.
+Last Validation: SQL file unchanged. No runtime changes or migration execution.
+Last Updated: 2026-12-07
+
 # 2026-12-06: #243 Garmin worker record migration, main merged in
 
 Current Phase: Garmin fixes before the Supabase key swap; #243 conflicts resolved on cursor/garmin-worker-243.
@@ -24,6 +32,168 @@ Next Recommended Story: Garmin credential rotation per docs/runbooks/2026-11-22-
 Blockers: founder action in Supabase and Vercel; no production change made.
 Last Validation: 2026-11-22 net._http_response 72/72 HTTP 500 over 6h; 0 queued Garmin jobs.
 Last Updated: 2026-11-22
+
+# 2026-12-07: #297 Codex Tier 2 fix (past day refused), updated from main after #299
+
+Current Phase: Follow-up to P4.6, PR #297 (athlete_add_own_workout RPC). Not part of phase 4.
+Active Story: Codex Tier 2 P2 on 4bb1654: the RPC accepted a past date and could insert a workout or fill an unlocked rest row in the past. It now raises workout_not_editable (P0001) for p_date before coach_athlete_today (notification time zone, then the plan's created_in_timezone, then UTC), the same rule as coach_create_workout. The client already maps any RPC error to .failed, so no Swift change. SQL test: past rest row and past empty day raise and write nothing; today saves. Ledger row: past-day rule added and "Mirrored in Running-coach #209"; web #209 re-mirrored byte-identical. Merged origin/main (a7872f4, #299); only tasks/progress.md conflicted, kept main and prepended the #297 entries.
+Next Recommended Story: CI green, then Codex re-review. Do not merge or apply without founder yes.
+Blockers: Migration not applied. SQL suites not run locally (no Docker daemon); CI runs them.
+Last Validation: UTC full unit suite on iPhone 17 after the #299 main merge: 1,779 tests, 1,736 passed, 0 failed, 43 skipped. scripts/check-migration-drift.sh against the #209 worktree: only 20261203120000 drifts (not mirrored on purpose).
+Last Updated: 2026-12-07
+
+# 2026-12-07: #297 race test gate, updated from main after #298
+
+Current Phase: Follow-up to P4.6, PR #297 (athlete_add_own_workout RPC). Not part of phase 4.
+Active Story: CodeRabbit round 3: athlete_add_own_workout_race.sh drops the fixed sleeps. Each holder takes its lock and waits on an advisory gate (race_gate) before commit; the contender starts only after the holder is seen at the gate, and the gate opens only after the contender state is seen. Merged origin/main (ce716d4, #298 release merged); only tasks/progress.md conflicted, kept main and prepended the #297 entries.
+Next Recommended Story: CI green. Founder: ledger row still reads "Not mirrored to the web repo" while the web twin is Running-coach- #209 (both ledgers must change together). Do not merge or apply without founder yes.
+Blockers: Migration not applied. SQL suites not run locally (no Docker daemon); CI runs them.
+Last Validation: SQL test change only, no Swift change. UTC full unit suite on iPhone 17 after the #294 main merge: 1,778 tests, 1,735 passed, 0 failed, 43 skipped.
+Last Updated: 2026-12-07
+
+# 2026-12-07: #297 CodeRabbit round 2 fixes
+
+Current Phase: Follow-up to P4.6, PR #297 (athlete_add_own_workout RPC). Not part of phase 4.
+Active Story: The rest-row lookup takes FOR UPDATE SKIP LOCKED, so the add never waits for a row lock while holding the plan-day key 61 (two adds and two coach moves on swapped days could deadlock); a rest row another writer holds reads as date_taken. Race test case 4 proves it (lock_timeout 1s, then the fill succeeds once free). SQL suite row checks use IS DISTINCT FROM so a null field cannot pass silently.
+Next Recommended Story: CI green. Founder: web-repo twin of the migration (ledger thread left open), apply on its own yes. Do not merge or apply without founder yes.
+Blockers: Migration not applied. SQL suites not run locally (no Docker daemon); CI runs them.
+Last Validation: SQL only, no Swift change. Previous UTC full unit suite on iPhone 17 after the main merge: 1,778 tests, 1,735 passed, 0 failed, 43 skipped.
+Last Updated: 2026-12-07
+
+# 2026-12-07: #297 updated from main after #294 merged
+
+Current Phase: Follow-up to P4.6, PR #297 (athlete_add_own_workout RPC). Not part of phase 4.
+Active Story: Merged origin/main (e7203e2, #294 merged) into cursor/athlete-add-own-workout-rpc. No conflicts. The PR diff vs main is now only the RPC work: migration, rollback, SQL suite and race test, pr-checks.yml matrix rows, TrainingPlanRepository RPC call with PGRST202 fallback, AddSheetTests, docs (rollback, writers, migration ledger).
+Next Recommended Story: CI green including Supabase migrations. Founder decides the two open threads (web-repo twin of the migration; #294 run-log draft note, now merged code). Do not merge or apply without founder yes.
+Blockers: None new. Migration not applied.
+Last Validation: UTC full unit suite on iPhone 17 after the merge: see the next entry or the PR comment.
+Last Updated: 2026-12-07
+
+# 2026-12-07: Atomic own-workout add, athlete_add_own_workout RPC (not phase 4)
+
+Current Phase: Follow-up to P4.6 (#294 CodeRabbit major), branch cursor/athlete-add-own-workout-rpc stacked on cursor/p4-6-add-sheet. Not part of phase 4; does not block the test pass.
+Active Story: Migration 20261207120000_athlete_add_own_workout.sql: one security definer function that locks the plan FOR SHARE, takes the coach plan-day advisory lock (key 61, as coach_create_workout), re-reads the day and inserts, fills the single unlocked rest row (old duration, pace, structure, intensity cleared) or answers date_taken. Statuses saved / date_taken / no_plan / not_owner. Rollback file, SQL suite and a two-connection race test against coach_create_workout, both in the CI db matrix. The app calls the RPC first and falls back to the P4.6 client path on PGRST202.
+Next Recommended Story: PR #297. CodeRabbit fixes done: null-safe owner check (a legacy plan with a null auth_user_id and another user's profile_id is not_owner), a completed rest row is never filled (RPC, client fallback and ownWorkoutSlot), the fill re-checks plan and day. Left for the founder: the web-repo twin PR for the migration; the #294 run-log draft note surfaced on #297. Merge after #294. Apply order: Batch C (applied 2026-12-02), then this file, each on its own founder yes. Not applied.
+Blockers: Batch C is live in production since 2026-12-02 and C8.2 is in build 52, so the coach and runner same-day race in #294 exists today for a v2 pair; this RPC closes it once applied. The runner's own other writers (second device, web sync, suggested workout) do not take key 61 and still race the insert. SQL suites not run locally (no Docker daemon); CI runs them.
+Last Validation: UTC full unit suite on iPhone 17: 1,742 tests, 1,699 passed, 0 failed, 43 skipped (render tests skip without the shots folder). SQL suites run in CI only.
+Last Updated: 2026-12-07
+
+# 2026-12-07: P4.6 Log a run, an edit during save stays unsaved
+
+Current Phase: Phase 4 follow-up, branch cursor/p4-6-runlog-draft-fix from main ce716d4 (#298 merged).
+Active Story: CodeRabbit minor from #297 (thread on SecondaryFlowView.swift): fields stayed editable while saveManualRun ran, then savedRun was set on the edited draft, so Cancel dropped the newer input without asking. AddRunLogDraft now counts edits; finishSave shows the confirmation only if no edit happened during the save.
+Next Recommended Story: Founder yes to merge. Not in build 53.
+Blockers: Founder decision.
+Last Validation: UTC full unit suite on iPhone 17: 1,776 tests, 1,733 passed, 0 failed, 43 skipped. New test AddSheetTests.testEditDuringRunLogSaveStaysUnsaved.
+Last Updated: 2026-12-07
+
+# 2026-12-07: Release RunSmart 1.2.8 (53): phase 4 + HealthKit background import
+
+Current Phase: Release prep, branch cursor/release-phase4 from main da6ad88 (#293, #294, #274 merged with founder yes).
+Active Story: MARKETING_VERSION 1.2.7 to 1.2.8 and CURRENT_PROJECT_VERSION 52 to 53 in all six build configurations. Release notes in docs/qa/releases/1.2.8/README.md: phase 4 P4.1 to P4.6 (#287, #288, #289, #290, #292, #294) and HealthKit background import (#293). Test script: docs/qa/phase4/TEST-PASS.md.
+Next Recommended Story: Founder yes to merge and upload build 53, then run docs/qa/phase4/TEST-PASS.md on both phones. Follow-up PR for the P4.6 Log a run draft-saved race (CodeRabbit minor, see the 1.2.8 README).
+Blockers: Not archived, not uploaded. Upload waits for founder yes. #297 (own-workout RPC) is not in this release; its migration is not applied.
+Last Validation: Simulator build succeeded (app and extension 1.2.8 (53)). UTC full unit suite on iPhone 17: 1,775 tests, 1,732 passed, 0 failed, 43 skipped.
+Last Updated: 2026-12-07
+
+# 2026-12-07: #274 updated from main after #293 and #294 merged
+
+Current Phase: Phase 4 docs, PR #274 (PRODUCT.md).
+Active Story: Merged origin/main (e7203e2, #294 P4.6 Add sheet) into the PR branch. Only tasks/progress.md conflicted: kept main's file and prepended the #274 entry missing on main. No code in this PR.
+Next Recommended Story: CI green on the new head, then merge #274 (founder approved).
+Blockers: None.
+Last Validation: Docs only; CI runs on the new head.
+Last Updated: 2026-12-07
+
+# 2026-12-06: PRODUCT.md current problems match main (#274)
+
+Current Phase: Phase 4; P4.3 merged (912d5a7), P4.4 merged (#290, 65fd4e4). PRODUCT.md is docs only, to merge together with P4.6.
+Active Story: Rewrote the "current app's own problems" line: dropped what main fixed (run card leads Today with its Start action; AI Coach line sits inside it), kept the rest with "still open on main 2026-12-06". Marked #274 ready for review.
+Next Recommended Story: Founder yes to merge #274 together with P4.6.
+Blockers: Founder must type "yes" before merging.
+Last Validation: Docs only. Checked against main: TodayTabView puts the run card first with onStart; SecondaryFlowView.swift:908 still says "Add a workout to your plan".
+Last Updated: 2026-12-07
+
+# 2026-12-07: #294 updated from main after #293 merged
+
+Current Phase: Phase 4, story P4.6, PR #294.
+Active Story: Merged origin/main (039b10d, #293 HealthKit background import) into cursor/p4-6-add-sheet. Only tasks/progress.md conflicted: kept main's file and prepended the P4.6 entries missing on main. No code conflicts.
+Next Recommended Story: CI green on the new head, then merge #294 (founder approved), then #274.
+Blockers: None.
+Last Validation: No code conflicts, CI runs the full suite on the new head. Previous UTC full unit suite on iPhone 17: 1,739 tests, 1,696 passed, 0 failed, 43 skipped.
+Last Updated: 2026-12-07
+
+# 2026-12-07: P4.6 review fixes (#294)
+
+Current Phase: Phase 4, story P4.6, PR #294.
+Active Story: Fixed 7 of 8 review threads. A rest-day fill updates only while the row is still rest, returns the row, and reports day taken unless the new type landed (a coach lock keeps the old fields without an error). The fill writes null over the old duration, pace, structure and intensity (Flex Week rest days). Log a run keeps its fields across mode switches (AddRunLogDraft held by AddSheetModel). Closing checks every retained draft: run log, own plan, athlete plan. General Add gets Cancel and the same "Discard changes?" guard as the athlete-page sheet.
+Next Recommended Story: Founder decision on the remaining major thread: an atomic own insert needs a migration (RPC sharing the coach plan-day lock, key 61). Then founder yes to merge with #274.
+Blockers: The day check and insert are not atomic against a coach adding a workout the same moment. Correct fix needs a migration; waiting for founder yes on the plan.
+Last Validation: UTC full unit suite on iPhone 17: 1,739 tests, 1,696 passed, 0 failed, 43 skipped (render tests skip without the shots folder).
+Last Updated: 2026-12-07
+
+# 2026-12-07: P4.6 Add sheet
+
+Current Phase: Phase 4, story P4.6, branch cursor/p4-6-add-sheet from main after #292 merged (4f5eac5).
+Active Story: P4.6 one "Add" sheet: Log a run or Plan a workout. Plan a workout writes to the runner's own active plan (no migration): an empty day gets a new row, a single unlocked rest day is filled, any other day is refused. From an athlete's page, For = Me or that athlete (the athlete path reuses the tested coach save). From the general Add, a coach sees Me only plus "To plan for an athlete, open their page." (founder picked athlete_page scope 2026-12-07).
+Next Recommended Story: CodeRabbit review, then founder yes to merge together with #274. Then the single test pass (TestFlight smoke test, Coach Today with a coach account, GARMIN_CONNECT_ENABLED on and Garmin connect).
+Blockers: parkrun cannot be a planned workout: workouts.type check has no parkrun, so it is kept in Log a run only; planning parkrun needs a migration. AX5: the segmented pickers do not grow with Dynamic Type (system control).
+Last Validation: UTC full unit suite on iPhone 17: 1,734 tests, 1,700 passed, 0 failed, 34 skipped (`xcresulttool`). Renders in docs/qa/phase4 (P4.6-*).
+Last Updated: 2026-12-07
+
+# 2026-12-07: #293 HealthKit background review fixes
+
+Current Phase: Stage 2 HealthKit background delivery, PR #293 (branch cursor/healthkit-bg-268).
+Active Story: Fixed all review threads. Stored upload retries are bound to the account that staged them (healthUploadOwnerID); signed out or another account takes none. Failed plan lookups are reread by Health id on manual sync at any age, for their account only (newest 20). Disconnect bumps a connection generation, so an import already running stops writing, uploading and saving status. Background registration follows the runner's own Connect or Disconnect choice, not the last saved status. A manual tap queued during an import keeps manual semantics on the follow-up read. Deleted-workout hides refresh benchmark stats. Device checklist: background instead of force-quit, event order, deleted_count only for a background wake.
+Next Recommended Story: Founder yes to merge. Then close #268 with a link.
+Blockers: Founder yes. Device checks need a real iPhone (docs/qa/healthkit-background-delivery-device-checklist.md).
+Last Validation: UTC full unit suite on iPhone 17: 1,761 tests, 1,720 passed, 0 failed, 41 skipped (`xcresulttool`).
+Last Updated: 2026-12-07
+
+# 2026-12-06: #293 Codex review fixes (HealthKit background import)
+
+Current Phase: Stage 2 HealthKit background import, PR #293 (supersedes #268); main merged in.
+Active Story: Codex P1: runs saved on the phone that still wait for upload or plan completion now join every import (the anchor had moved past them, so they could be stranded). Codex P2: a Health wake during an import now triggers one more read when it finishes (HealthSyncGate follow-up); the delivery class no longer drops such wakes.
+Next Recommended Story: CI, CodeRabbit (rate-limited on first ask), founder yes to merge, then close #268.
+Blockers: Founder must type "yes". Real background delivery needs a device (single test pass after P4.6).
+Last Validation: UTC full unit suite on iPhone 17 after the main merge: 1,714 passed, 0 failed, 41 skipped.
+Last Updated: 2026-12-06
+
+# 2026-12-06: Stage 2 HealthKit background import (supersedes #268)
+
+Current Phase: Stage 2 HealthKit background import; branch cursor/healthkit-bg-268 (main merged in, no rebase).
+Active Story: Review fixes: a background wake while signed out imports nothing (nil == nil passed the account check); one Health import at a time across manual and background (HealthSyncGate), which also stops two imports racing on the anchor; corrected the timeout comment (sync is not cancelled).
+Next Recommended Story: Founder yes to merge.
+Blockers: Founder must type "yes" before merging. Background delivery stays registered after sign-out; it now does nothing until someone signs in. Background delivery needs a device to verify (single test pass after P4.6).
+Last Validation: UTC full unit suite on iPhone 17: 1,708 passed, 0 failed, 39 skipped.
+Last Updated: 2026-12-06
+
+# 2026-12-02: #268 review fix, HealthKit import rechecks the account before local writes
+
+Current Phase: Stage 2 (HealthKit background import); iOS #268 draft, review P1 fixed.
+Active Story: Import rechecks the signed-in account after each await, before snapshot, staging, hiding deletions and anchor save.
+Next Recommended Story: Founder device pass (checklist rows 1-10), then both model reviews on #266 and #268.
+Blockers: Background Delivery must be on in the developer portal; signed-device test not run.
+Last Validation: iOS unit suite 1575 passed, 0 failed, 9 skipped on iPhone 17 Pro simulator.
+Last Updated: 2026-12-02
+
+# 2026-11-29: Stage 2, HealthKit background import (Phase 1b)
+
+Current Phase: Analytics program Stage 2; draft PR open; needs App ID background-delivery capability and device test.
+Active Story: Observer + background delivery at launch, anchored import with per-account anchor, deleted workouts hidden, source_app classifier (local + analytics).
+Next Recommended Story: Stage 3: training analytics spec (docs PR in web repo).
+Blockers: Nadav enables HealthKit Background Delivery on App ID com.runsmart.lite; device checklist in docs/qa. No schema change.
+Last Validation: iOS unit suite 1574 passed, 0 failed, 8 skipped; 26 new Stage 2 tests.
+Last Updated: 2026-11-29
+
+# 2026-12-06: P4.5 Empty and error states
+
+Current Phase: Phase 4, story P4.5, branch cursor/p4-5-empty-states, retargeted to main after #290 merged; main merged in.
+Active Story: P4.5 coached runner with no plan sees "Build your plan" naming the coach (founder picked the mode-based copy 2026-12-06); Coach Today with 0 athletes says "No athletes yet" once; renders for no athletes, loading, error, offline, athlete no plan, coached no plan.
+Next Recommended Story: Founder yes on #292. Then P4.6 Add sheet. CodeRabbit fix: a blank coach name reads "Your coach".
+Blockers: Group mode "Use {Coach}'s plan" needs a migration (coach_group_plans is readable by its coach only; athletes see the settings only through lookup_invite with a code), so group mode shows the individual copy for now. No draft or publish exists yet (C8.7), so "offline: publish waits" has nothing to gate.
+Last Validation: UTC full unit suite on iPhone 17 after the main merge: 1,685 passed, 0 failed, 42 skipped. Renders in docs/qa/phase4 (P4.5-*).
+Last Updated: 2026-12-06
 
 # 2026-12-06: P4.4 Athlete page and day
 
