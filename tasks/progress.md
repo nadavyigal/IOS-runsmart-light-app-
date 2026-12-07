@@ -1,3 +1,12 @@
+# 2026-12-07: #297 Codex Tier 2 fix (past day refused), updated from main after #299
+
+Current Phase: Follow-up to P4.6, PR #297 (athlete_add_own_workout RPC). Not part of phase 4.
+Active Story: Codex Tier 2 P2 on 4bb1654: the RPC accepted a past date and could insert a workout or fill an unlocked rest row in the past. It now raises workout_not_editable (P0001) for p_date before coach_athlete_today (notification time zone, then the plan's created_in_timezone, then UTC), the same rule as coach_create_workout. The client already maps any RPC error to .failed, so no Swift change. SQL test: past rest row and past empty day raise and write nothing; today saves. Ledger row: past-day rule added and "Mirrored in Running-coach #209"; web #209 re-mirrored byte-identical. Merged origin/main (a7872f4, #299); only tasks/progress.md conflicted, kept main and prepended the #297 entries.
+Next Recommended Story: CI green, then Codex re-review. Do not merge or apply without founder yes.
+Blockers: Migration not applied. SQL suites not run locally (no Docker daemon); CI runs them.
+Last Validation: UTC full unit suite on iPhone 17 after the #299 main merge: 1,779 tests, 1,736 passed, 0 failed, 43 skipped. scripts/check-migration-drift.sh against the #209 worktree: only 20261203120000 drifts (not mirrored on purpose).
+Last Updated: 2026-12-07
+
 # 2026-12-07: #297 race test gate, updated from main after #298
 
 Current Phase: Follow-up to P4.6, PR #297 (athlete_add_own_workout RPC). Not part of phase 4.
