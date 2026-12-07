@@ -1,3 +1,38 @@
+# 2026-12-07: Garmin pause record refreshed for PR #291
+
+Current Phase: Record the existing production pause in source control.
+Active Story: Merged main into PR #291; kept earlier log entries. Live read-only verification found the migration history version and no garmin-worker-drain job.
+Next Recommended Story: Merge the record when GitHub checks pass and all review threads are resolved.
+Last Validation: SQL file unchanged. No runtime changes or migration execution.
+Last Updated: 2026-12-07
+
+# 2026-12-06: #243 Garmin worker record migration, main merged in
+
+Current Phase: Garmin fixes before the Supabase key swap; #243 conflicts resolved on cursor/garmin-worker-243.
+Active Story: Merged origin/main (only tasks/progress.md conflicted). Migration CI failed: the 2026-11-22 file is older than main's newest, so it is listed in BACKFILLED_APPLIED like the 2026-11-20 backfill, with a ledger row.
+Next Recommended Story: Founder yes to merge. Web mirror #174 needs the same ledger row (identical copy rule).
+Blockers: Founder decision. Supabase key swap waits for web #191. `supabase migration repair` for this version is Nadav's call.
+Last Validation: scripts/check_migrations.py --base origin/main: 0 errors. No app code changed.
+Last Updated: 2026-12-06
+
+# 2026-12-02: Garmin worker pause migration is now a record (draft PR #243)
+
+Current Phase: pause live in production since 2026-12-01 ~16:15 Israel time (manual cron.unschedule); file kept as record.
+Active Story: migration guards pg_cron with to_regclass; byte-identical with web #174.
+Next Recommended Story: web #191 auth fix, then new Run-Smart secret key in Vercel running-coach.
+Blockers: Do not apply; prod already unscheduled. Key fix waits for #191.
+Last Validation: local supabase/postgres replay: no pg_cron ok, job removed, replay no-op.
+Last Updated: 2026-12-02
+
+# 2026-11-22: Garmin worker 500 report (draft PR #243)
+
+Current Phase: report only; garmin-worker-drain fails with Unregistered API key from running-coach.
+Active Story: founder picks fix (new Run-Smart secret key in Vercel) or fallback pause migration.
+Next Recommended Story: Garmin credential rotation per docs/runbooks/2026-11-22-garmin-worker-500.md.
+Blockers: founder action in Supabase and Vercel; no production change made.
+Last Validation: 2026-11-22 net._http_response 72/72 HTTP 500 over 6h; 0 queued Garmin jobs.
+Last Updated: 2026-11-22
+
 # 2026-12-07: #297 Codex Tier 2 fix (past day refused), updated from main after #299
 
 Current Phase: Follow-up to P4.6, PR #297 (athlete_add_own_workout RPC). Not part of phase 4.
