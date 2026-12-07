@@ -1,0 +1,56 @@
+# Phase 5: coach workout builder, AI drafts, publish and clubs
+
+Date: 2026-12-07. Status: founder decisions recorded. The plan PR awaits merge approval. Each migration needs a separate founder yes.
+
+Sources: [Phase 4 plan](2026-12-06-phase4-coach-screens.md), [CoachRunner rollout, step 4](2026-12-03-coachrunner-redesign-rollout.md#step-4-new-features), [Coach Experience v2 full plan v1.3](../coach-mode/v2/coach-experience-v2-full-plan-v1.3.md#4-epics-and-stories), and [v2 UX spec](../coach-mode/v2/coach-experience-v2-ux-spec.md). Use v1.3 for the accepted decisions and numbered acceptance criteria, and the UX spec for flows and copy. The [pilot plan](../coach-experience-v2-plan.md#02-scope-and-order-the-main-change) keeps these stories behind the TF-2 stop/go. The [migration ledger](../migration-ledger.md) tracks the four proposed migration IDs.
+
+## Goal
+
+A coach can plan four weeks for one athlete, reuse a workout across athletes, and review an AI-generated plan for one athlete before publishing it. Clubs organize the roster, invites and read-only broadcasts. Drafts stay private to the coach until publish commits.
+
+## Today's code (what we build on)
+
+- Phase 4 puts Coach Today on Today, the roster under Plan > Athletes or its own Athletes tab, and coaching setup in Profile. `CoachAthleteDetail.swift` and `CoachWorkoutEditorView.swift` already support day detail and direct workout edits. Complete the Phase 4 device pass before any Phase 5 coding starts.
+- The existing coach workout editor handles a single workout, including a type and text description for intervals. Its structured steps are still C8.3. The athlete's plan already reads from `plans` and `workouts`, and C8.16 provides the bundled plan-update push for live edits.
+- `CoachingSetupSection.swift`, `GroupPlanSettingsView.swift` and `MyCoachView.swift` are the current surfaces for plan mode, group settings and the athlete's coach. The pilot plan-mode lock stays until C8.14. C7.8 supplies the consent flow and C7.5 supplies shared notification preferences and delivery.
+
+## Stories, in build order
+
+| ID | Story | Boards | Main files and services | Dependencies | Data change |
+|---|---|---|---|---|---|
+| C8.9 | **Coach four-week calendar.** On the athlete page, show this week and the next three, with source, lock and completion markers. Past days stay read-only. Show the plan end and the athlete's training-week start. Add an agenda at XL and up and via List. Use the existing move behavior for future days, including occupied-day handling and a menu/VoiceOver alternative to dragging. Show athlete changes and the pending-sync glyph. | AuBuildCalendar, B1/B1a, B5/B6 | `CoachAthleteDetail.swift`, existing coach move flow | C8.4 | None |
+| C8.10 | **Workout templates.** Save a workout as a coach-owned template. Search, edit and delete templates with the specified empty states. Editing or deleting a template leaves previous assignments intact. Templates are read-only offline. Verify owner-only access and account-deletion cleanup. | AuBuildSteps, B8 | Coach editor, template library and RPCs | C8.3 | **Migration M8 (Batch E), separate yes.** Creates `coach_workout_templates` and owns the planned assignment RPC contract used by C8.11. |
+| C8.11 | **Assign one workout to several athletes.** Use workout, date, athletes, then review. Show eligibility and what each assignment replaces before submit. Warn about one pace for several athletes. Write atomically for eligible active v2 athletes, report skips with reasons, lock added workouts, and reuse the bundled push per athlete. Requires a connection. Group chips depend on C8.14. | AuBuildAthletes, B9/B10 | Template/editor and roster, `coach_assign_workout`, C8.16 digest | C8.10 and M8, C8.16 for delivery | Uses **M8**, no new migration planned |
+| C8.6 | **AI draft for one athlete.** Prefill goal, race date, runs per week, level and start. Validate plan length and distance minimums. Reuse the existing generator and validate structured workouts. Keep one open draft per athlete. Handle cap, flag off, offline, timeout and retry. Show progress and in-app readiness. Purge drafts at link end and cover leave and account deletion. | AuAIAsk, AuAIDraft, D1/D2 | Coach athlete page, `coach_plan_draft`, existing `coach_message` generator, link-end and account cleanup | C8.1b, C8.3 | **Migration M7 (Batch D), separate yes.** Creates draft version and workout tables, adds link-end cleanup, and owns the planned publish RPC contract used by C8.7. |
+| C8.7 | **Review, edit and publish one athlete's plan.** Show the private draft, edited rows, upcoming replacements, athlete changes and next-seven-days diff. Clone the live plan for Edit plan. Support redraft, discard and read-only version history. Publish atomically, keep completed and past work, archive the previous version, remove the pending edit digest and send one publish push after commit. Stale revision, ended link or offline cannot publish. | AuReview, AuPubSuccess, AuPubFailed, AuPubConflict, D3 through D5 | Draft and publish views, `coach_publish_plan_version`, C8.16 queue | C8.6 and M7, C8.4 | Uses **M7**, no new migration planned |
+| C8.14 | **Clubs and Plan Mode.** Backfill a default group per existing coach and preserve pilot invite routing. Give each group a name, mode, settings and invite code. Add group name to join consent and group filtering to the roster. Mode/settings changes apply to new joiners only. Mid-plan joiners use the group's RunSmart plan from its current week. | GapClubList, GapClubPage, GapClubMember | Profile coaching setup, group settings, roster, invite and join flows | C8.11 optional, needed only to expose group chips in Assign | **Migration M11 (Batch E), separate yes.** Creates `coach_groups`, adds group references to invites and links, backfills them, and unlocks Plan Mode in the RPC. |
+| C8.12 | **Club broadcasts.** Confirm recipient count for a message to one group or all athletes. Target active v2 links and surface how many need the latest app. Athletes see read-only messages on Today and in My coach. Follow D11 for the first 80 characters of push text, notification preferences and quiet hours. Count only consented reads. Allow deletion during the first 15 minutes. | My coach messages and group broadcast flows in v1.3 C8.12 | Coach composer, athlete Today and My coach, shared notification pipeline | C8.14 and M11, C7.8 consent disclosure, C7.5 notification delivery | **Migration M9 (Batch E), separate yes.** Creates `coach_broadcasts` and `coach_broadcast_reads`. |
+
+After the Phase 4 device pass and the TF-2 go, start with C8.9. C8.3 must land before C8.10 templates and C8.6 AI drafts. Assign follows templates. Publish follows AI drafts. Groups can proceed independently of Assign, and broadcasts follow groups. The order above starts with the builder, then moves to drafts and publish, then clubs. Approve and schedule M7, M8, M11 and M9 separately. Confirm the owner PR includes the shared RPC it promises before starting the consuming story. Any later SQL addition needs its own migration approval.
+
+## Not in phase 5 (prerequisites and later work)
+
+C8.3 is an existing prerequisite and needs its own story PR. C8.8 covers the athlete-side published-plan presentation and change-list card separately. Phase 5 publish must still prove the athlete's existing plan reads show only committed workouts. Club-wide AI drafting and club-wide publish are outside v1.3 D5 even though GapPublishSheet depicts a club review. Shared group workouts use templates and Assign. Ease this week, full Hebrew RTL, the 72-hour receipt and the CoachRunner rename remain outside this plan.
+
+## How each story ships
+
+- After the Phase 4 device pass and the TF-2 go, one branch and one PR per story. Use the acceptance criteria in v1.3 and the board references above. Preserve direct save for individual workout edits and Assign. Use draft and publish for whole plans.
+- Gates: build, full unit suite, default and AX5 screenshots for each new screen, and a simulator smoke test. For a migration or a server write, add the relevant SQL and service tests, the rollback and mirror evidence required by the repository, and update the [writer inventory](../coach-v2-writers.md) when the story adds a writer. Get independent review per repository rules, including the RLS review for templates and cross-account writes.
+- Check draft privacy, ownership, link revocation, no athlete plan writes before publish, and mid-publish rollback against [INV-1 through INV-6](../coach-mode/v2/coach-experience-v2-full-plan-v1.3.md#310-draft-invariants-the-athlete-never-sees-a-draft-tested-in-c86-c87-c88-and-6). For groups and broadcasts, test backfill of current pilot invites, roster isolation, consent-gated reads and stopped delivery when a link ends.
+- Review the C8.6 and C8.7 flows against the UX spec before implementation. Schedule a coach-and-athlete TestFlight pass for the end-to-end draft and publish path and the group broadcast path before enabling them for pilots.
+
+## Risks
+
+- **Draft privacy and version conflicts.** Keep drafts out of athlete reads, AI context, push, queue and Today until publish commits. Use v1.3 D14's immediate deletion when a link ends. A stale revision must leave the athlete's plan intact.
+- **Multi-athlete writes.** Recheck authorization and eligibility at write time. Test partial eligibility, full rollback for a write failure and the one-workout-per-day rule. Keep single-workout edits live.
+- **Group access and consent.** Existing plans and links must survive the M11 backfill. Version 2 consent exists on main. The implementation needs evidence that each counted reader saw the broadcast disclosure before counting their reads.
+- **AI and notifications.** Keep drafting behind `coach_v2_ai` and the configurable daily cap in v1.3. Prove a single publish notification without a duplicate edit digest, and check broadcast previews and quiet hours with a real device.
+
+## Decisions, 2026-12-07
+
+1. **Implementation gate and order.** Start Phase 5 coding only after the Phase 4 device pass and the existing TF-2 go. Build C8.9 first. Land C8.3 before starting C8.10 or C8.6.
+2. **Entry points.** Open Templates from Plan > Athletes or the standalone Athletes tab. Keep club setup in Profile > Coaching and filter the roster in Athletes. Check the entry points against the boards before coding.
+3. **Templates library.** Start with coach-owned templates and keep the specified empty state. Built-in templates are deferred.
+4. **Pilot AI inputs and cap.** Use the documented structured inputs. Defer free-text notes until their prompt and privacy rules are agreed. Select a small configurable daily cap using pilot usage data before enabling AI drafts.
+5. **Moving and deleting clubs.** A move between clubs preserves the athlete's existing plan. A club with members can be deleted after its members are moved or removed.
+6. **Broadcast read receipts.** Use the C7.8 acknowledgment flow. For existing athletes whose acknowledgment predates the broadcast disclosure, require a separately verifiable consent version and omit their reads until they acknowledge. Include any necessary consent SQL in the separate M9 approval review.
