@@ -4,7 +4,7 @@ Current Phase: Stage 2 HealthKit background import, PR #293 (supersedes #268); m
 Active Story: Codex P1: runs saved on the phone that still wait for upload or plan completion now join every import (the anchor had moved past them, so they could be stranded). Codex P2: a Health wake during an import now triggers one more read when it finishes (HealthSyncGate follow-up); the delivery class no longer drops such wakes.
 Next Recommended Story: CI, CodeRabbit (rate-limited on first ask), founder yes to merge, then close #268.
 Blockers: Founder must type "yes". Real background delivery needs a device (single test pass after P4.6).
-Last Validation: see the PR's CI run (local UTC suite rerun after this merge).
+Last Validation: UTC full unit suite on iPhone 17 after the main merge: 1,714 passed, 0 failed, 41 skipped.
 Last Updated: 2026-12-06
 
 # 2026-12-06: P4.4 Athlete page and day
