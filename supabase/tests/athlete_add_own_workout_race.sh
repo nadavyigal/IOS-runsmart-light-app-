@@ -12,6 +12,8 @@
 #      lock, then raises date_taken. One row on that day, the runner's.
 #   3. A plan deactivation is open: the runner's add waits on the plans row
 #      (lock 2), then returns no_plan, and no row is written.
+#   4. Another transaction holds the day's rest row: the runner's add does not
+#      wait for it (SKIP LOCKED), returns date_taken, then fills it once free.
 # Cases 1 to 3 check pg_stat_activity that the waiting connection is really
 # blocked on a lock before the competing transaction commits.
 #
@@ -102,5 +104,23 @@ grep -qx 'no_plan' "$T/3b" || fail "3: expected no_plan, got: $(cat "$T/3b")"
 [ "$(rows_on "$D3")" = "0" ] || fail "3: a row was written on a deactivated plan"
 echo "3. runner's add waited for the open deactivation, then returned no_plan; no row written"
 P -c "update public.plans set is_active = true where id = '$PLAN'" >/dev/null
+
+# 4. Another transaction holds the day's rest row; the runner's add does not wait
+#    for it while holding key 61 (lock_timeout would raise), returns date_taken and
+#    leaves the row alone. Once the holder commits, the same add fills it.
+D4="(current_date + 13)"
+P -c "insert into public.workouts (plan_id, auth_user_id, week, day, type, distance, completed, scheduled_date)
+      values ('$PLAN', '$B', 3, to_char($D4, 'Dy'), 'rest', 0, false, $D4)" >/dev/null
+(P -c "begin; select 1 from public.workouts where plan_id = '$PLAN' and scheduled_date = $D4 for update; select pg_sleep(3); commit;" >"$T/4a" 2>&1) &
+sleep 1
+P -c "$AS_B set lock_timeout = '1s'; select public.athlete_add_own_workout('$PLAN', $D4, 'tempo', 8);" >"$T/4b" 2>&1 \
+  || fail "4: the runner's add waited on the held rest row: $(cat "$T/4b")"
+grep -qx 'date_taken' "$T/4b" || fail "4: expected date_taken while the rest row is held, got: $(cat "$T/4b")"
+[ "$(P -c "select type from public.workouts where plan_id = '$PLAN' and scheduled_date = $D4")" = "rest" ] \
+  || fail "4: the held rest row was changed"
+wait
+[ "$(P -c "$AS_B select public.athlete_add_own_workout('$PLAN', $D4, 'tempo', 8);" | tail -1)" = "saved" ] \
+  || fail "4: the add did not fill the rest row once it was free"
+echo "4. runner's add skipped the held rest row with date_taken, then filled it once free"
 
 echo "athlete_add_own_workout_race: PASS"

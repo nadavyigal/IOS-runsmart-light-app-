@@ -1,3 +1,12 @@
+# 2026-12-07: #297 CodeRabbit round 2 fixes
+
+Current Phase: Follow-up to P4.6, PR #297 (athlete_add_own_workout RPC). Not part of phase 4.
+Active Story: The rest-row lookup takes FOR UPDATE SKIP LOCKED, so the add never waits for a row lock while holding the plan-day key 61 (two adds and two coach moves on swapped days could deadlock); a rest row another writer holds reads as date_taken. Race test case 4 proves it (lock_timeout 1s, then the fill succeeds once free). SQL suite row checks use IS DISTINCT FROM so a null field cannot pass silently.
+Next Recommended Story: CI green. Founder: web-repo twin of the migration (ledger thread left open), apply on its own yes. Do not merge or apply without founder yes.
+Blockers: Migration not applied. SQL suites not run locally (no Docker daemon); CI runs them.
+Last Validation: SQL only, no Swift change. Previous UTC full unit suite on iPhone 17 after the main merge: 1,778 tests, 1,735 passed, 0 failed, 43 skipped.
+Last Updated: 2026-12-07
+
 # 2026-12-07: #297 updated from main after #294 merged
 
 Current Phase: Follow-up to P4.6, PR #297 (athlete_add_own_workout RPC). Not part of phase 4.

@@ -22,7 +22,8 @@
 --     'saved'       a new unlocked AI row was inserted, or the day's single
 --                   unlocked rest row was filled in place (same id)
 --     'date_taken'  the day already has a workout, or its rest row is locked
---                   (a coach rest day) or completed, or two rows share the day
+--                   (a coach rest day) or completed or held by another writer,
+--                   or two rows share the day
 --     'no_plan'     p_plan_id does not exist or is not active
 --     'not_owner'   the plan belongs to someone else
 --
@@ -48,10 +49,11 @@
 --      committed first is seen (FOR SHARE re-reads the row) and gives no_plan.
 --   4. advisory key 61 on plan + date, the same key as coach_create_workout,
 --      coach_move_workout and athlete_change_coach_workout (move).
---   3. the day's rows, by the conditional UPDATE of the rest row (after 4). The
---      RPCs that hold a workouts row lock before taking key 61 (move) never lock
---      a row dated on the day of the key they take, so 4 then 3 here cannot form
---      a cycle with their 3 then 4.
+--   3. the day's rest row, FOR UPDATE SKIP LOCKED (after 4). Never waits for a
+--      row lock while holding key 61: a coach move holds its source row and then
+--      waits for the key of its destination day, so two adds and two moves on
+--      swapped days could otherwise deadlock. A rest row another writer holds
+--      reads as date_taken.
 --
 -- Idempotent: create or replace, grants restated.
 -- Rollback: supabase/rollback/20261207120000_athlete_add_own_workout.sql.
@@ -131,11 +133,12 @@ begin
     select w.id into v_rest
     from public.workouts w
     where w.plan_id = p_plan_id and w.scheduled_date = p_date
-      and w.type = 'rest' and not w.locked and not w.completed;
+      and w.type = 'rest' and not w.locked and not w.completed
+    for update of w skip locked;
   end if;
 
   if v_rest is not null then
-    -- Lock 3. Conditional, like the client's fill: a row that stopped being an
+    -- Lock 3 is held. Conditional, like the client's fill: a row that stopped being an
     -- unlocked, not-completed rest row on this day meanwhile (a coach update or a
     -- client move holds no key 61) changes nothing, and the day reads as taken.
     -- A completed rest row is never filled: the run matcher can complete one, and

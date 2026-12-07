@@ -194,8 +194,9 @@ begin
   if not found then
     raise exception 'FAIL: saved on an empty day wrote no row';
   end if;
-  if w.auth_user_id <> 'bbbbbbbb-0000-4000-8000-00000000000b' or w.type <> 'tempo' or w.distance <> 8
-     or w.duration <> 45 or w.pace <> 300 or w.notes <> 'own tempo' or w.completed
+  if w.auth_user_id is distinct from 'bbbbbbbb-0000-4000-8000-00000000000b' or w.type is distinct from 'tempo'
+     or w.distance is distinct from 8 or w.duration is distinct from 45 or w.pace is distinct from 300
+     or w.notes is distinct from 'own tempo' or w.completed is not false
      or w.workout_structure is not null or w.intensity is not null then
     raise exception 'FAIL: the new row has the wrong fields: % % % % %', w.type, w.distance, w.duration, w.pace, w.notes;
   end if;
@@ -254,7 +255,7 @@ begin
   if not found then
     raise exception 'FAIL: the rest row lost its id';
   end if;
-  if w.type <> 'intervals' or w.distance <> 7 or w.notes <> 'own intervals' then
+  if w.type is distinct from 'intervals' or w.distance is distinct from 7 or w.notes is distinct from 'own intervals' then
     raise exception 'FAIL: the rest row was not filled: % % %', w.type, w.distance, w.notes;
   end if;
   if w.duration is not null or w.pace is not null or w.workout_structure is not null or w.intensity is not null then
