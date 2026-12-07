@@ -182,4 +182,128 @@ final class P4CoachTabsScreenshotTests: XCTestCase {
             }
         }
     }
+
+    // MARK: P4.4
+
+    private let athlete = UUID(uuidString: "00000000-0000-4000-8000-000000000004")!
+
+    private func workout(_ iso: String, _ type: String, km: Double, minutes: Int?, pace: Int? = nil) throws -> CoachWorkoutSummary {
+        try JSONDecoder().decode(CoachWorkoutSummary.self, from: Data("""
+        {"id":"\(UUID())","athlete_id":"\(athlete)","plan_id":"\(UUID())","scheduled_date":"\(iso)",
+        "type":"\(type)","planned_distance":\(km),"planned_duration_minutes":\(minutes.map(String.init) ?? "null"),
+        "target_pace":\(pace.map(String.init) ?? "null"),"completed":false}
+        """.utf8))
+    }
+
+    private func run(_ id: Int, linkedTo workout: UUID?, at date: Date, km: Double, seconds: Int) throws -> CoachRunSummary {
+        try JSONDecoder().decode(CoachRunSummary.self, from: Data("""
+        {"id":\(id),"athlete_id":"\(athlete)","workout_id":\(workout.map { "\"\($0)\"" } ?? "null"),
+        "completed_at":"\(ISO8601DateFormatter().string(from: date))","distance_km":\(km),"duration_seconds":\(seconds),
+        "average_heart_rate":148}
+        """.utf8))
+    }
+
+    /// Last week: done, missed, a 40 s run (Not counted), rest. Next week: named workouts and "+ Add".
+    private func athletePageFixture() throws -> (last: CoachAthleteWeekDays, next: CoachAthleteWeekDays, calendar: Calendar) {
+        let thisWeek = CoachAthleteWeek(now: Date(), locale: Locale(identifier: "en_US"), timeZone: .current)
+        let calendar = thisWeek.calendar
+        func iso(_ offset: Int, from start: Date) -> String {
+            CoachReadDay.iso(calendar.date(byAdding: .day, value: offset, to: start)!, calendar: calendar)
+        }
+        let lastStart = calendar.date(byAdding: .day, value: -7, to: thisWeek.interval.start)!
+        let nextStart = calendar.date(byAdding: .day, value: 7, to: thisWeek.interval.start)!
+        let done = try workout(iso(0, from: lastStart), "easy", km: 6, minutes: 36)
+        let missed = try workout(iso(2, from: lastStart), "tempo", km: 8, minutes: 45, pace: 300)
+        let long = try workout(iso(5, from: lastStart), "long", km: 14, minutes: 80)
+        let runs = try [
+            run(1, linkedTo: done.id, at: calendar.date(byAdding: .hour, value: 8, to: lastStart)!, km: 6.2, seconds: 2170),
+            run(2, linkedTo: long.id, at: calendar.date(byAdding: .hour, value: 5 * 24 + 8, to: lastStart)!, km: 0.1, seconds: 40)
+        ]
+        let last = CoachAthleteDays.weeks(
+            workouts: [done, missed, long], runs: runs, now: Date(),
+            week: CoachAthleteWeek(now: calendar.date(byAdding: .day, value: 3, to: lastStart)!, locale: Locale(identifier: "en_US"),
+                                   timeZone: .current)
+        ).current
+        let upcoming = try [
+            workout(iso(0, from: nextStart), "easy", km: 6, minutes: 36),
+            workout(iso(2, from: nextStart), "intervals", km: 8, minutes: 50),
+            workout(iso(5, from: nextStart), "long", km: 16, minutes: 95)
+        ]
+        let next = CoachAthleteDays.weeks(
+            workouts: upcoming, runs: [], now: Date(),
+            week: CoachAthleteWeek(now: calendar.date(byAdding: .day, value: 3, to: nextStart)!, locale: Locale(identifier: "en_US"),
+                                   timeZone: .current)
+        ).current
+        return (last, next, calendar)
+    }
+
+    /// The athlete page top: pain report with Reply and the doctor or physio line, then the week strips.
+    func testAthletePage() throws {
+        let out = try folder()
+        let fixture = try athletePageFixture()
+        let flag = CoachRunFlag(id: UUID(), athleteID: athlete, runID: 1, kind: .pain,
+                                note: "Left knee hurt on the last km. Stopped early.",
+                                createdAt: Date().addingTimeInterval(-3 * 3600))
+        let add = CoachAddWorkoutContext(
+            athleteID: athlete, athleteName: "Yoni", calendar: fixture.calendar,
+            takenDates: Set(fixture.next.days.filter { !$0.workouts.isEmpty }.map(\.iso)),
+            needsLatestApp: false, onFinish: { _ in }
+        )
+        let pages: [(DynamicTypeSize, String, [CGFloat])] = [(.large, "default", [0]), (.accessibility5, "ax5", [0, 2000])]
+        for (size, tag, offsets) in pages {
+            for (index, offset) in offsets.enumerated() {
+                let page = offsets.count > 1 ? "-\(index + 1)" : ""
+                try render(
+                    NavigationStack {
+                        VStack(alignment: .leading, spacing: 14) {
+                            CoachFlagBlock(flag: flag, athleteName: "Yoni", calendar: fixture.calendar,
+                                           markHandled: {}, reply: {})
+                            Text("Last week").font(.headingMDScaled)
+                            CoachWeekStrip(week: fixture.last, calendar: fixture.calendar, name: "Yoni")
+                            Text("Next week").font(.headingMDScaled)
+                            CoachWeekStrip(week: fixture.next, calendar: fixture.calendar, name: "Yoni",
+                                           addWorkout: add, onAdd: { _ in })
+                        }
+                        .padding(.horizontal, 18)
+                        .padding(.top, 14)
+                        .frame(width: 390, alignment: .topLeading)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .offset(y: -offset)
+                        .frame(width: 390, height: 2000, alignment: .topLeading)
+                        .clipped()
+                        .toolbar(.hidden, for: .navigationBar)
+                    },
+                    name: "P4.4-athlete-page-\(tag)\(page)", size: size, height: 2000, to: out
+                )
+            }
+        }
+    }
+
+    /// Day detail: one Planned card (missed, shown once), a done day with time first, and a Not counted run.
+    func testDayDetail() throws {
+        let out = try folder()
+        let fixture = try athletePageFixture()
+        let days = [fixture.last.days[0], fixture.last.days[2], fixture.last.days[5]]
+        let pages: [(DynamicTypeSize, String, [CGFloat])] = [(.large, "default", [0]), (.accessibility5, "ax5", [0, 2000, 4000])]
+        for (size, tag, offsets) in pages {
+            for (index, offset) in offsets.enumerated() {
+                let page = offsets.count > 1 ? "-\(index + 1)" : ""
+                try render(
+                    VStack(alignment: .leading, spacing: 18) {
+                        ForEach(days) { day in
+                            CoachDayDetailContent(day: day, calendar: fixture.calendar, athleteName: "Yoni")
+                        }
+                    }
+                    .padding(.horizontal, 18)
+                    .padding(.top, 14)
+                    .frame(width: 390, alignment: .topLeading)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .offset(y: -offset)
+                    .frame(width: 390, height: 2000, alignment: .topLeading)
+                    .clipped(),
+                    name: "P4.4-day-detail-\(tag)\(page)", size: size, height: 2000, to: out
+                )
+            }
+        }
+    }
 }

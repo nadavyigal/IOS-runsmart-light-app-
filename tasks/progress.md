@@ -1,3 +1,19 @@
+# 2026-12-06: #293 Codex review fixes (HealthKit background import)
+
+Current Phase: Stage 2 HealthKit background import, PR #293 (supersedes #268); main merged in.
+Active Story: Codex P1: runs saved on the phone that still wait for upload or plan completion now join every import (the anchor had moved past them, so they could be stranded). Codex P2: a Health wake during an import now triggers one more read when it finishes (HealthSyncGate follow-up); the delivery class no longer drops such wakes.
+Next Recommended Story: CI, CodeRabbit (rate-limited on first ask), founder yes to merge, then close #268.
+Blockers: Founder must type "yes". Real background delivery needs a device (single test pass after P4.6).
+Last Validation: see the PR's CI run (local UTC suite rerun after this merge).
+Last Updated: 2026-12-06
+
+# 2026-12-06: P4.4 Athlete page and day
+
+Current Phase: Phase 4 (coach screens for a coach who also runs), story P4.4, PR into main from cursor/p4-4-athlete-page. P4.3 merged as 912d5a7.
+Active Story: P4.4 week cells name the workout, "+ Add" on empty days from today opens the editor, pain flag card on top with Reply (no chips) and the doctor or physio line, name once (nav title only), one Planned card with the state once and time first, runs under 60 s shown as Not counted and never paired.
+Next Recommended Story: CodeRabbit review, then founder yes to merge. P4.5 empty states may start stacked on this branch.
+Blockers: Founder must type "yes" before merging. Open question: roster and Coach Today counts (CoachAthleteRow.make) still count a sub-60 s run; changing them is a 4th unexpected file. Device, TestFlight, coach-account and Garmin tests wait for one full pass after P4.6.
+Last Validation: After CodeRabbit and Codex fixes (short-run link kept, flag flush and reread, needsLatestApp gate on inline Add, note and feedback on Not counted runs): UTC full unit suite on iPhone 17: 1,684 passed, 0 failed, 41 skipped (render tests skip without the shots folder; earlier run with renders: 1,690 passed). Renders in docs/qa/phase4 (P4.4-*).
 # 2026-12-06: Stage 2 HealthKit background import (supersedes #268)
 
 Current Phase: Stage 2 HealthKit background import; branch cursor/healthkit-bg-268 (main merged in, no rebase).

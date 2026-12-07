@@ -160,7 +160,8 @@ struct CoachFlagBlock: View {
     var calendar: Calendar = .current
     var waiting = false
     let markHandled: () -> Void
-    var writeTo: (() -> Void)?
+    /// P4.4: opens a free-text reply to the athlete. Nil hides Reply.
+    var reply: (() -> Void)?
 
     var body: some View {
         ContentCard {
@@ -181,6 +182,13 @@ struct CoachFlagBlock: View {
                         .naturalTextDirection(note)
                         .fixedSize(horizontal: false, vertical: true)
                 }
+                if flag.kind == .pain {
+                    // The same line the athlete saw when they sent the flag.
+                    Text(RunFlagCopy.safety)
+                        .font(.bodyMDScaled)
+                        .foregroundStyle(Color.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 if let resolved = flag.resolvedAt {
                     // One coach per athlete, so a resolved flag was handled by this coach.
                     Text(RunFlagCopy.handledByYou(resolved, calendar: calendar))
@@ -194,11 +202,14 @@ struct CoachFlagBlock: View {
                     Button(RunFlagCopy.markHandled, action: markHandled)
                         .buttonStyle(NeonButtonStyle())
                 }
-                if let writeTo {
-                    Button(RunFlagCopy.writeTo(athlete: athleteName), action: writeTo)
-                        .font(.labelLGScaled.weight(.semibold))
-                        .foregroundStyle(Color.accentPrimary)
-                        .frame(minHeight: 44)
+                if let reply {
+                    Button(action: reply) {
+                        Label(FeedbackReplyCopy.reply, systemImage: "arrowshape.turn.up.left")
+                            .font(.labelLGScaled.weight(.semibold))
+                            .foregroundStyle(Color.accentPrimary)
+                            .frame(minHeight: 44)
+                    }
+                    .buttonStyle(.plain)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
