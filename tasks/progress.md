@@ -7,14 +7,6 @@ Blockers: Founder decision. Supabase key swap waits for web #191. `supabase migr
 Last Validation: scripts/check_migrations.py --base origin/main: 0 errors. No app code changed.
 Last Updated: 2026-12-06
 
-# 2026-11-22: Coach v2 C7.3 AC4 coach day detail shows effort and note (draft PR)
-
-Current Phase: Coach Experience v2, R1 wave 4, lane B. C7.3 AC4 follow-up in a draft PR; SwiftUI only, no migration.
-Active Story: C7.3 AC4: coach day detail shows "Effort 7/10" and the athlete's quoted note under Actual, flag-gated.
-Next Recommended Story: C7.11 coach removes an athlete (lane B, M5b), after this PR merges.
-Blockers: None for this PR. Batch A (M0, M5a, M1a, M3) still waits for Nadav; effort and notes show only after M1a.
-Last Validation: Full unit suite on iPhone 17 after CodeRabbit fixes: 1680 passed, 0 failed. Renders in docs/qa/phase4 (P4.3-*).
-
 # 2026-12-02: Garmin worker pause migration is now a record (draft PR #243)
 
 Current Phase: pause live in production since 2026-12-01 ~16:15 Israel time (manual cron.unschedule); file kept as record.
