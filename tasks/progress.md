@@ -1,3 +1,12 @@
+# 2026-12-07: #297 updated from main after #294 merged
+
+Current Phase: Follow-up to P4.6, PR #297 (athlete_add_own_workout RPC). Not part of phase 4.
+Active Story: Merged origin/main (e7203e2, #294 merged) into cursor/athlete-add-own-workout-rpc. No conflicts. The PR diff vs main is now only the RPC work: migration, rollback, SQL suite and race test, pr-checks.yml matrix rows, TrainingPlanRepository RPC call with PGRST202 fallback, AddSheetTests, docs (rollback, writers, migration ledger).
+Next Recommended Story: CI green including Supabase migrations. Founder decides the two open threads (web-repo twin of the migration; #294 run-log draft note, now merged code). Do not merge or apply without founder yes.
+Blockers: None new. Migration not applied.
+Last Validation: UTC full unit suite on iPhone 17 after the merge: see the next entry or the PR comment.
+Last Updated: 2026-12-07
+
 # 2026-12-07: Atomic own-workout add, athlete_add_own_workout RPC (not phase 4)
 
 Current Phase: Follow-up to P4.6 (#294 CodeRabbit major), branch cursor/athlete-add-own-workout-rpc stacked on cursor/p4-6-add-sheet. Not part of phase 4; does not block the test pass.
