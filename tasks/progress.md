@@ -7,6 +7,41 @@ Blockers: Founder decision. Supabase key swap waits for web #191. `supabase migr
 Last Validation: scripts/check_migrations.py --base origin/main: 0 errors. No app code changed.
 Last Updated: 2026-12-06
 
+# 2026-11-22: Coach v2 C7.3 AC4 coach day detail shows effort and note (draft PR)
+
+Current Phase: Coach Experience v2, R1 wave 4, lane B. C7.3 AC4 follow-up in a draft PR; SwiftUI only, no migration.
+Active Story: C7.3 AC4: coach day detail shows "Effort 7/10" and the athlete's quoted note under Actual, flag-gated.
+Next Recommended Story: C7.11 coach removes an athlete (lane B, M5b), after this PR merges.
+Blockers: None for this PR. Batch A (M0, M5a, M1a, M3) still waits for Nadav; effort and notes show only after M1a.
+Last Validation: Full unit suite on iPhone 17 after CodeRabbit fixes: 1680 passed, 0 failed. Renders in docs/qa/phase4 (P4.3-*).
+
+# 2026-12-02: Garmin worker pause migration is now a record (draft PR #243)
+
+Current Phase: pause live in production since 2026-12-01 ~16:15 Israel time (manual cron.unschedule); file kept as record.
+Active Story: migration guards pg_cron with to_regclass; byte-identical with web #174.
+Next Recommended Story: web #191 auth fix, then new Run-Smart secret key in Vercel running-coach.
+Blockers: Do not apply; prod already unscheduled. Key fix waits for #191.
+Last Validation: local supabase/postgres replay: no pg_cron ok, job removed, replay no-op.
+Last Updated: 2026-12-02
+
+# 2026-11-22: Garmin worker 500 report (draft PR #243)
+
+Current Phase: report only; garmin-worker-drain fails with Unregistered API key from running-coach.
+Active Story: founder picks fix (new Run-Smart secret key in Vercel) or fallback pause migration.
+Next Recommended Story: Garmin credential rotation per docs/runbooks/2026-11-22-garmin-worker-500.md.
+Blockers: founder action in Supabase and Vercel; no production change made.
+Last Validation: 2026-11-22 net._http_response 72/72 HTTP 500 over 6h; 0 queued Garmin jobs.
+Last Updated: 2026-11-22
+
+# 2026-12-06: P4.4 Athlete page and day
+
+Current Phase: Phase 4 (coach screens for a coach who also runs), story P4.4, PR into main from cursor/p4-4-athlete-page. P4.3 merged as 912d5a7.
+Active Story: P4.4 week cells name the workout, "+ Add" on empty days from today opens the editor, pain flag card on top with Reply (no chips) and the doctor or physio line, name once (nav title only), one Planned card with the state once and time first, runs under 60 s shown as Not counted and never paired.
+Next Recommended Story: CodeRabbit review, then founder yes to merge. P4.5 empty states may start stacked on this branch.
+Blockers: Founder must type "yes" before merging. Open question: roster and Coach Today counts (CoachAthleteRow.make) still count a sub-60 s run; changing them is a 4th unexpected file. Device, TestFlight, coach-account and Garmin tests wait for one full pass after P4.6.
+Last Validation: After CodeRabbit and Codex fixes (short-run link kept, flag flush and reread, needsLatestApp gate on inline Add, note and feedback on Not counted runs): UTC full unit suite on iPhone 17: 1,684 passed, 0 failed, 41 skipped (render tests skip without the shots folder; earlier run with renders: 1,690 passed). Renders in docs/qa/phase4 (P4.4-*).
+Last Updated: 2026-12-06
+
 # 2026-12-06: P4.3 Plan: My plan and Athletes
 
 Current Phase: Phase 4 (coach screens for a coach who also runs), story P4.3, PR #289 into main.
@@ -409,23 +444,6 @@ Active Story: C7.3 AC4: coach day detail shows "Effort 7/10" and the athlete's q
 Next Recommended Story: C7.11 coach removes an athlete (lane B, M5b), after this PR merges.
 Blockers: None for this PR. Batch A (M0, M5a, M1a, M3) still waits for Nadav; effort and notes show only after M1a.
 Last Validation: Full unit suite on iPhone 17 after CodeRabbit fixes: 1680 passed, 0 failed. Renders in docs/qa/phase4 (P4.3-*).
-
-# 2026-12-02: Garmin worker pause migration is now a record (draft PR #243)
-
-Current Phase: pause live in production since 2026-12-01 ~16:15 Israel time (manual cron.unschedule); file kept as record.
-Active Story: migration guards pg_cron with to_regclass; byte-identical with web #174.
-Next Recommended Story: web #191 auth fix, then new Run-Smart secret key in Vercel running-coach.
-Blockers: Do not apply; prod already unscheduled. Key fix waits for #191.
-Last Validation: local supabase/postgres replay: no pg_cron ok, job removed, replay no-op.
-Last Updated: 2026-12-02
-
-# 2026-11-22: Garmin worker 500 report (draft PR #243)
-
-Current Phase: report only; garmin-worker-drain fails with Unregistered API key from running-coach.
-Active Story: founder picks fix (new Run-Smart secret key in Vercel) or fallback pause migration.
-Next Recommended Story: Garmin credential rotation per docs/runbooks/2026-11-22-garmin-worker-500.md.
-Blockers: founder action in Supabase and Vercel; no production change made.
-Last Validation: 2026-11-22 net._http_response 72/72 HTTP 500 over 6h; 0 queued Garmin jobs.
 Last Updated: 2026-11-22
 
 # 2026-11-22: Coach v2 C7.2 "New since last visit" markers and coach events merged
