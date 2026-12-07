@@ -16,6 +16,24 @@ Blockers: Batch C is live in production since 2026-12-02 and C8.2 is in build 52
 Last Validation: UTC full unit suite on iPhone 17: 1,742 tests, 1,699 passed, 0 failed, 43 skipped (render tests skip without the shots folder). SQL suites run in CI only.
 Last Updated: 2026-12-07
 
+# 2026-12-07: #274 updated from main after #293 and #294 merged
+
+Current Phase: Phase 4 docs, PR #274 (PRODUCT.md).
+Active Story: Merged origin/main (e7203e2, #294 P4.6 Add sheet) into the PR branch. Only tasks/progress.md conflicted: kept main's file and prepended the #274 entry missing on main. No code in this PR.
+Next Recommended Story: CI green on the new head, then merge #274 (founder approved).
+Blockers: None.
+Last Validation: Docs only; CI runs on the new head.
+Last Updated: 2026-12-07
+
+# 2026-12-06: PRODUCT.md current problems match main (#274)
+
+Current Phase: Phase 4; P4.3 merged (912d5a7), P4.4 merged (#290, 65fd4e4). PRODUCT.md is docs only, to merge together with P4.6.
+Active Story: Rewrote the "current app's own problems" line: dropped what main fixed (run card leads Today with its Start action; AI Coach line sits inside it), kept the rest with "still open on main 2026-12-06". Marked #274 ready for review.
+Next Recommended Story: Founder yes to merge #274 together with P4.6.
+Blockers: Founder must type "yes" before merging.
+Last Validation: Docs only. Checked against main: TodayTabView puts the run card first with onStart; SecondaryFlowView.swift:908 still says "Add a workout to your plan".
+Last Updated: 2026-12-07
+
 # 2026-12-07: #294 updated from main after #293 merged
 
 Current Phase: Phase 4, story P4.6, PR #294.
