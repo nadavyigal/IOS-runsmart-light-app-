@@ -10,6 +10,8 @@
 --     completed rest row (unchanged), and on a day with two rows; 'no_plan' for an unknown or inactive plan; 'not_owner' for
 --     another user's plan, also a legacy one with a null auth_user_id (nothing written).
 --   * Bad input raises invalid_workout (22023); anon cannot execute (42501).
+--   * A day before the runner's today raises workout_not_editable (P0001) and
+--     writes nothing, also on an unlocked rest row; today is saved.
 --   * The trigger: the insert arrives as source='ai', locked=false,
 --     coach_revision=0 even though the function is security definer.
 -- The two-connection race against coach_create_workout is in
@@ -320,6 +322,40 @@ do $$
 begin
   if (select count(*) from public.workouts where plan_id = '51000000-0000-4000-8000-000000000051') <> 1 then
     raise exception 'FAIL: the solo user''s plan should hold exactly one row';
+  end if;
+end $$;
+
+-- A past day raises workout_not_editable; today is still allowed ---------------------------
+-- No notification_prefs row and the plan's created_in_timezone is UTC, so the
+-- runner's today is the UTC date, the same as current_date in this database.
+insert into public.workouts (id, plan_id, auth_user_id, week, day, type, distance, completed, scheduled_date)
+values ('b0000006-0000-4000-8000-0000000000b6', 'b1000000-0000-4000-8000-0000000000b1', 'bbbbbbbb-0000-4000-8000-00000000000b',
+        1, to_char(current_date - 1, 'Dy'), 'rest', 0, false, current_date - 1);
+set local role authenticated;
+select pg_temp.act_as('bbbbbbbb-0000-4000-8000-00000000000b');
+select pg_temp.expect_error_msg(
+  $q$select public.athlete_add_own_workout('b1000000-0000-4000-8000-0000000000b1', current_date - 1, 'easy', 5)$q$,
+  'P0001', 'workout_not_editable', 'past unlocked rest row');
+select pg_temp.expect_error_msg(
+  $q$select public.athlete_add_own_workout('b1000000-0000-4000-8000-0000000000b1', current_date - 5, 'easy', 5)$q$,
+  'P0001', 'workout_not_editable', 'past empty day');
+select pg_temp.expect_text(
+  public.athlete_add_own_workout('b1000000-0000-4000-8000-0000000000b1', current_date, 'easy', 5),
+  'saved', 'today, empty day');
+reset role;
+do $$
+begin
+  if not exists (select 1 from public.workouts
+                 where id = 'b0000006-0000-4000-8000-0000000000b6' and type = 'rest' and distance = 0)
+     or (select count(*) from public.workouts
+         where plan_id = 'b1000000-0000-4000-8000-0000000000b1' and scheduled_date = current_date - 1) <> 1
+     or exists (select 1 from public.workouts
+                where plan_id = 'b1000000-0000-4000-8000-0000000000b1' and scheduled_date = current_date - 5) then
+    raise exception 'FAIL: a past day was written';
+  end if;
+  if not exists (select 1 from public.workouts
+                 where plan_id = 'b1000000-0000-4000-8000-0000000000b1' and scheduled_date = current_date and type = 'easy') then
+    raise exception 'FAIL: today was not saved';
   end if;
 end $$;
 
