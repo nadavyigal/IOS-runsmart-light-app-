@@ -96,10 +96,10 @@ final class AddSheetTests: XCTestCase {
 
     func testOwnWorkoutDayRules() throws {
         let planID = UUID()
-        func row(_ type: String, locked: Bool = false) throws -> DBWorkout {
+        func row(_ type: String, locked: Bool = false, completed: Bool = false) throws -> DBWorkout {
             let payload: [String: Any] = [
                 "id": UUID().uuidString, "plan_id": planID.uuidString, "week": 1, "day": "Mon", "type": type,
-                "distance": 0, "completed": false, "scheduled_date": "2026-12-08", "locked": locked,
+                "distance": 0, "completed": completed, "scheduled_date": "2026-12-08", "locked": locked,
             ]
             return try JSONDecoder().decode(DBWorkout.self, from: JSONSerialization.data(withJSONObject: payload))
         }
@@ -107,6 +107,7 @@ final class AddSheetTests: XCTestCase {
         let rest = try row("rest")
         XCTAssertEqual(TrainingPlanRepository.ownWorkoutSlot([rest]), .fillRest(rest.id))
         XCTAssertEqual(TrainingPlanRepository.ownWorkoutSlot([try row("rest", locked: true)]), .taken, "a coach's rest day stays")
+        XCTAssertEqual(TrainingPlanRepository.ownWorkoutSlot([try row("rest", completed: true)]), .taken, "a rest row a run already completed stays")
         XCTAssertEqual(TrainingPlanRepository.ownWorkoutSlot([try row("easy")]), .taken)
         XCTAssertEqual(TrainingPlanRepository.ownWorkoutSlot([rest, try row("easy")]), .taken)
     }

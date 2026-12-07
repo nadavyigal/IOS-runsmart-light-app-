@@ -756,6 +756,7 @@ final class TrainingPlanRepository {
                                              pace: params.p_pace, notes: params.p_notes))
                     .eq("id", value: restID.uuidString)
                     .eq("type", value: "rest")
+                    .eq("completed", value: false)
                     .select()
                     .execute()
                     .value
@@ -789,10 +790,12 @@ final class TrainingPlanRepository {
         case taken
     }
 
-    /// The day's rows decide: empty is a new row; one unlocked rest row is filled; anything else is taken.
+    /// The day's rows decide: empty is a new row; one unlocked, not-completed rest row is filled
+    /// (the run matcher can complete a rest row; filling it would show the new workout as already
+    /// run); anything else is taken. Same rules as `athlete_add_own_workout`.
     static func ownWorkoutSlot(_ sameDay: [DBWorkout]) -> OwnWorkoutSlot {
         guard let first = sameDay.first else { return .new }
-        if sameDay.count == 1, first.type == "rest", !first.locked { return .fillRest(first.id) }
+        if sameDay.count == 1, first.type == "rest", !first.locked, !first.completed { return .fillRest(first.id) }
         return .taken
     }
 

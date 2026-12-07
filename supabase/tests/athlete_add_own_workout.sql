@@ -6,8 +6,8 @@
 --     owner and trimmed notes); 'saved' on a day whose only row is an unlocked
 --     rest row (filled in place, same id, old duration / pace / structure /
 --     intensity cleared, null duration and pace when not given); 'date_taken' on
---     a day with a workout, on a locked coach rest row (unchanged), and on a day
---     with two rows; 'no_plan' for an unknown or inactive plan; 'not_owner' for
+--     a day with a workout, on a locked coach rest row (unchanged), on a
+--     completed rest row (unchanged), and on a day with two rows; 'no_plan' for an unknown or inactive plan; 'not_owner' for
 --     another user's plan, also a legacy one with a null auth_user_id (nothing written).
 --   * Bad input raises invalid_workout (22023); anon cannot execute (42501).
 --   * The trigger: the insert arrives as source='ai', locked=false,
@@ -282,6 +282,26 @@ begin
                     where id = 'b0000001-0000-4000-8000-0000000000b1'
                       and type = 'rest' and locked and source = 'coach' and notes is null) then
     raise exception 'FAIL: the locked coach rest row was changed or a second row was added';
+  end if;
+end $$;
+
+-- date_taken: a completed rest row is never filled ---------------------------------------
+-- The run matcher can complete a rest row (complete_run_workout does not exclude
+-- rest); filling it would show the new workout as already run.
+insert into public.workouts (id, plan_id, auth_user_id, week, day, type, distance, completed, completed_at, scheduled_date)
+values ('b0000005-0000-4000-8000-0000000000b5', 'b1000000-0000-4000-8000-0000000000b1', 'bbbbbbbb-0000-4000-8000-00000000000b',
+        2, to_char(current_date + 4, 'Dy'), 'rest', 0, true, now(), current_date + 4);
+set local role authenticated;
+select pg_temp.act_as('bbbbbbbb-0000-4000-8000-00000000000b');
+select pg_temp.expect_text(
+  public.athlete_add_own_workout('b1000000-0000-4000-8000-0000000000b1', current_date + 4, 'easy', 5),
+  'date_taken', 'completed rest row');
+reset role;
+do $$
+begin
+  if (select count(*) from public.workouts where plan_id = 'b1000000-0000-4000-8000-0000000000b1' and scheduled_date = current_date + 4) <> 1
+     or not exists (select 1 from public.workouts where id = 'b0000005-0000-4000-8000-0000000000b5' and type = 'rest' and completed) then
+    raise exception 'FAIL: the completed rest row was filled or a second row was added';
   end if;
 end $$;
 
