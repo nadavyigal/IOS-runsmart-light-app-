@@ -960,6 +960,8 @@ struct RecordedRun: Identifiable, Codable, Hashable {
     var healthPlanLookupFailed: Bool? = nil
     /// Local retry state; cleared only after the backend confirms a Health run upsert.
     var healthUploadPending: Bool? = nil
+    /// The account that staged the pending upload. Only that account retries it from the store.
+    var healthUploadOwnerID: UUID? = nil
     var healthCompletionRecovery: HealthKitCompletionRecovery? = nil
     var id: UUID
     var providerActivityID: String?
@@ -992,6 +994,11 @@ struct RecordedRun: Identifiable, Codable, Hashable {
     var notes: String? = nil
     /// Strava activity id once the run is on Strava. Local only; set by the Strava upload so it is never sent twice. Optional so stored runs decode.
     var stravaActivityID: Int? = nil
+    /// Apple Health source app (bundle id and its class) for a HealthKit run. Local and analytics
+    /// only: never uploaded (DBRunInsert does not read it) and never shown; HealthKit rows are
+    /// always attributed to "Apple Health". Optional so stored runs decode.
+    var healthSourceBundleID: String? = nil
+    var healthSourceApp: HealthKitSourceApp? = nil
 }
 
 extension RecordedRun {
@@ -1007,6 +1014,7 @@ extension RecordedRun {
         merged.plannedWorkoutID = plannedWorkoutID ?? stored.plannedWorkoutID
         merged.healthPlanLookupFailed = healthPlanLookupFailed ?? stored.healthPlanLookupFailed
         merged.healthUploadPending = stored.healthUploadPending ?? healthUploadPending
+        merged.healthUploadOwnerID = healthUploadOwnerID ?? stored.healthUploadOwnerID
         merged.healthCompletionRecovery = stored.healthCompletionRecovery ?? healthCompletionRecovery
         return merged
     }

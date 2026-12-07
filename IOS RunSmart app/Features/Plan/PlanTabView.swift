@@ -76,7 +76,7 @@ struct PlanTabView: View {
                         planConfirmedMissing: planConfirmedMissing,
                         hasCompletedOnboarding: session.hasCompletedOnboarding
                     ) {
-                        PlanGenerationStatusCard(card: card, onRetry: retryPlanGeneration)
+                        PlanGenerationStatusCard(card: card, coachName: coachPresence.coachName, onRetry: retryPlanGeneration)
                     }
 
                     if let current {
@@ -950,7 +950,7 @@ private struct PlanActionGrid: View {
 
     var body: some View {
         LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
-            PlanActionTile(title: "Add Activity", detail: "Log manually or sync", symbol: "plus.circle.fill", action: onAdd)
+            PlanActionTile(title: "Add", detail: "Log a run or plan a workout", symbol: "plus.circle.fill", action: onAdd)
             PlanActionTile(title: "Coach", detail: "Ask about the week", symbol: "sparkles", action: onCoach)
         }
     }

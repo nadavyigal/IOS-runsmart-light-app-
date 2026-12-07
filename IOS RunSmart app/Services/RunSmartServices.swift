@@ -22,6 +22,18 @@ protocol PlanProviding {
     func removeWorkout(workoutID: UUID) async -> Bool
     func applyFlexWeek(_ outcome: FlexWeekOutcome) async -> Bool
     func saveSuggestedWorkout(_ suggestion: StructuredNextWorkout, from report: RunReportDetail) async -> Bool
+    /// P4.6: one workout added to the runner's own active plan (the Add sheet, "Plan a workout" for Me).
+    func addOwnWorkout(_ draft: CoachWorkoutDraft, calendar: Calendar) async -> OwnWorkoutSaveResult
+}
+
+/// How the P4.6 "Plan a workout" save for Me ended.
+enum OwnWorkoutSaveResult: Equatable, Sendable {
+    case saved
+    /// The runner has no active plan; the sheet never creates one.
+    case noPlan
+    /// The day already holds a workout (or a coach's rest day).
+    case dayTaken
+    case failed
 }
 
 enum RunSmartPlanGenerationStatus {
@@ -40,6 +52,7 @@ extension PlanProviding {
     func removeWorkout(workoutID: UUID) async -> Bool { false }
     func applyFlexWeek(_ outcome: FlexWeekOutcome) async -> Bool { false }
     func saveSuggestedWorkout(_ suggestion: StructuredNextWorkout, from report: RunReportDetail) async -> Bool { false }
+    func addOwnWorkout(_ draft: CoachWorkoutDraft, calendar: Calendar) async -> OwnWorkoutSaveResult { .failed }
 }
 
 protocol CoachChatting {
@@ -467,6 +480,7 @@ struct DemoRunSmartServices: TodayProviding, PlanProviding, CoachChatting, Profi
     func removeWorkout(workoutID: UUID) async -> Bool { true }
     func applyFlexWeek(_ outcome: FlexWeekOutcome) async -> Bool { true }
     func saveSuggestedWorkout(_ suggestion: StructuredNextWorkout, from report: RunReportDetail) async -> Bool { true }
+    func addOwnWorkout(_ draft: CoachWorkoutDraft, calendar: Calendar) async -> OwnWorkoutSaveResult { .saved }
 
     func recentMessages() async -> [CoachMessage] {
         RunSmartPreviewData.coachMessages

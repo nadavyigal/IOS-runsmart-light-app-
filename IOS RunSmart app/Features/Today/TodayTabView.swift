@@ -101,7 +101,7 @@ struct TodayTabView: View {
                         planConfirmedMissing: planConfirmedMissing,
                         hasCompletedOnboarding: session.hasCompletedOnboarding
                     ) {
-                        PlanGenerationStatusCard(card: card, onRetry: retryPlanGeneration)
+                        PlanGenerationStatusCard(card: card, coachName: coachPresence.coachName, onRetry: retryPlanGeneration)
                     }
 
                     if !weekWorkouts.isEmpty {

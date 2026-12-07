@@ -306,4 +306,69 @@ final class P4CoachTabsScreenshotTests: XCTestCase {
             }
         }
     }
+
+    // MARK: P4.5
+
+    func testEmptyAndErrorStates() throws {
+        let out = try folder()
+        func coachToday(_ model: CoachAthleteListModel) -> some View {
+            VStack(alignment: .leading, spacing: 14) {
+                CoachTodayView(model: model, onShareInvite: {}, open: { _ in }, retry: {})
+            }
+        }
+        let cached = CoachTodaySnapshot.previewFixture(athletes: 3)
+        let states: [(String, () -> AnyView)] = [
+            ("coach-no-athletes", { AnyView(coachToday(.previewModel(.previewFixture(athletes: 0)))) }),
+            ("coach-loading", { AnyView(coachToday(CoachAthleteListModel())) }),
+            ("coach-error", {
+                let model = CoachAthleteListModel()
+                model.loadFailurePreview(nil, offline: false)
+                return AnyView(coachToday(model))
+            }),
+            ("coach-offline", {
+                let model = CoachAthleteListModel()
+                model.loadFailurePreview(cached, offline: true)
+                return AnyView(coachToday(model))
+            }),
+            ("athlete-no-plan", { AnyView(PlanGenerationStatusCard(card: .buildMissingPlan, onRetry: {})) }),
+            ("coached-no-plan", {
+                AnyView(PlanGenerationStatusCard(card: .buildMissingPlan, coachName: "Dana", onRetry: {}))
+            }),
+        ]
+        for (size, tag) in Self.sizes {
+            for (name, make) in states {
+                try render(
+                    make().padding(18).frame(width: 390, alignment: .topLeading),
+                    name: "P4.5-\(name)-\(tag)", size: size, height: size == .large ? 700 : 1600, to: out
+                )
+            }
+        }
+    }
+
+    /// P4.6: AddLog and AddPlan (runner), the coach's general + (Me only, with the hint), AddCoach (athlete page).
+    func testAddSheet() throws {
+        let out = try folder()
+        let services = DemoRunSmartServices()
+        let context = CoachAddWorkoutContext(athleteID: UUID(), athleteName: "Yoni", calendar: .current, takenDates: [],
+                                             needsLatestApp: false, onFinish: { _ in })
+        let sheets: [(String, Bool, () -> AddSheetModel)] = [
+            ("log", false, { .runner(services: services, mode: .log) }),
+            ("plan", false, { .runner(services: services, mode: .plan) }),
+            ("coach-me", true, { .runner(services: services, mode: .plan) }),
+            ("coach-athlete", false, { .coach(services: services, context: context, date: .now) }),
+        ]
+        for (size, tag) in Self.sizes {
+            for (name, hint, make) in sheets {
+                try render(
+                    NavigationStack {
+                        AddSheetContent(model: make(), showsAthleteHint: hint, onFinish: { _, _ in }) { EmptyView() }
+                            .navigationTitle(AddSheetCopy.title)
+                            .navigationBarTitleDisplayMode(.inline)
+                    }
+                    .environment(\.runSmartServices, services),
+                    name: "P4.6-add-\(name)-\(tag)", size: size, height: size == .large ? 1100 : 2000, to: out
+                )
+            }
+        }
+    }
 }
