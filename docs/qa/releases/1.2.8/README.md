@@ -35,4 +35,5 @@ Not included: the athlete_add_own_workout RPC (#297, open, migration not applied
 
 ## Validation
 
-- Simulator build (iPhone 17, Debug) and the UTC full unit suite on this branch: see the PR description.
+- `xcodebuild build` for the iPhone 17 simulator (Debug): BUILD SUCCEEDED. App and Live Activity extension both read 1.2.8 (53).
+- UTC full unit suite on iPhone 17: 1,775 tests, 1,732 passed, 0 failed, 43 skipped (render tests skip without the shots folder).
