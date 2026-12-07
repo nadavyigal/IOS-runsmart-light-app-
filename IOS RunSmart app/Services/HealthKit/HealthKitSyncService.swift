@@ -110,6 +110,21 @@ struct HealthKitImportBatch {
         }
         return batch
     }
+
+    /// Local work still waiting from earlier imports. The anchor has moved past those workouts,
+    /// so a Health read alone would never return them again.
+    mutating func addStoredPendingWork(_ stored: [RecordedRun], isHidden: (RecordedRun) -> Bool) {
+        let uploading = Set((imported + refreshed + uploadRetries).compactMap(\.providerActivityID))
+        let completing = Set(retries.compactMap(\.providerActivityID))
+        for run in stored where run.source == .healthKit && !isHidden(run) {
+            guard let id = run.providerActivityID else { continue }
+            if run.healthUploadPending == true, !uploading.contains(id) { uploadRetries.append(run) }
+            if run.healthPlanLookupFailed != true, run.healthCompletionRecovery?.isPending == true,
+               !completing.contains(id) {
+                retries.append(run)
+            }
+        }
+    }
 }
 
 /// Recover only the failed-lookup transition. Persist account and target before writing; a
@@ -523,6 +538,8 @@ struct HealthKitSyncService {
                                                permissions: [], message: "Apple Health could not be read. Please try syncing again.")
             return HealthKitImportResult(status: failed, runs: [], wellness: wellness, skippedDuplicates: 0)
         }
+
+        batch.addStoredPendingWork(existing, isHidden: localStore.isRunHidden)
 
         for run in batch.imported {
             Analytics.trackHealthKitWorkoutImported(sourceApp: run.healthSourceApp ?? .other, trigger: trigger)

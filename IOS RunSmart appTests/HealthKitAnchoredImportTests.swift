@@ -17,6 +17,45 @@ final class HealthKitAnchoredImportTests: XCTestCase {
         gate.release()
     }
 
+    func testAWakeDuringAnImportReadsOnceMoreAfterIt() {
+        let gate = HealthSyncGate()
+        XCTAssertTrue(gate.claim())
+        XCTAssertFalse(gate.claim())
+        XCTAssertFalse(gate.claim(), "several wakes still mean one more read")
+        XCTAssertTrue(gate.finish(), "the running import reads again")
+        XCTAssertFalse(gate.claim(), "the gate stays held during that read")
+        XCTAssertTrue(gate.finish())
+        XCTAssertFalse(gate.finish())
+        XCTAssertTrue(gate.claim(), "free once nothing is waiting")
+        XCTAssertFalse(gate.finish())
+    }
+
+    func testStoredPendingWorkJoinsEveryImport() {
+        let start = Date(timeIntervalSince1970: 1_790_000_000)
+        func run(_ id: String) -> RecordedRun {
+            var run = RecordedRun(id: UUID(), source: .healthKit, startedAt: start, endedAt: start.addingTimeInterval(1800),
+                                  distanceMeters: 5000, movingTimeSeconds: 1800, averagePaceSecondsPerKm: 360, routePoints: [])
+            run.providerActivityID = id
+            return run
+        }
+        var upload = run("upload")
+        upload.healthUploadPending = true
+        var completion = run("completion")
+        completion.healthCompletionRecovery = HealthKitCompletionRecovery(ownerID: UUID())
+        var hidden = run("hidden")
+        hidden.healthUploadPending = true
+        let done = run("done")
+        var alreadyRead = run("read")
+        alreadyRead.healthUploadPending = true
+
+        var batch = HealthKitImportBatch()
+        batch.imported = [alreadyRead]
+        batch.addStoredPendingWork([upload, completion, hidden, done, alreadyRead], isHidden: { $0.providerActivityID == "hidden" })
+
+        XCTAssertEqual(batch.uploadRetries.compactMap(\.providerActivityID), ["upload"])
+        XCTAssertEqual(batch.retries.compactMap(\.providerActivityID), ["completion"])
+    }
+
     private final class MemoryAnchors: HealthKitAnchorStoring {
         var values: [String: Data] = [:]
         var log: [String]

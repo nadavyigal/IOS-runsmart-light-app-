@@ -24,17 +24,36 @@ final class HealthSyncGate: @unchecked Sendable {
         trigger != .background || signedInUserID != nil
     }
 
+    private var followUpRequested = false
+
+    /// False while an import runs; that import then reads once more when it finishes.
     func claim() -> Bool {
         lock.lock()
         defer { lock.unlock() }
-        guard !inFlight else { return false }
+        guard !inFlight else {
+            followUpRequested = true
+            return false
+        }
         inFlight = true
         return true
+    }
+
+    /// Ends an import. True means a claim arrived meanwhile: the caller keeps the gate and reads again.
+    func finish() -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        if followUpRequested {
+            followUpRequested = false
+            return true
+        }
+        inFlight = false
+        return false
     }
 
     func release() {
         lock.lock()
         inFlight = false
+        followUpRequested = false
         lock.unlock()
     }
 }
@@ -1218,14 +1237,26 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
     }
 
     func syncHealthData(trigger: HealthKitImportTrigger) async -> ConnectedDeviceStatus {
-        let syncingUserID = currentUserID
-        guard HealthSyncGate.allows(trigger: trigger, signedInUserID: syncingUserID),
-              HealthSyncGate.shared.claim() else {
+        let gate = HealthSyncGate.shared
+        guard HealthSyncGate.allows(trigger: trigger, signedInUserID: currentUserID), gate.claim() else {
             return store.loadDeviceStatuses().first { $0.provider == HealthKitSyncService.providerName }
                 ?? ConnectedDeviceStatus(provider: HealthKitSyncService.providerName, state: .disconnected,
                                          lastSuccessfulSync: nil, permissions: [], message: "Not synced")
         }
-        defer { HealthSyncGate.shared.release() }
+        let status = await importHealth(trigger: trigger)
+        // A wake that arrived during the import may name a workout its read did not see.
+        while gate.finish() {
+            guard HealthSyncGate.allows(trigger: .background, signedInUserID: currentUserID) else {
+                gate.release()
+                break
+            }
+            _ = await importHealth(trigger: .background)
+        }
+        return status
+    }
+
+    private func importHealth(trigger: HealthKitImportTrigger) async -> ConnectedDeviceStatus {
+        let syncingUserID = currentUserID
         let result = await healthSync.importHealthData(
             localStore: store,
             completionOwnerID: syncingUserID,

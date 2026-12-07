@@ -70,7 +70,6 @@ nonisolated final class HealthKitBackgroundDelivery: @unchecked Sendable {
     private let lock = NSLock()
     private var observer: HKObserverQuery?
     private var sync: (@Sendable () async -> Void)?
-    private var isSyncing = false
     private var hasSeenInitialCallback = false
 
     /// Starts observing and enables background delivery. Safe to call repeatedly.
@@ -122,24 +121,14 @@ nonisolated final class HealthKitBackgroundDelivery: @unchecked Sendable {
             completion()
             return
         }
-        await HealthKitObserverWake.handle(
-            observerError: error,
-            sync: { [weak self] in
-                await sync()
-                self?.finishSync()
-            },
-            completion: completion
-        )
-        if error != nil { finishSync() }
+        await HealthKitObserverWake.handle(observerError: error, sync: sync, completion: completion)
     }
 
-    /// The sync to run, or nil when none is registered or one is already running
-    /// (a wake during a running import has nothing new to add).
+    /// The sync to run, or nil when none is registered. A wake during a running import still
+    /// calls it: HealthSyncGate turns that into one more read once the import finishes.
     private func claimSync() -> (@Sendable () async -> Void)? {
         lock.lock()
         defer { lock.unlock() }
-        guard !isSyncing, let sync else { return nil }
-        isSyncing = true
         return sync
     }
 
@@ -152,10 +141,5 @@ nonisolated final class HealthKitBackgroundDelivery: @unchecked Sendable {
         return initial
     }
 
-    private func finishSync() {
-        lock.lock()
-        isSyncing = false
-        lock.unlock()
-    }
 }
 #endif
