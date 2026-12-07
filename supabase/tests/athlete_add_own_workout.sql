@@ -8,7 +8,7 @@
 --     intensity cleared, null duration and pace when not given); 'date_taken' on
 --     a day with a workout, on a locked coach rest row (unchanged), and on a day
 --     with two rows; 'no_plan' for an unknown or inactive plan; 'not_owner' for
---     another user's plan (nothing written).
+--     another user's plan, also a legacy one with a null auth_user_id (nothing written).
 --   * Bad input raises invalid_workout (22023); anon cannot execute (42501).
 --   * The trigger: the insert arrives as source='ai', locked=false,
 --     coach_revision=0 even though the function is security definer.
@@ -66,7 +66,9 @@ insert into public.plans (id, profile_id, auth_user_id, title, start_date, end_d
   ('51000000-0000-4000-8000-000000000051', '55555555-0000-4000-8000-000000000005', '55555555-0000-4000-8000-000000000005',
    'S plan', current_date - 7, current_date + 60, true),
   ('52000000-0000-4000-8000-000000000052', '55555555-0000-4000-8000-000000000005', '55555555-0000-4000-8000-000000000005',
-   'S old plan', current_date - 90, current_date - 10, false);
+   'S old plan', current_date - 90, current_date - 10, false),
+  ('b2000000-0000-4000-8000-0000000000b2', 'bbbbbbbb-0000-4000-8000-00000000000b', null,
+   'B legacy plan', current_date - 7, current_date + 60, true);
 
 -- B's rows: an AI easy run on +2, a Flex Week rest day on +3 that still carries a
 -- prescription, and a rest plus an easy run both on +6.
@@ -150,6 +152,9 @@ select pg_temp.expect_text(
 select pg_temp.expect_text(
   public.athlete_add_own_workout('b1000000-0000-4000-8000-0000000000b1', current_date + 5, 'easy', 5),
   'not_owner', 'another user''s plan');
+select pg_temp.expect_text(
+  public.athlete_add_own_workout('b2000000-0000-4000-8000-0000000000b2', current_date + 5, 'easy', 5),
+  'not_owner', 'another user''s legacy plan (null auth_user_id)');
 reset role;
 do $$
 begin

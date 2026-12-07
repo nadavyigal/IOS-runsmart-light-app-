@@ -22,7 +22,7 @@
 --     'saved'       a new unlocked AI row was inserted, or the day's single
 --                   unlocked rest row was filled in place (same id)
 --     'date_taken'  the day already has a workout, or its rest row is locked
---                   (a coach rest day), or two rows share the day
+--                   (a coach rest day) or completed, or two rows share the day
 --     'no_plan'     p_plan_id does not exist or is not active
 --     'not_owner'   the plan belongs to someone else
 --
@@ -100,7 +100,9 @@ begin
   if not found or not v_plan.is_active then
     return 'no_plan';
   end if;
-  if not (v_plan.auth_user_id = v_uid or (v_plan.auth_user_id is null and v_plan.profile_id = v_uid)) then
+  -- IS NOT TRUE, not NOT: a legacy plan with a null auth_user_id and another
+  -- user's profile_id makes the expression null, which NOT would let through.
+  if (v_plan.auth_user_id = v_uid or (v_plan.auth_user_id is null and v_plan.profile_id = v_uid)) is not true then
     return 'not_owner';
   end if;
 
@@ -128,14 +130,17 @@ begin
   if v_count = 1 then
     select w.id into v_rest
     from public.workouts w
-    where w.plan_id = p_plan_id and w.scheduled_date = p_date and w.type = 'rest' and not w.locked;
+    where w.plan_id = p_plan_id and w.scheduled_date = p_date
+      and w.type = 'rest' and not w.locked and not w.completed;
   end if;
 
   if v_rest is not null then
     -- Lock 3. Conditional, like the client's fill: a row that stopped being an
-    -- unlocked rest row meanwhile (a coach update holds no key 61) changes nothing.
-    -- The old prescription goes too: a Flex Week rest day can carry duration, pace,
-    -- structure and intensity.
+    -- unlocked, not-completed rest row on this day meanwhile (a coach update or a
+    -- client move holds no key 61) changes nothing, and the day reads as taken.
+    -- A completed rest row is never filled: the run matcher can complete one, and
+    -- the new workout would then show as already run. The old prescription goes
+    -- too: a Flex Week rest day can carry duration, pace, structure and intensity.
     update public.workouts w
     set type = p_type,
         distance = p_distance,
@@ -144,7 +149,8 @@ begin
         notes = nullif(btrim(coalesce(p_notes, '')), ''),
         workout_structure = null,
         intensity = null
-    where w.id = v_rest and w.type = 'rest' and not w.locked;
+    where w.id = v_rest and w.plan_id = p_plan_id and w.scheduled_date = p_date
+      and w.type = 'rest' and not w.locked and not w.completed;
     get diagnostics v_rows = row_count;
     if v_rows = 1 then
       return 'saved';
