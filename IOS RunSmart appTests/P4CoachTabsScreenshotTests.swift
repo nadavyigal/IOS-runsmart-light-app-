@@ -306,4 +306,42 @@ final class P4CoachTabsScreenshotTests: XCTestCase {
             }
         }
     }
+
+    // MARK: P4.5
+
+    func testEmptyAndErrorStates() throws {
+        let out = try folder()
+        func coachToday(_ model: CoachAthleteListModel) -> some View {
+            VStack(alignment: .leading, spacing: 14) {
+                CoachTodayView(model: model, onShareInvite: {}, open: { _ in }, retry: {})
+            }
+        }
+        let cached = CoachTodaySnapshot.previewFixture(athletes: 3)
+        let states: [(String, () -> AnyView)] = [
+            ("coach-no-athletes", { AnyView(coachToday(.previewModel(.previewFixture(athletes: 0)))) }),
+            ("coach-loading", { AnyView(coachToday(CoachAthleteListModel())) }),
+            ("coach-error", {
+                let model = CoachAthleteListModel()
+                model.loadFailurePreview(nil, offline: false)
+                return AnyView(coachToday(model))
+            }),
+            ("coach-offline", {
+                let model = CoachAthleteListModel()
+                model.loadFailurePreview(cached, offline: true)
+                return AnyView(coachToday(model))
+            }),
+            ("athlete-no-plan", { AnyView(PlanGenerationStatusCard(card: .buildMissingPlan, onRetry: {})) }),
+            ("coached-no-plan", {
+                AnyView(PlanGenerationStatusCard(card: .buildMissingPlan, coachName: "Dana", onRetry: {}))
+            }),
+        ]
+        for (size, tag) in Self.sizes {
+            for (name, make) in states {
+                try render(
+                    make().padding(18).frame(width: 390, alignment: .topLeading),
+                    name: "P4.5-\(name)-\(tag)", size: size, height: size == .large ? 700 : 1600, to: out
+                )
+            }
+        }
+    }
 }
