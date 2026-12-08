@@ -42,6 +42,8 @@ Coverage comes from the [Phase 4 plan](../../plans/2026-12-06-phase4-coach-scree
 
 ## 6. Garmin connect, sync and disconnect (5 min plus delivery)
 
-- [ ] **Device only.** In the approved QA backend, turn `GARMIN_CONNECT_ENABLED` on before opening the flow. On the iPhone tap **Profile > Connected > Garmin > Connect** and approve Garmin consent. Expect OAuth to return to RunSmart and the service to show **Connected** for the test account.
-- [ ] **Device only.** In Garmin Connect, sync the new QA activity from the watch. When Garmin has delivered it, return to RunSmart and tap **Sync Now**. Expect that activity once in **Recent Activities**. Open it and confirm the right date, distance and a map if GPS was delivered. Starter uses newly pushed data. If Garmin has not delivered it within the pass, mark sync Blocked.
-- [ ] **Device only.** Tap **Disconnect Garmin Connect**, revisit the tile, and expect the connection to show Disconnected with **Connect** available. Restore the QA flag to its prior value if you changed it for this pass.
+**Deferred for build 54 (founder 2026-12-08).** `GARMIN_CONNECT_ENABLED` stays off. Do not run these rows on the 54 re-test. Keep the steps for a later round.
+
+- [ ] **Deferred.** In the approved QA backend, turn `GARMIN_CONNECT_ENABLED` on before opening the flow. On the iPhone tap **Profile > Connected > Garmin > Connect** and approve Garmin consent. Expect OAuth to return to RunSmart and the service to show **Connected** for the test account.
+- [ ] **Deferred.** In Garmin Connect, sync the new QA activity from the watch. When Garmin has delivered it, return to RunSmart and tap **Sync Now**. Expect that activity once in **Recent Activities**. Open it and confirm the right date, distance and a map if GPS was delivered. Starter uses newly pushed data. If Garmin has not delivered it within the pass, mark sync Blocked.
+- [ ] **Deferred.** Tap **Disconnect Garmin Connect**, revisit the tile, and expect the connection to show Disconnected with **Connect** available. Restore the QA flag to its prior value if you changed it for this pass.
