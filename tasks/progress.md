@@ -1,9 +1,17 @@
-# 2026-12-08: Release 1.2.8 (54)
+# 2026-12-08: 1.2.8 (54) uploaded; #297 applied
+
+Current Phase: Founder device re-test of TestFlight 1.2.8 (54).
+Active Story: #301 merged (`a501afb`). Production apply of `20261207120000_athlete_add_own_workout.sql` done (function exists; ledger `20261207120000`). Archive from `a501afb`, live backend gate passed, ASC upload succeeded (build 54 processing). Ledger docs on `cursor/ledger-297-applied` (`182a0f2`); Codex to open/merge that PR.
+Next Recommended Story: Founder installs 54 on both phones and runs docs/qa/phase4/TEST-PASS.md (skip §6 Garmin). Use docs/qa/phase4/BUILD-54-FIXTURES.md.
+Blockers: None for upload. Wait for ASC processing, then Update in TestFlight.
+Last Validation: Archive 1.2.8 (54) at `~/Library/Developer/Xcode/Archives/2026-12-08/RunSmart-1.2.8-54.xcarchive`; verify-release-backend passed (auth_settings 200). Upload: "Upload succeeded" / EXPORT SUCCEEDED.
+Last Updated: 2026-12-08
+
+# 2026-12-08: Release 1.2.8 (54) cut
 
 Current Phase: Cut build 54 from origin/main after #300; apply #297 SQL before archive/upload.
 Active Story: CURRENT_PROJECT_VERSION 53 to 54 only. Docs: corrected BUILD-53-QA-REPORT, 1.2.8 release notes for 54 (#297 app, #299, #300), BUILD-54-FIXTURES (no Garmin), TEST-PASS section 6 deferred.
-Next Recommended Story: Push/PR/CI/merge (needs working `gh` auth), then production apply of 20261207120000_athlete_add_own_workout.sql, then archive/upload 54, then founder device re-test.
-Blockers: `gh` keyring token invalid until founder re-auths. Migration apply needs Supabase access (SQL editor or logged-in CLI); agent must not invent a production fix.
+Next Recommended Story: Push/PR/CI/merge, then production apply of 20261207120000_athlete_add_own_workout.sql, then archive/upload 54, then founder device re-test.
 Last Updated: 2026-12-08
 
 # 2026-12-08: Phase 4 general Add and blank coach name fixes
