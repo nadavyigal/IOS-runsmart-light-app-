@@ -82,7 +82,7 @@ final class CoachPresence: ObservableObject {
     }
 
     var isActive: Bool { coach != nil }
-    var coachName: String? { coach?.coachName }
+    var coachName: String? { coach.map { CoachDisplayName.display($0.coachName) } }
 
     /// Applies a link change. Leaving clears everything at once, before any network call.
     /// The same link again only retries a Plan Mode read that hasn't succeeded yet.
@@ -127,7 +127,7 @@ final class CoachPresence: ObservableObject {
 
 /// Story 3.3 copy. `{Coach}` is the coach's display name.
 enum CoachPresenceCopy {
-    static func coachedBy(_ coach: String) -> String { "Coached by \(coach)" }
+    static func coachedBy(_ coach: String) -> String { "Coached by \(nameInSentence(coach))" }
     static func runCard(_ coach: String, weekday: String?) -> String {
         guard let weekday else { return "\(coach) on your run" }
         return "\(coach) on your \(weekday) run"
@@ -142,8 +142,12 @@ enum CoachPresenceCopy {
     static func groupTitle(_ coach: String, goal: String) -> String { "\(coach)'s plan: \(goal)" }
     static func groupTitleNoGoal(_ coach: String) -> String { "\(coach)'s plan" }
     static func individualTitle(_ coach: String) -> String { "\(coach)'s plan for you" }
-    static func individualSubline(_ coach: String) -> String { "RunSmart builds it, \(coach) supervises it" }
+    static func individualSubline(_ coach: String) -> String { "RunSmart builds it, \(nameInSentence(coach)) supervises it" }
     static func customGoalTitle(_ coach: String, goal: String) -> String { "\(coach)'s plan for you: \(goal)" }
+
+    private static func nameInSentence(_ coach: String) -> String {
+        coach == CoachDisplayName.fallback ? coach.lowercased() : coach
+    }
 }
 
 // MARK: - Today (A5)
@@ -180,6 +184,7 @@ struct TodayCoachLayer: Equatable {
         now: Date = .now
     ) -> TodayCoachLayer? {
         guard let coach else { return nil }
+        let coachName = CoachDisplayName.display(coach.coachName)
         let unread = notes
             .filter { $0.coachID == coach.coachID && $0.createdAt >= coach.consentedAt && $0.readAt == nil }
             .sorted { first, second in
@@ -187,7 +192,7 @@ struct TodayCoachLayer: Equatable {
                 return first.createdAt > second.createdAt
             }
         let cards = unread.prefix(maxCards).map { note in
-            TodayCoachCard(note: note, title: title(for: note, coach: coach.coachName, runs: runs,
+            TodayCoachCard(note: note, title: title(for: note, coach: coachName, runs: runs,
                                                     calendar: calendar, locale: locale, now: now))
         }
         let status: Status
@@ -197,7 +202,7 @@ struct TodayCoachLayer: Equatable {
         case .loading, .idle: status = unread.isEmpty ? .loading : .ready
         case .loaded: status = .ready
         }
-        return TodayCoachLayer(coachName: coach.coachName, cards: Array(cards),
+        return TodayCoachLayer(coachName: coachName, cards: Array(cards),
                                moreCount: max(0, unread.count - maxCards), status: status)
     }
 
@@ -268,7 +273,7 @@ struct PlanCoachHeader: Equatable {
         case .individual: .individual
         case nil: nil
         }
-        return PlanCoachHeader(coachName: coach.coachName, title: title)
+        return PlanCoachHeader(coachName: CoachDisplayName.display(coach.coachName), title: title)
     }
 
     var titleText: String? {

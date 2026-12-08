@@ -111,7 +111,6 @@ enum PlanGenerationCoachedCopy {
     static let title = "Build your plan"
     /// Older coach accounts can have a blank display name.
     static func body(_ coach: String) -> String {
-        let name = coach.trimmingCharacters(in: .whitespacesAndNewlines)
-        return "RunSmart builds it from your goal and schedule. \(name.isEmpty ? "Your coach" : name) can change it after."
+        "RunSmart builds it from your goal and schedule. \(CoachDisplayName.display(coach)) can change it after."
     }
 }

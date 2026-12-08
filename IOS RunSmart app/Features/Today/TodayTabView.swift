@@ -410,8 +410,8 @@ struct TodayTabView: View {
         if let days = headerStreakDays {
             parts.append(TrainingMetrics.streakLabel(days: days))
         }
-        if let coach = coachPresence.coach {
-            parts.append("\(coach.coachName)'s plan")
+        if let coachName = coachPresence.coachName {
+            parts.append(CoachPresenceCopy.groupTitleNoGoal(coachName))
         }
         if let plan = activePlan, plan.totalWeeks > 0 {
             let week = TrainingMetrics.currentWeekNumber(
