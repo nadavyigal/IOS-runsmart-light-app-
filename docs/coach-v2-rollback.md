@@ -272,7 +272,7 @@ Warning carried from v1.3 §3.7: once athletes have coach-published workouts, dr
 
 | File | Story | Rollback file | Status |
 |---|---|---|---|
-| `20261207120000_athlete_add_own_workout.sql` | P4.6 follow-up (#294 review), not phase 4 | `supabase/rollback/20261207120000_athlete_add_own_workout.sql` | written; not applied. Apply after Batch C, on its own founder yes |
+| `20261207120000_athlete_add_own_workout.sql` | P4.6 follow-up (#294 review), not phase 4 | `supabase/rollback/20261207120000_athlete_add_own_workout.sql` | **applied to production 2026-12-08** on founder yes (dxqglotcyirxzyqaxqln; ledger `20261207120000`) |
 
 #### `20261207120000_athlete_add_own_workout.sql`
 
