@@ -38,7 +38,7 @@ Phones: coach = iPhone 17; athlete = iPhone 13; never iPhone (77). Bundle `com.r
 
 | Check | Ready? | Notes |
 |---|---|---|
-| `athlete_add_own_workout` applied in production | | Founder yes 2026-12-08; must be applied before upload/use of 54 concurrent Add. |
+| `athlete_add_own_workout` applied in production | yes | Applied 2026-12-08 on founder yes (prod ledger `20261207120000`). Concurrent Add uses the RPC. |
 | `GARMIN_CONNECT_ENABLED` off | | Do not turn on. Section 6 deferred. |
 
 ## Not required this round
