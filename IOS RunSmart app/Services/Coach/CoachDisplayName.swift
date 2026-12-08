@@ -5,6 +5,13 @@ import Supabase
 /// (`coach_profiles.display_name`). The server checks the same rules in
 /// `public.set_coach_display_name` (20261126100000_coach_display_name.sql).
 nonisolated enum CoachDisplayName {
+    static let fallback = "Your coach"
+
+    static func display(_ raw: String?) -> String {
+        let name = raw?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return name.isEmpty ? fallback : name
+    }
+
     /// Server limit: `char_length(name) <= 40`, which counts code points.
     static let maxLength = 40
     /// Names the app shows when there is no name. Saving one of them would hide the gap.

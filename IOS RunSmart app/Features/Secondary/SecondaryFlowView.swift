@@ -236,6 +236,7 @@ struct SecondaryFlowView: View {
 }
 
 private struct SecondaryContentView: View {
+    @Environment(\.runSmartServices) private var services
     @EnvironmentObject private var session: SupabaseSession
     @EnvironmentObject private var coachLinks: CoachLinkStore
     var destination: SecondaryDestination
@@ -257,7 +258,7 @@ private struct SecondaryContentView: View {
             }
             .scrollDismissesKeyboard(.interactively)
         } else if destination == .addActivity {
-            AddActivityRoute(destination: destination)
+            AddActivityRoute(services: services)
         } else if destination == .myCoach {
             ScrollView {
                 MyCoachView()
@@ -361,29 +362,24 @@ private struct SecondaryContentView: View {
 
 /// P4.6: the general + button opens the one Add sheet for the runner's own log and plan.
 private struct AddActivityRoute: View {
-    var destination: SecondaryDestination
-    @Environment(\.runSmartServices) private var services
     @Environment(\.isCoachAccount) private var isCoachAccount
-    @State private var model: AddSheetModel?
+    @State private var model: AddSheetModel
     @State private var confirmsDiscard = false
 
+    init(services: any RunSmartServiceProviding) {
+        _model = State(initialValue: .runner(services: services))
+    }
+
     var body: some View {
-        Group {
-            if let model {
-                AddSheetContent(model: model, showsAthleteHint: isCoachAccount, onFinish: { _, _ in }) {
-                    HStack(alignment: .top) {
-                        FlowHeader(destination: destination)
-                        Spacer(minLength: 8)
-                        AddSheetCancelButton(model: model, confirmsDiscard: $confirmsDiscard)
-                            .padding(.top, 8)
-                    }
-                }
-                .addSheetDiscardGuard(model: model, confirmsDiscard: $confirmsDiscard)
+        AddSheetContent(model: model, showsAthleteHint: isCoachAccount, onFinish: { _, _ in }) {
+            HStack(alignment: .top) {
+                FlowHeader(destination: .addActivity)
+                Spacer(minLength: 8)
+                AddSheetCancelButton(model: model, confirmsDiscard: $confirmsDiscard)
+                    .padding(.top, 8)
             }
         }
-        .onAppear {
-            if model == nil { model = .runner(services: services) }
-        }
+        .addSheetDiscardGuard(model: model, confirmsDiscard: $confirmsDiscard)
     }
 }
 

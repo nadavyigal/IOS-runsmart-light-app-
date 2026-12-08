@@ -1,10 +1,11 @@
 import SwiftUI
 import UIKit
+import Vision
 import XCTest
 @testable import IOS_RunSmart_app
 
 /// P4.1: renders the coach tab bar and the Plan segments at default size and AX5.
-/// Does nothing unless `TEST_RUNNER_P4_SHOTS=<folder>` is set.
+/// Screenshot exports are enabled with `TEST_RUNNER_P4_SHOTS=<folder>`.
 @MainActor
 final class P4CoachTabsScreenshotTests: XCTestCase {
     private func folder() throws -> URL {
@@ -16,8 +17,9 @@ final class P4CoachTabsScreenshotTests: XCTestCase {
         return url
     }
 
+    @discardableResult
     private func render<Content: View>(_ view: Content, name: String, size: DynamicTypeSize, height: CGFloat,
-                                       to folder: URL) throws {
+                                       to folder: URL? = nil) throws -> UIImage {
         let content = view
             .frame(width: 390, height: height, alignment: .top)
             .background(Color.surfaceBase)
@@ -36,8 +38,11 @@ final class P4CoachTabsScreenshotTests: XCTestCase {
         let image = UIGraphicsImageRenderer(size: window.bounds.size, format: format).image { _ in
             host.view.drawHierarchy(in: host.view.bounds, afterScreenUpdates: true)
         }
-        try XCTUnwrap(image.pngData()).write(to: folder.appendingPathComponent("\(name).png"))
+        if let folder {
+            try XCTUnwrap(image.pngData()).write(to: folder.appendingPathComponent("\(name).png"))
+        }
         window.isHidden = true
+        return image
     }
 
     private static let sizes: [(DynamicTypeSize, String)] = [(.large, "default"), (.accessibility5, "ax5")]
@@ -342,6 +347,27 @@ final class P4CoachTabsScreenshotTests: XCTestCase {
                     name: "P4.5-\(name)-\(tag)", size: size, height: size == .large ? 700 : 1600, to: out
                 )
             }
+        }
+    }
+
+    /// Exercise the route that Plan opens, including the first render of its state.
+    func testGeneralAddRouteShowsBothModesForAthleteAndCoach() throws {
+        let out = try? folder()
+        for isCoach in [false, true] {
+            let role = isCoach ? "coach" : "athlete"
+            let image = try render(
+                SecondaryFlowView(destination: .addActivity)
+                    .environmentObject(SupabaseSession())
+                    .environmentObject(CoachLinkStore())
+                    .environment(\.runSmartServices, DemoRunSmartServices())
+                    .environment(\.isCoachAccount, isCoach),
+                name: "P4.6-general-add-\(role)", size: .large, height: 850, to: out
+            )
+            let request = VNRecognizeTextRequest()
+            try VNImageRequestHandler(cgImage: XCTUnwrap(image.cgImage)).perform([request])
+            let text = request.results?.compactMap { $0.topCandidates(1).first?.string }.joined(separator: " ") ?? ""
+            XCTAssertTrue(text.localizedCaseInsensitiveContains(AddSheetCopy.logRun), role)
+            XCTAssertTrue(text.localizedCaseInsensitiveContains(AddSheetCopy.planWorkout), role)
         }
     }
 

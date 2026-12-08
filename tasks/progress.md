@@ -1,3 +1,9 @@
+# 2026-12-08: Phase 4 general Add and blank coach name fixes
+
+General Add now initializes its sheet model on presentation. Today and Plan reuse the plan generation fallback for blank coach names.
+Validation on the iPhone 17 simulator: both new tests reproduced the issues on the base, then all 57 focused tests passed. Walked Add from athlete Plan, coach My plan, and a coach's athlete page, and checked the blank-name labels on Today and Plan. Coach and linked-athlete scenarios used local fixtures.
+Build remains 1.2.8 (53).
+
 # 2026-12-07: Garmin pause record refreshed for PR #291
 
 Current Phase: Record the existing production pause in source control.
