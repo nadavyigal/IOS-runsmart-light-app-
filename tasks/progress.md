@@ -1,3 +1,11 @@
+# 2026-12-08: Release 1.2.8 (54)
+
+Current Phase: Cut build 54 from origin/main after #300; apply #297 SQL before archive/upload.
+Active Story: CURRENT_PROJECT_VERSION 53 to 54 only. Docs: corrected BUILD-53-QA-REPORT, 1.2.8 release notes for 54 (#297 app, #299, #300), BUILD-54-FIXTURES (no Garmin), TEST-PASS section 6 deferred.
+Next Recommended Story: Push/PR/CI/merge (needs working `gh` auth), then production apply of 20261207120000_athlete_add_own_workout.sql, then archive/upload 54, then founder device re-test.
+Blockers: `gh` keyring token invalid until founder re-auths. Migration apply needs Supabase access (SQL editor or logged-in CLI); agent must not invent a production fix.
+Last Updated: 2026-12-08
+
 # 2026-12-08: Phase 4 general Add and blank coach name fixes
 
 General Add now initializes its sheet model on presentation. Today and Plan reuse the plan generation fallback for blank coach names.

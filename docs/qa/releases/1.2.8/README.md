@@ -1,39 +1,38 @@
-# RunSmart 1.2.8 (53): phase 4 + HealthKit background import
+# RunSmart 1.2.8 (54): phase 4 follow-ups for device re-test
 
-Source: branch `cursor/release-phase4`, from `origin/main` da6ad88 (#274 merged after #293 and #294).
+Source: branch `cursor/release-1.2.8-54`, from `origin/main` `aa8386b` (merge of #300).
 
-Not archived, not uploaded. Upload waits for founder yes.
+Founder yes 2026-12-08: archive and upload build **54** to TestFlight **after** production apply of `20261207120000_athlete_add_own_workout.sql` (#297). Garmin stays out of this round.
 
 ## Version and build
 
-- `MARKETING_VERSION` 1.2.7 to 1.2.8 and `CURRENT_PROJECT_VERSION` 52 to 53, in all six build configurations (app, tests, Live Activity extension; Debug and Release). The Info.plists read both from build settings.
-- 1.2.6 (46) is the App Store version. 1.2.7 builds 49 to 52 went to TestFlight only; 52 is the highest build uploaded (#284). Each release so far bumped the patch number, so this is 1.2.8 with build 53.
+- `MARKETING_VERSION` stays **1.2.8**.
+- `CURRENT_PROJECT_VERSION` **53 to 54**, in all six build configurations (app, tests, Live Activity extension; Debug and Release). The Info.plists read both from build settings.
+- 1.2.6 (46) is the App Store version. 1.2.8 (53) is the prior TestFlight candidate from release #298. This cut is build **54**.
 
-## Included since build 52
+## Included since build 53
 
-Phase 4, coach screens ([plan](../../plans/2026-12-06-phase4-coach-screens.md), #285):
-- P4.1 coach tabs, five tabs for every account (#287)
-- P4.2 Coach Today on Today; plan setup moves to Profile (#288)
-- P4.3 Plan: My plan and Athletes (#289)
-- P4.4 athlete page and day (#290)
-- P4.5 empty and error states (#292)
-- P4.6 Add sheet: log a run or plan a workout (#294)
+App code on this tip that was not in the 53 release notes as shipped follow-ups:
 
-HealthKit background import (Stage 2, #293, supersedes #268): anchored import of Health workouts on observer wake, deleted-workout handling, source app tagging.
+- **#297** `athlete_add_own_workout` RPC and SQL tests (app/repo). Production apply of `20261207120000_athlete_add_own_workout.sql` is a separate founder step before upload. Concurrent same-day Add uses the RPC once applied.
+- **#299** Log a run draft race: an edit during an in-flight save stays unsaved so Cancel can still prompt.
+- **#300** General Add sheet model init on presentation; blank coach name falls back to "Your coach" on Today, Plan, and the plan setup card.
 
-Also on main since build 52: Garmin HTTPS callback (#266), PRODUCT.md (#274), phase 4 test pass script (#295), phase 5 plan (#296).
+Also on main since the 53 bump and already listed historically: phase 4 P4.1 to P4.6 (#287 to #294), HealthKit background import (#293), PRODUCT.md (#274), Garmin HTTPS callback (#266), Garmin worker pause record (#291).
 
-Not included: the athlete_add_own_workout RPC (#297, open, migration not applied). P4.6 "Plan a workout" uses the client path until it lands.
+## Out of this round
 
-## Known follow-up
+- **Garmin Connect device pass.** `GARMIN_CONNECT_ENABLED` stays off. TEST-PASS section 6 is **deferred** for build 54 (see [TEST-PASS.md](../phase4/TEST-PASS.md) and [BUILD-54-FIXTURES.md](../../phase4/BUILD-54-FIXTURES.md)).
 
-- P4.6 Log a run (`SecondaryFlowView.saveManualRun`): editing the draft while a save is in flight can mark the newer draft as saved, so Cancel then discards it without the "Discard changes?" prompt. CodeRabbit minor, raised on #297 after #294 merged. Needs its own PR.
+## QA artifacts
 
-## Test script
+- Incomplete 53 pass report: [BUILD-53-QA-REPORT.md](../../phase4/BUILD-53-QA-REPORT.md)
+- Fixtures for the 54 device pass: [BUILD-54-FIXTURES.md](../../phase4/BUILD-54-FIXTURES.md)
+- Script: [TEST-PASS.md](../phase4/TEST-PASS.md)
 
-[docs/qa/phase4/TEST-PASS.md](../phase4/TEST-PASS.md). HealthKit background delivery device checks: [docs/qa/healthkit-background-delivery-device-checklist.md](../healthkit-background-delivery-device-checklist.md).
+## Validation (fill after local archive)
 
-## Validation
-
-- `xcodebuild build` for the iPhone 17 simulator (Debug): BUILD SUCCEEDED. App and Live Activity extension both read 1.2.8 (53).
-- UTC full unit suite on iPhone 17: 1,775 tests, 1,732 passed, 0 failed, 43 skipped (render tests skip without the shots folder).
+- [ ] `xcodebuild` / Fastlane archive reads 1.2.8 (54) for app and Live Activity extension
+- [ ] `scripts/verify-release-backend.py` against the archived app
+- [ ] Upload to TestFlight succeeded
+- [ ] App Store Connect shows build 54 processed (when visible)
