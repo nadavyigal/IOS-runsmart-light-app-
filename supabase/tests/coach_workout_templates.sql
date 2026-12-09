@@ -435,6 +435,29 @@ select pg_temp.expect_text(
   'too_far', 'assign more than a year out is skipped');
 reset role;
 
+-- 500-template cap ---------------------------------------------------------------------
+-- Fill coach A to exactly 500 as the table owner, then: a new save fails with
+-- template_limit, an update to an existing template still works, and coach C is unaffected.
+insert into public.coach_workout_templates (id, coach_id, name, type, distance)
+select gen_random_uuid(), 'aaaaaaaa-0000-4000-8000-00000000000a', 'Filler ' || g, 'easy', 5
+from generate_series(1, 500 - (select count(*) from public.coach_workout_templates
+                               where coach_id = 'aaaaaaaa-0000-4000-8000-00000000000a')) g;
+set local role authenticated;
+select pg_temp.act_as('aaaaaaaa-0000-4000-8000-00000000000a');
+select pg_temp.expect_int((select count(*) from public.coach_workout_templates), 500, 'A has 500 templates');
+select pg_temp.expect_error_msg(
+  $q$select public.coach_save_template('7e0001f5-0000-4000-8000-0000000001f5', 'Number 501', 'easy', 5)$q$,
+  'P0001', 'template_limit', 'the 501st save');
+select pg_temp.expect_text(
+  (public.coach_save_template('7e000002-0000-4000-8000-000000000072', 'Easy 7 km', 'easy', 7)).name,
+  'Easy 7 km', 'an update at 500 still works');
+select pg_temp.expect_int((select count(*) from public.coach_workout_templates), 500, 'A still has 500 after the update');
+select pg_temp.act_as('cccccccc-0000-4000-8000-00000000000c');
+select pg_temp.expect_text(
+  (public.coach_save_template('7e0000c2-0000-4000-8000-0000000000c2', 'Ron tempo', 'tempo', 8)).name,
+  'Ron tempo', 'another coach is not capped by A');
+reset role;
+
 -- Account deletion purges templates --------------------------------------------------
 -- delete_account removes coach_profiles; the auth.users delete cascades too.
 delete from public.coach_profiles where user_id = 'cccccccc-0000-4000-8000-00000000000c';

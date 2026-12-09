@@ -1,4 +1,5 @@
 import Foundation
+import Supabase
 import XCTest
 @testable import IOS_RunSmart_app
 
@@ -119,6 +120,13 @@ final class CoachWorkoutTemplatesTests: XCTestCase {
         XCTAssertEqual(CoachTemplateError.map(URLError(.notConnectedToInternet)), .offline)
         XCTAssertEqual(CoachTemplateError.offline.message, CoachTemplateCopy.needsConnection)
         XCTAssertEqual(CoachTemplateError.limitReached.message, CoachTemplateCopy.limitReached)
+    }
+
+    func testServerCapErrorShowsTheLimitMessage() {
+        let error = CoachTemplateError.map(PostgrestError(code: "P0001", message: "template_limit"))
+        XCTAssertEqual(error, .limitReached)
+        XCTAssertEqual(error.message, "You have 500 templates. Delete one to save another.")
+        XCTAssertEqual(CoachTemplateError.map(PostgrestError(code: "P0002", message: "template_not_found")), .notFound)
     }
 
     // MARK: B8 model
