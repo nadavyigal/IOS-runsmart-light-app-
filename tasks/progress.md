@@ -1,10 +1,10 @@
 # 2026-12-09: Build 54 device QA checks 0–9 completed
 
 Current Phase: Phase 4 TestFlight re-test on 1.2.8 (54).
-Active Story: One-phone iPhone 13 XCUITest pass finished; report + evidence on PR #304.
-Next Recommended Story: Fix athlete Plan workout day-taken (check 4) and coach account-switch (checks 5–7); re-run those only.
-Blockers: None for the report. Coach UI flows still Fail (could not leave athlete session).
-Last Validation: Final run Build54r — 1/2/3/8/9 Pass; 4/5/6/7 Fail. CustomTabBar + typeText password fixed earlier false Blockeds.
+Active Story: PR #304 reviewed; checks 4-7 relabelled runner-Blocked, no app bug proven.
+Next Recommended Story: Verify Add save, day-taken and For=athlete on device as the coach (already signed in), then merge #304.
+Blockers: Device automation unreliable; 3 Add checks still unverified on a device.
+Last Validation: Screenshots plus production sign-in times: final run was the coach; athlete plan built 10:13.
 Last Updated: 2026-12-09
 
 # 2026-12-09: Build 54 athlete sign-in still fails in XCUITest
