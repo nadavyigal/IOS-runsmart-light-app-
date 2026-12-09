@@ -100,7 +100,7 @@ These get a file name and timestamp only when Nadav picks the story after TF-2. 
 | Batch | M-number | Story | What it is | Status |
 |---|---|---|---|---|
 | C (v1.3), moved to R4+ | M10 | C8.13 | `coach_self_signup` | not reserved, picked after TF-2 |
-| D | M7 | C8.6 | `coach_plan_versions` + `end_coach_link` v3. Must also cover `coach_plan_versions` in `delete_account` and `purge_coach_data_for_deleted_account` (F3). | not reserved, picked after TF-2 |
+| D | M7 | C8.6 | `20261209110000_coach_plan_versions.sql`: `coach_plan_versions` + `coach_plan_version_workouts` (per athlete, no `group_id`), `runtime_settings` (`coach_ai_draft_daily_cap` = 5) and `coach_ai_draft_usage`, the `workouts.published_version_id` foreign key, the coach RPCs (`coach_save_ai_plan_draft`, `coach_get_plan_version`, `coach_get_open_draft`, `coach_discard_plan_version`, `coach_ai_draft_quota`) and C8.7's `coach_publish_plan_version`, `end_coach_link` v3 (drafts deleted at link end) and `purge_coach_data_for_deleted_account` with the version tables (`delete_account` calls it, F3). Rollback in `supabase/rollback/`. CI suites `coach_plan_versions`, `coach_link_end_after_m7`. | **written, not applied** (needs its own founder yes; not mirrored to the web repo yet) |
 | E | M8 | C8.10 | templates | file `20261209130000_coach_workout_templates.sql` (see 3.1) |
 | E | M11 | C8.14 | groups | **written** → `20261209140000_coach_groups.sql` (not applied) |
 | E | M9 | C8.12 | broadcasts | not reserved, picked after TF-2 |
