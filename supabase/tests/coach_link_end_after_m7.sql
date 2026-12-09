@@ -4,7 +4,7 @@
 -- seeds a draft per athlete, includes the drafts reads in its parity test and
 -- checks the drafts and their workouts are deleted after the removal and the leave.
 -- CI's matrix row applies the same files as coach_link_end_after_m6b, then
--- 20261127110000_coach_plan_locks and 20261209110000_coach_plan_versions (twice),
+-- 20261127110000_coach_plan_locks and 20261209150000_coach_plan_versions (twice),
 -- on coach_plan_locks_fixture.sql.
 --
 -- THROWAWAY DATABASES ONLY. coach_link_end.sql refuses a non-empty auth.users.

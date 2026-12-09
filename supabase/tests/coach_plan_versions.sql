@@ -1,4 +1,4 @@
--- Test for 20261209110000_coach_plan_versions.sql (story C8.6, M7, Batch D; and the
+-- Test for 20261209150000_coach_plan_versions.sql (story C8.6, M7, Batch D; and the
 -- C8.7 publish contract it owns).
 --
 -- Proves:
@@ -59,7 +59,7 @@
 --   psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261127110000_coach_plan_locks.sql
 --   psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261203120000_coach_get_athletes_workouts_v2.sql
 --   psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261207120000_athlete_add_own_workout.sql
---   psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261209110000_coach_plan_versions.sql   (twice)
+--   psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261209150000_coach_plan_versions.sql   (twice)
 --   psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/coach_plan_versions.sql
 
 begin;
@@ -941,6 +941,30 @@ end $$;
 
 -- Account deletion ----------------------------------------------------------------------------
 
+-- Stub M9 tables when this suite runs without M9, so the guarded broadcast
+-- deletes in purge_coach_data_for_deleted_account are exercised.
+do $$
+begin
+  if to_regclass('public.coach_broadcasts') is null then
+    create table public.coach_broadcasts (
+      id uuid primary key default gen_random_uuid(),
+      coach_id uuid not null,
+      text text not null
+    );
+  end if;
+  if to_regclass('public.coach_broadcast_reads') is null then
+    create table public.coach_broadcast_reads (
+      broadcast_id uuid not null,
+      athlete_id uuid not null,
+      primary key (broadcast_id, athlete_id)
+    );
+  end if;
+  insert into public.coach_broadcasts (id, coach_id, text) values
+    ('b1000000-0000-4000-8000-0000000000b1', 'aaaaaaaa-0000-4000-8000-00000000000a', 'purge stub');
+  insert into public.coach_broadcast_reads (broadcast_id, athlete_id) values
+    ('b1000000-0000-4000-8000-0000000000b1', 'bbbbbbbb-0000-4000-8000-00000000000b');
+end $$;
+
 select public.purge_coach_data_for_deleted_account('cccccccc-0000-4000-8000-00000000000c');
 select public.purge_coach_data_for_deleted_account('14141414-0000-4000-8000-000000000014');
 select public.purge_coach_data_for_deleted_account('bbbbbbbb-0000-4000-8000-00000000000b');
@@ -954,6 +978,9 @@ begin
              where athlete_id in ('14141414-0000-4000-8000-000000000014', 'bbbbbbbb-0000-4000-8000-00000000000b')) then
     raise exception 'FAIL: purge as athlete left versions';
   end if;
+  if exists (select 1 from public.coach_broadcast_reads where athlete_id = 'bbbbbbbb-0000-4000-8000-00000000000b') then
+    raise exception 'FAIL: purge as athlete left a broadcast read';
+  end if;
   if (select count(*) from public.workouts where plan_id = current_setting('test.plan_p')::uuid) <> 5
      or exists (select 1 from public.workouts where published_version_id is not null) then
     raise exception 'FAIL: purging a published version did not null published_version_id on its rows';
@@ -963,8 +990,10 @@ select public.purge_coach_data_for_deleted_account('aaaaaaaa-0000-4000-8000-0000
 do $$
 begin
   if exists (select 1 from public.coach_plan_versions) or exists (select 1 from public.coach_plan_version_workouts)
-     or exists (select 1 from public.coach_ai_draft_usage) then
-    raise exception 'FAIL: purge as coach A left M7 rows';
+     or exists (select 1 from public.coach_ai_draft_usage)
+     or exists (select 1 from public.coach_broadcasts)
+     or exists (select 1 from public.coach_broadcast_reads) then
+    raise exception 'FAIL: purge as coach A left plan versions, usage or broadcasts';
   end if;
 end $$;
 

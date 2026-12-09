@@ -2,8 +2,9 @@
 -- versions (drafts), the AI draft cap, publish, and draft deletion at link end.
 -- M7, Batch D.
 --
--- File name: 20261209110000 sorts after main's 20261207120000 and before the open
--- Batch E files (M11 20261209120000, M8 20261209130000, M9 20261209140000).
+-- File name: 20261209150000 sorts after Batch E's open files (M11 20261209120000,
+-- M8 20261209130000, M9 20261209140000). Renamed from 20261209110000 so
+-- check_migrations.py accepts it once M11 lands on main.
 --
 -- Do not apply this to production from the app PR. M7 needs its own founder yes.
 -- Mirror it to the web repo Running-coach- at v0/supabase/migrations/. Do not
@@ -92,7 +93,7 @@
 -- do nothing", the foreign key is added once, the policy is dropped and recreated,
 -- functions are create or replace, grants are restated.
 --
--- Rollback: supabase/rollback/20261209110000_coach_plan_versions.sql (restores the
+-- Rollback: supabase/rollback/20261209150000_coach_plan_versions.sql (restores the
 -- M6b end_coach_link and the C7.7 purge, drops the new functions and the policy,
 -- keeps the four tables, their rows and the workouts foreign key).
 -- Runbook: docs/coach-v2-rollback.md.
@@ -860,6 +861,18 @@ as $$
 begin
   if p_user_id is null then
     raise exception 'missing user' using errcode = '22023';
+  end if;
+
+  -- C8.12 (M9): guarded so apply order with broadcasts does not matter. The
+  -- athlete's reads go, and a deleted coach's messages go (reads of those
+  -- messages go with the row).
+  if to_regclass('public.coach_broadcast_reads') is not null then
+    delete from public.coach_broadcast_reads
+    where athlete_id = p_user_id;
+  end if;
+  if to_regclass('public.coach_broadcasts') is not null then
+    delete from public.coach_broadcasts
+    where coach_id = p_user_id;
   end if;
 
   -- C7.7: replies first, while their notes still exist. As the athlete their replies

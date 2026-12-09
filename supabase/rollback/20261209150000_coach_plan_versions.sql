@@ -1,4 +1,4 @@
--- Rollback for 20261209110000_coach_plan_versions.sql (C8.6, M7, Batch D).
+-- Rollback for 20261209150000_coach_plan_versions.sql (C8.6, M7, Batch D).
 --
 -- NADAV ONLY. Agents never run this file. Read docs/coach-v2-rollback.md first:
 -- flipping runtime_flags.coach_v2_ai to false is the first move (AI drafting

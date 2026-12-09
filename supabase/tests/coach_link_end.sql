@@ -21,7 +21,7 @@
 --     included when 20261121180000 is applied (this suite's CI row runs before it;
 --     coach_feedback_replies.sql covers a removal through coach_remove_athlete).
 --     C8.6's drafts (coach_plan_versions and coach_get_open_draft) are included
---     when 20261209110000 is applied (CI row coach_link_end_after_m7), and the
+--     when 20261209150000 is applied (CI row coach_link_end_after_m7), and the
 --     drafts and their workouts are then checked deleted at link end (AC9).
 --     Each read is checked non-empty first, so a zero means the link end did it.
 --   * AC7: a queued coach write for the removed athlete raises link_inactive.
@@ -185,7 +185,7 @@ begin
       'select 1 where exists (select 1 from public.coach_get_feedback_replies(array[' || a || ']))',
       want, label || ': coach_get_feedback_replies');
   end if;
-  -- C8.6 (M7): only when 20261209110000 is applied.
+  -- C8.6 (M7): only when 20261209150000 is applied.
   if to_regprocedure('public.coach_get_open_draft(uuid)') is not null then
     perform pg_temp.expect_count(
       'select 1 where exists (select 1 from public.coach_plan_versions where athlete_id = ' || a || ')',
