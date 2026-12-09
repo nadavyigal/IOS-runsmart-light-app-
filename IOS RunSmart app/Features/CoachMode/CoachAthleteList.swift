@@ -614,6 +614,8 @@ struct CoachAthleteList: View {
     @ObservedObject var model: CoachAthleteListModel
     let ownerID: UUID
     var planSetupUnavailable = false
+    /// C8.14: filter the roster by club. Shown only with more than one club.
+    var clubFilter: CoachClubFilterState? = nil
     let retry: () async -> Void
 
     var body: some View {
@@ -681,8 +683,18 @@ struct CoachAthleteList: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
         } else {
+            let filter = clubFilter.flatMap { CoachClubFilter.showsFilter(clubs: $0.clubs) ? $0 : nil }
+            let visible = CoachClubFilter.rows(
+                model.rows, club: filter?.selected, clubs: filter?.clubs ?? [], memberships: filter?.memberships ?? [:]
+            )
+            if let filter {
+                CoachClubFilterBar(clubs: filter.clubs, selected: filter.selected, select: filter.select)
+            }
+            if visible.isEmpty && !model.rows.isEmpty {
+                CoachClubFilterEmptyCard()
+            }
             // P4.3: one card per group (board CoachPlanAthletes).
-            ForEach(CoachRosterSection.groups(model.rows), id: \.section) { group in
+            ForEach(CoachRosterSection.groups(visible), id: \.section) { group in
                 CoachRosterGroupCard(
                     section: group.section, rows: group.rows, coachV2: model.coachV2 == .on,
                     athletesNeedingUpdate: model.athletesNeedingUpdate,

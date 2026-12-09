@@ -23,6 +23,8 @@ struct CoachLookup: Equatable, Sendable {
     var planMode: CoachPlanMode? = nil
     /// Present only for a Group Plan coach whose settings came back complete.
     var groupPlan: GroupPlanSettings? = nil
+    /// C8.14: the invite's club. Nil on a database without clubs (M11 not applied).
+    var groupName: String? = nil
     /// C7.8: which consent copy the athlete sees. 1 = the MVP A3 copy, 2 = the v2 P8
     /// copy. Stays 1 unless v2 is on and `coach_invite_consent_version` says 2.
     var consentVersion: Int = 1
@@ -453,6 +455,11 @@ enum CoachConsentCopy {
 
     static func title(coach: String) -> String {
         "Share with \(coach)?"
+    }
+
+    /// C8.14 AC2: the club line above the title, when the invite names a club.
+    static func groupTitle(coach: String, group: String) -> String {
+        BidiText.fill("Join {Coach}'s {Group} group", ["Coach": coach, "Group": group])
     }
 
     /// Body under the title, word for word from Story 1.3.

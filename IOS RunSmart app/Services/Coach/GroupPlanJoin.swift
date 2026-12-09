@@ -117,6 +117,9 @@ struct CoachInviteLookupRow: Decodable, Equatable {
     let raceDate: String?
     let level: String?
     let runsPerWeek: Int?
+    /// C8.14 (M11): the invite's club. Nil on an older database or an ungrouped invite.
+    var groupId: UUID? = nil
+    var groupName: String? = nil
 
     enum CodingKeys: String, CodingKey {
         case inviteId = "invite_id"
@@ -128,16 +131,20 @@ struct CoachInviteLookupRow: Decodable, Equatable {
         case raceDate = "race_date"
         case level
         case runsPerWeek = "runs_per_week"
+        case groupId = "group_id"
+        case groupName = "group_name"
     }
 
     func coachLookup(code: String) -> CoachLookup {
-        CoachLookup(
+        let name = groupName?.trimmingCharacters(in: .whitespacesAndNewlines)
+        return CoachLookup(
             inviteID: inviteId,
             coachID: coachId,
             displayName: displayName,
             code: code,
             planMode: planMode.flatMap(CoachPlanMode.init(rawValue:)),
-            groupPlan: groupSettings
+            groupPlan: groupSettings,
+            groupName: name?.isEmpty == false ? name : nil
         )
     }
 

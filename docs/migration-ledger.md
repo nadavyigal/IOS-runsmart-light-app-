@@ -90,17 +90,18 @@ M0 and M0b share one file because the refined plan folds C7.12 (kill switch) int
 | `20261126100000_coach_display_name.sql` | names fix (2026-11-26) | `set_coach_display_name(text)`: the coach sets their own `coach_profiles.display_name`. Function only, no table change. CI suite `coach_display_name`. | written; applied 2026-11-26 (prod 20261126140919) |
 | `20261203120000_coach_get_athletes_workouts_v2.sql` | C8.4 (founder yes 2026-12-03 to write it) | `coach_get_athletes_workouts_v2`: v1's rows plus `source, locked, coach_edited, coach_revision, workout_structure, intensity, athlete_change, original_date`. Read function only; v1 unchanged. Needs Batch C columns. Rollback in `supabase/rollback/`. | **applied to production (dxqglotcyirxzyqaxqln) 2026-12-03** on founder yes, from this exact file. Verified: exists, security definer, stable, anon cannot execute, authenticated can, no-coach call returns 0 rows. Not yet mirrored to the web repo (own PR + founder yes). |
 | `20261207120000_athlete_add_own_workout.sql` | P4.6 follow-up (#294 CodeRabbit major; not phase 4) | `athlete_add_own_workout(p_plan_id, p_date, p_type, p_distance, p_duration, p_pace, p_notes)` returns `saved` / `date_taken` / `no_plan` / `not_owner`; a day before the runner's today raises `workout_not_editable`, like `coach_create_workout`. The runner's "Plan a workout" check and write in one function, under the coach plan-day advisory lock (key 61). Function only. Needs Batch C (`workouts.locked`, `coach_workout_fields_check`). Rollback in `supabase/rollback/`. CI suites `athlete_add_own_workout`, `athlete_add_own_workout_race`. | **applied to production (dxqglotcyirxzyqaxqln) 2026-12-08** on founder yes, from this exact file (SHA256 `5aaba4922df01b524658b3214139bafc7426a0e4a13ee3427c0ad29cf48acfd0`). Before: Batch C present (`workouts.locked` col=1, `coach_create_workout` exists), function absent. After: function exists with args `p_plan_id uuid, p_date date, p_type text, p_distance numeric, p_duration integer, p_pace integer, p_notes text`; prod ledger version `20261207120000`. Mirrored in Running-coach #209 (not applied there). |
+| `20261209120000_coach_groups.sql` | C8.14 (M11, Batch E) | `coach_groups`, invite/link `group_id`, club RPCs, backfill, unlocked `set_plan_mode`, `lookup_invite` group columns. Rollback in `supabase/rollback/`. CI suite `coach_groups`. **Do not apply without founder yes.** | written (C8.14 PR); not applied |
 
 ### 3.2 Later M-numbers (no file name reserved)
 
-These get a file name and timestamp only when Nadav picks the story after TF-2. The new file must sort after every file marked `written` above and after `20261118180000`.
+These get a file name and timestamp only when Nadav picks the story after TF-2. The new file must sort after every file marked `written` above and after `20261118180000`. M11 now has a file (written, not applied). The others still do not.
 
 | Batch | M-number | Story | What it is | Status |
 |---|---|---|---|---|
 | C (v1.3), moved to R4+ | M10 | C8.13 | `coach_self_signup` | not reserved, picked after TF-2 |
 | D | M7 | C8.6 | `coach_plan_versions` + `end_coach_link` v3. Must also cover `coach_plan_versions` in `delete_account` and `purge_coach_data_for_deleted_account` (F3). | not reserved, picked after TF-2 |
 | E | M8 | C8.10 | templates | not reserved, picked after TF-2 |
-| E | M11 | C8.14 | groups | not reserved, picked after TF-2 |
+| E | M11 | C8.14 | groups | **written** → `20261209120000_coach_groups.sql` (not applied) |
 | E | M9 | C8.12 | broadcasts | not reserved, picked after TF-2 |
 | F | M14 | C9.1 | `coach_athlete_history` | not reserved, picked after TF-2 |
 | F | M15 | C9.2 | `coach_athlete_load` | not reserved, picked after TF-2 |

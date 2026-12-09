@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// C2. Two radios. Disabled, with "Set for the pilot", only after the save succeeds.
+/// C2. Two radios, disabled after the save succeeds. Only shown when the server has no clubs (M11 not
+/// applied), where Story 1.7's `set_plan_mode` still refuses a second choice.
 struct PlanModePickerView: View {
     @Binding var selection: CoachPlanMode?
     var locked: Bool
@@ -45,12 +46,7 @@ struct PlanModePickerView: View {
                     .accessibilityIdentifier("coach-plan-mode-\(mode.rawValue)")
                 }
 
-                if locked {
-                    Text(GroupPlanRules.lockedCaption)
-                        .font(.bodyMDScaled.weight(.semibold))
-                        .foregroundStyle(Color.textSecondary)
-                        .accessibilityIdentifier("coach-plan-mode-locked")
-                } else if let notice {
+                if !locked, let notice {
                     Text(notice)
                         .font(.bodyMDScaled)
                         .foregroundStyle(Color.textSecondary)
