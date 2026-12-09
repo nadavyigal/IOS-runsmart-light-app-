@@ -71,20 +71,28 @@ enum CoachAthleteDays {
     static func weeks(
         workouts: [CoachWorkoutSummary], runs: [CoachRunSummary], now: Date, week: CoachAthleteWeek
     ) -> (current: CoachAthleteWeekDays, previous: CoachAthleteWeekDays) {
+        let weeks = calendarWeeks(workouts: workouts, runs: runs, now: now, week: week, upcomingWeeks: 0)
+        return (weeks[1], weeks[0])
+    }
+
+    /// Last week, this week, then the requested number of future weeks.
+    static func calendarWeeks(
+        workouts: [CoachWorkoutSummary], runs: [CoachRunSummary], now: Date, week: CoachAthleteWeek,
+        upcomingWeeks: Int = 3
+    ) -> [CoachAthleteWeekDays] {
         let calendar = week.calendar
-        let previousStart = calendar.date(byAdding: .day, value: -7, to: week.interval.start)!
+        let start = calendar.date(byAdding: .day, value: -7, to: week.interval.start)!
+        let end = calendar.date(byAdding: .day, value: upcomingWeeks * 7, to: week.interval.end)!
         let builder = DayBuilder(
             workouts: workouts, runs: runs, now: now, calendar: calendar,
-            rangeStart: previousStart, rangeEnd: week.interval.end,
-            missedBoundary: CoachReadDay.iso(now, calendar: calendar)
+            rangeStart: start, rangeEnd: end, missedBoundary: CoachReadDay.iso(now, calendar: calendar)
         )
-        func days(from start: Date) -> CoachAthleteWeekDays {
-            let list = (0..<7).map { offset in
-                builder.day(at: calendar.date(byAdding: .day, value: offset, to: start)!)
+        return (0..<(upcomingWeeks + 2)).map { index in
+            let days = (0..<7).map { offset in
+                builder.day(at: calendar.date(byAdding: .day, value: index * 7 + offset, to: start)!)
             }
-            return CoachAthleteWeekDays(start: start, days: list)
+            return CoachAthleteWeekDays(start: days[0].date, days: days)
         }
-        return (days(from: week.interval.start), days(from: previousStart))
     }
 
     /// C7.1: the last `count` days ending today, oldest first, in `calendar`'s days (the coach's

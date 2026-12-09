@@ -835,6 +835,29 @@ struct CoachWorkoutActionsContext {
         return nil
     }
 
+    func pickMove(
+        _ workout: CoachWorkoutSummary, iso: String,
+        onHold: (CoachWorkoutChange, String) -> Void, onOccupied: (CoachMoveConflict) -> Void
+    ) -> String? {
+        guard canChange(workout) else { return CoachWorkoutCopy.dateTaken }
+        let toast = CoachWorkoutCopy.movedTo(weekday: weekday(iso))
+        switch CoachMoveTarget.resolve(moving: workout, toISO: iso, todayISO: todayISO, rows: upcoming) {
+        case .unchanged:
+            break
+        case .free:
+            onHold(.move(workout, toISO: iso), toast)
+        case .rest(let occupant):
+            guard !isHeld(occupant.id) else { return CoachWorkoutCopy.dateTaken }
+            onHold(.replace(mover: workout, occupant: occupant), toast)
+        case .occupied(let occupant):
+            guard !isHeld(occupant.id) else { return CoachWorkoutCopy.dateTaken }
+            onOccupied(CoachMoveConflict(mover: workout, occupant: occupant))
+        case .blocked:
+            return CoachWorkoutCopy.dateTaken
+        }
+        return nil
+    }
+
     func deleteMessage() -> String {
         let body = CoachWorkoutCopy.deleteBody(athlete: athleteName)
         return isGroupPlan ? body + " " + CoachWorkoutCopy.onlyThisAthlete(athlete: athleteName) : body
@@ -855,28 +878,35 @@ struct CoachSetByYouTag: View {
 struct CoachMoveWorkoutSheet: View {
     let workout: CoachWorkoutSummary
     let context: CoachWorkoutActionsContext
+    var lastDayISO: String?
     /// Returns an inline message when the day can't be used; nil when the sheet may close.
     let onPick: (String) -> String?
     @Environment(\.dismiss) private var dismiss
     @State private var date: Date
     @State private var message: String?
 
-    init(workout: CoachWorkoutSummary, context: CoachWorkoutActionsContext, onPick: @escaping (String) -> String?) {
+    init(workout: CoachWorkoutSummary, context: CoachWorkoutActionsContext, lastDayISO: String? = nil,
+         onPick: @escaping (String) -> String?) {
         self.workout = workout
         self.context = context
+        self.lastDayISO = lastDayISO
         self.onPick = onPick
-        _date = State(initialValue: CoachWorkoutDraft.date(workout.scheduledDate, calendar: context.calendar) ?? context.today)
+        let range = Self.range(context: context, lastDayISO: lastDayISO)
+        let scheduled = CoachWorkoutDraft.date(workout.scheduledDate, calendar: context.calendar) ?? context.today
+        _date = State(initialValue: min(max(scheduled, range.lowerBound), range.upperBound))
     }
 
-    private var range: ClosedRange<Date> {
+    private static func range(context: CoachWorkoutActionsContext, lastDayISO: String?) -> ClosedRange<Date> {
         let start = context.calendar.startOfDay(for: context.today)
-        return start...(context.calendar.date(byAdding: .day, value: CoachWorkoutDraft.maxDaysAhead, to: start) ?? start)
+        let horizon = context.calendar.date(byAdding: .day, value: CoachWorkoutDraft.maxDaysAhead, to: start) ?? start
+        let planEnd = lastDayISO.flatMap { CoachWorkoutDraft.date($0, calendar: context.calendar) } ?? horizon
+        return start...max(start, min(horizon, planEnd))
     }
 
     var body: some View {
         NavigationStack {
             VStack(alignment: .leading, spacing: 12) {
-                DatePicker("Day", selection: $date, in: range, displayedComponents: .date)
+                DatePicker("Day", selection: $date, in: Self.range(context: context, lastDayISO: lastDayISO), displayedComponents: .date)
                     .datePickerStyle(.graphical)
                     .environment(\.calendar, context.calendar)
                     .tint(Color.accentPrimary)
@@ -917,6 +947,38 @@ struct CoachMoveConflict: Identifiable, Equatable {
     let id = UUID()
     let mover: CoachWorkoutSummary
     let occupant: CoachWorkoutSummary
+}
+
+extension View {
+    func coachMoveConflict(
+        _ conflict: Binding<CoachMoveConflict?>, actions: CoachWorkoutActionsContext?,
+        onHold: @escaping (CoachWorkoutChange, String) -> Void
+    ) -> some View {
+        let item = conflict.wrappedValue
+        let occupant = item?.occupant
+        let weekday = occupant.flatMap { actions?.weekday($0.scheduledDate) } ?? ""
+        let type = occupant.flatMap { actions?.typeLabel($0) } ?? ""
+        let metric = occupant.flatMap { actions?.metric($0) }
+        let title = CoachWorkoutCopy.occupied(weekday: weekday, type: type, metric: metric)
+        return confirmationDialog(
+            title, isPresented: Binding(get: { conflict.wrappedValue != nil },
+                                        set: { if !$0 { conflict.wrappedValue = nil } }),
+            titleVisibility: .visible, presenting: item
+        ) { item in
+            if CoachWorkoutMovePolicy.offersSwap {
+                Button(CoachWorkoutCopy.swapDays) {
+                    onHold(.swap(item.mover, item.occupant), CoachWorkoutCopy.swapped(weekday: weekday))
+                }
+            }
+            Button(item.occupant.source == "coach" ? CoachWorkoutCopy.replaceYour(type: type.lowercased())
+                   : CoachWorkoutCopy.replaceIt) {
+                guard let actions, actions.canChange(item.mover), actions.canChange(item.occupant) else { return }
+                onHold(.replace(mover: item.mover, occupant: item.occupant),
+                       CoachWorkoutCopy.replaced(weekday: weekday))
+            }
+            Button(CoachWorkoutCopy.cancel, role: .cancel) {}
+        }
+    }
 }
 
 /// The toast's text and its Undo, for a held change.

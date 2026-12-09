@@ -7,6 +7,9 @@ import SwiftUI
 final class CoachAthleteDetailModel: ObservableObject {
     @Published private(set) var current: CoachAthleteWeekDays?
     @Published private(set) var previous: CoachAthleteWeekDays?
+    @Published private(set) var calendarWeeks: [CoachAthleteWeekDays] = []
+    @Published private(set) var planEndISO: String?
+    @Published private(set) var calendarRestRows: [String: CoachWorkoutSummary] = [:]
     @Published private(set) var hasPlan = true
     @Published private(set) var updatedAt: Date?
     @Published private(set) var failure = false
@@ -70,6 +73,11 @@ final class CoachAthleteDetailModel: ObservableObject {
                 current = nil
                 previous = nil
                 runNotes = [:]
+                calendarWeeks = []
+                calendarRestRows = [:]
+                planEndISO = nil
+                upcoming = []
+                loaded = nil
                 return
             }
             hasPlan = athlete.hasActivePlan
@@ -86,7 +94,9 @@ final class CoachAthleteDetailModel: ObservableObject {
             async let recorded = service.runs(
                 from: previousStart, to: now, athleteIDs: [athleteID], calendar: .coachRunUTC
             )
-            let (workouts, runs) = try await (planned, recorded)
+            async let plans = activePlans(for: athlete)
+            let (workouts, runs, active) = try await (planned, recorded, plans)
+            planEndISO = active.first { $0.athleteID == athleteID }?.endDate
             let athleteRuns = runs.filter { $0.athleteID == athleteID }
             let athleteWorkouts = workouts.filter { $0.athleteID == athleteID }
             runNotes = coachV2 ? await notes(for: athleteRuns) : [:]
@@ -105,6 +115,11 @@ final class CoachAthleteDetailModel: ObservableObject {
         }
     }
 
+    private func activePlans(for athlete: CoachAthleteSummary) async throws -> [CoachPlanSummary] {
+        guard coachV2, athlete.hasActivePlan else { return [] }
+        return try await service.plan(for: athleteID)
+    }
+
     /// How many held changes the weeks show now.
     var heldCount: Int { held.count }
 
@@ -118,9 +133,17 @@ final class CoachAthleteDetailModel: ObservableObject {
     private func rebuild() {
         guard let loaded else { return }
         let workouts = held.reduce(loaded.workouts) { $1.applied(to: $0) }
-        let weeks = CoachAthleteDays.weeks(workouts: workouts, runs: loaded.runs, now: loaded.now, week: loaded.week)
-        current = weeks.current
-        previous = weeks.previous
+        let weeks = CoachAthleteDays.calendarWeeks(
+            workouts: workouts, runs: loaded.runs, now: loaded.now, week: loaded.week,
+            upcomingWeeks: coachV2 && hasPlan ? 3 : 0
+        )
+        current = weeks[1]
+        previous = weeks[0]
+        calendarWeeks = Array(weeks.dropFirst())
+        calendarRestRows = Dictionary(
+            workouts.filter { !WorkoutAdherence.counts($0) }.map { ($0.scheduledDate, $0) },
+            uniquingKeysWith: { first, _ in first }
+        )
     }
 
     /// B11: the row as the server has it now. Nil when it is gone from the plan.
@@ -327,7 +350,8 @@ struct CoachAthleteDetailView: View {
                 CoachDayDetailView(
                     day: day, calendar: model.calendar, name: destination.name, feedback: feedback,
                     weekStart: CoachReadDay.iso(strip.start, calendar: model.calendar), sharing: sharing,
-                    addWorkout: addWorkoutContext, actions: actionsContext
+                    addWorkout: (model.planEndISO.map { iso > $0 } ?? false) ? nil : addWorkoutContext,
+                    actions: actionsContext
                 )
             }
         }
@@ -385,7 +409,8 @@ struct CoachAthleteDetailView: View {
     /// C8.4: Edit / Move / Delete. Needs the v2 read (revisions), a live link and a loaded week.
     private var actionsContext: CoachWorkoutActionsContext? {
         guard destination.coachV2, model.canEditWorkouts, !model.revoked, !feedback.revoked,
-              model.updatedAt != nil, !destination.needsLatestApp else { return nil }
+              model.updatedAt != nil, !destination.needsLatestApp,
+              model.heldCount <= heldChanges.count else { return nil }
         return CoachWorkoutActionsContext(
             athleteName: destination.name, calendar: model.calendar, today: .now, isGroupPlan: isGroupPlan,
             upcoming: upcomingWithHeld,
@@ -467,13 +492,13 @@ struct CoachAthleteDetailView: View {
                 .task(id: workoutToast) {
                     UIAccessibility.post(notification: .announcement, argument: workoutToast)
                     try? await Task.sleep(for: .seconds(5))
-                    self.workoutToast = nil
+                    if !Task.isCancelled { self.workoutToast = nil }
                 }
         }
     }
 
     private func weekContaining(_ iso: String) -> CoachAthleteWeekDays? {
-        [model.current, model.previous].compactMap { $0 }.first { $0.days.contains { $0.iso == iso } }
+        (model.calendarWeeks + [model.previous].compactMap { $0 }).first { $0.days.contains { $0.iso == iso } }
     }
 
     private func dayFor(_ iso: String) -> CoachDay? { weekContaining(iso)?.days.first { $0.iso == iso } }
@@ -583,10 +608,22 @@ struct CoachAthleteDetailView: View {
             if !model.hasRuns {
                 Text("No runs yet").font(.bodyMDScaled).foregroundStyle(Color.textSecondary)
             }
-            Text("This week").font(.headingMDScaled).accessibilityAddTraits(.isHeader)
-            CoachWeekStrip(week: current, calendar: model.calendar, name: destination.name, feedback: feedback,
-                           sharing: sharing, addWorkout: addWorkoutContext, actions: actionsContext,
-                           onAdd: { editorRequest = CoachWorkoutEditorRequest(date: $0) })
+            if destination.coachV2, model.hasPlan {
+                CoachAthleteCalendar(
+                    weeks: model.calendarWeeks, calendar: model.calendar, today: .now,
+                    planEndISO: model.planEndISO, athleteName: destination.name,
+                    restRows: model.calendarRestRows, pending: pendingWorkouts,
+                    isHeld: { changes.isHeld($0) }, actions: actionsContext, add: addWorkoutContext,
+                    onOpen: { focusedDayISO = $0.iso },
+                    onAdd: { editorRequest = CoachWorkoutEditorRequest(date: $0) },
+                    onMessage: { workoutToast = $0 }
+                )
+            } else {
+                Text("This week").font(.headingMDScaled).accessibilityAddTraits(.isHeader)
+                CoachWeekStrip(week: current, calendar: model.calendar, name: destination.name, feedback: feedback,
+                               sharing: sharing, addWorkout: addWorkoutContext, actions: actionsContext,
+                               onAdd: { editorRequest = CoachWorkoutEditorRequest(date: $0) })
+            }
             addWorkoutSection
             weekNote(current)
             if let previous = model.previous {
@@ -881,16 +918,8 @@ struct CoachDayDetailView: View {
                 CoachMoveWorkoutSheet(workout: workout, context: actions) { iso in pickMove(workout, iso: iso, actions: actions) }
             }
         }
-        .confirmationDialog(conflictTitle, isPresented: Binding(get: { conflict != nil }, set: { if !$0 { conflict = nil } }),
-                            titleVisibility: .visible, presenting: conflict) { item in
-            if CoachWorkoutMovePolicy.offersSwap {
-                Button(CoachWorkoutCopy.swapDays) { holdAndLeave(.swap(item.mover, item.occupant), toast: swapToast(item)) }
-            }
-            Button(replaceLabel(item.occupant)) {
-                holdAndLeave(.replace(mover: item.mover, occupant: item.occupant),
-                             toast: CoachWorkoutCopy.replaced(weekday: actions?.weekday(item.occupant.scheduledDate) ?? ""))
-            }
-            Button(CoachWorkoutCopy.cancel, role: .cancel) {}
+        .coachMoveConflict($conflict, actions: actions) { change, toast in
+            holdAndLeave(change, toast: toast)
         }
         .alert(deleteTitle, isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
                presenting: deleting) { workout in
@@ -914,51 +943,21 @@ struct CoachDayDetailView: View {
 }
 
 extension CoachDayDetailView {
-    private var conflictTitle: String {
-        guard let conflict, let actions else { return "" }
-        return CoachWorkoutCopy.occupied(weekday: actions.weekday(conflict.occupant.scheduledDate),
-                                         type: actions.typeLabel(conflict.occupant), metric: actions.metric(conflict.occupant))
-    }
-
     private var deleteTitle: String {
         guard let deleting, let actions else { return "" }
         return CoachWorkoutCopy.deleteTitle(weekday: actions.weekday(deleting.scheduledDate),
                                             type: actions.typeLabel(deleting).lowercased(), athlete: actions.athleteName)
     }
 
-    /// B6: "Replace your {type}" when the occupant is the coach's own workout.
-    private func replaceLabel(_ occupant: CoachWorkoutSummary) -> String {
-        guard occupant.source == "coach", let actions else { return CoachWorkoutCopy.replaceIt }
-        return CoachWorkoutCopy.replaceYour(type: actions.typeLabel(occupant).lowercased())
-    }
-
-    private func swapToast(_ item: CoachMoveConflict) -> String {
-        CoachWorkoutCopy.swapped(weekday: actions?.weekday(item.occupant.scheduledDate) ?? "")
-    }
-
     /// The B5 sheet's pick. Nil closes the sheet (moved, or B6 opens); a string stays as its message.
     private func pickMove(_ workout: CoachWorkoutSummary, iso: String, actions: CoachWorkoutActionsContext) -> String? {
-        switch CoachMoveTarget.resolve(moving: workout, toISO: iso, todayISO: actions.todayISO, rows: actions.upcoming) {
-        case .unchanged:
-            return nil
-        case .free:
-            holdAndLeave(.move(workout, toISO: iso), toast: CoachWorkoutCopy.movedTo(weekday: actions.weekday(iso)))
-            return nil
-        case .rest(let occupant):
-            holdAndLeave(.replace(mover: workout, occupant: occupant),
-                         toast: CoachWorkoutCopy.movedTo(weekday: actions.weekday(iso)))
-            return nil
-        case .occupied(let occupant):
-            if actions.isHeld(occupant.id) { return CoachWorkoutCopy.dateTaken }
+        actions.pickMove(workout, iso: iso, onHold: { holdAndLeave($0, toast: $1) }, onOccupied: { item in
             // The sheet closes first; the dialog opens on the day detail.
             Task { @MainActor in
                 try? await Task.sleep(for: .milliseconds(400))
-                conflict = CoachMoveConflict(mover: workout, occupant: occupant)
+                conflict = item
             }
-            return nil
-        case .blocked:
-            return CoachWorkoutCopy.dateTaken
-        }
+        })
     }
 
     /// Starts the 5 s window, then goes back to the athlete, where the "… · Undo" toast shows.
