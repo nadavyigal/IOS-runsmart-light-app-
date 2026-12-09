@@ -1,15 +1,15 @@
 # 2026-12-09: Build 54 device QA checks 0–9 completed
 
-Current Phase: Phase 4 TestFlight re-test on 1.2.8 (54).
-Active Story: Fix Log a run duplicate save (build 54 check 5); PR open.
-Next Recommended Story: Merge the duplicate-save fix, ship phase 4 build, then start phase 5 with C8.9.
+Current Phase: Phase 4 shipping on 1.2.8 (55); phase 5 next.
+Active Story: Build 55 uploaded to TestFlight with the duplicate-save fix.
+Next Recommended Story: Phase 5 C8.9 builder, per docs/plans phase 5 plan (#296).
 Blockers: None.
-Last Validation: AddSheetTests 17/17 pass on iPhone 17 Pro sim, including 2 new duplicate-save tests.
+Last Validation: Archive 1.2.8 (55), release backend check passed, upload succeeded 2026-12-09.
 Last Updated: 2026-12-09
 
 # 2026-12-09: Build 54 athlete sign-in still fails in XCUITest
 
-Current Phase: Phase 4 TestFlight re-test on 1.2.8 (54).
+Current Phase: Phase 4 shipping on 1.2.8 (55); phase 5 next.
 Active Story: Re-run after password reset; stopped at athlete sign-in.
 Next Recommended Story: Manually sign in as +athletenoplan on iPhone 13 to confirm password, then re-run XCUITest (keep iPhone Mirroring quit).
 Blockers: Automation stays on Sign in sheet after submit; then kAXErrorServerNotFound.
