@@ -30,7 +30,10 @@
 --   mark_coach_broadcast_read   records a read only for consent_version >= 2.
 --   coach_broadcast_push_targets  service role only: who a push may go to.
 --   purge_coach_data_for_deleted_account
---                               C7.7's body, plus these two tables.
+--                               C7.7's body, plus these two tables, and guarded
+--                               deletes for M7's coach_plan_versions and
+--                               coach_ai_draft_usage so apply order with M7
+--                               does not matter.
 --
 -- Idempotent: tables are create if not exists, policies are dropped and recreated,
 -- functions are create or replace. Applying it twice changes nothing.
@@ -449,6 +452,20 @@ begin
     delete from public.coach_plan_drafts
     where athlete_id = p_user_id
        or coach_id = p_user_id;
+  end if;
+
+  -- M7 (C8.6): guarded so apply order with plan versions does not matter.
+  -- Every plan version where the user is the coach or the athlete, and the
+  -- user's AI draft counter.
+  if to_regclass('public.coach_plan_versions') is not null then
+    delete from public.coach_plan_versions
+    where athlete_id = p_user_id
+       or coach_id = p_user_id;
+  end if;
+
+  if to_regclass('public.coach_ai_draft_usage') is not null then
+    delete from public.coach_ai_draft_usage
+    where coach_id = p_user_id;
   end if;
 
   -- delete_account deletes run rows, so an uploaded route stored on runs.route

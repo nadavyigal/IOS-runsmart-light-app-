@@ -251,6 +251,38 @@ select pg_temp.expect_error(
   'client insert');
 
 reset role;
+
+-- Stub M7 tables when this suite runs without M7, so the guarded plan-version
+-- deletes in purge_coach_data_for_deleted_account are exercised.
+do $$
+begin
+  if to_regclass('public.coach_plan_versions') is null then
+    create table public.coach_plan_versions (
+      id uuid primary key default gen_random_uuid(),
+      coach_id uuid not null,
+      athlete_id uuid not null,
+      status text not null default 'draft',
+      origin text not null default 'ai',
+      plan_fields jsonb not null default '{}'::jsonb,
+      revision integer not null default 1
+    );
+  end if;
+  if to_regclass('public.coach_ai_draft_usage') is null then
+    create table public.coach_ai_draft_usage (
+      coach_id uuid not null,
+      day date not null,
+      used integer not null default 0,
+      primary key (coach_id, day)
+    );
+  end if;
+  insert into public.coach_plan_versions (id, coach_id, athlete_id)
+  values ('c1000000-0000-4000-8000-0000000000c1',
+          'aaaaaaaa-0000-4000-8000-00000000000a',
+          'bbbbbbbb-0000-4000-8000-00000000000b');
+  insert into public.coach_ai_draft_usage (coach_id, day, used)
+  values ('aaaaaaaa-0000-4000-8000-00000000000a', current_date, 1);
+end $$;
+
 select public.purge_coach_data_for_deleted_account('bbbbbbbb-0000-4000-8000-00000000000b');
 do $$
 begin
@@ -260,13 +292,20 @@ begin
   if not exists (select 1 from public.coach_broadcasts where text = 'Meet at the park at 07:00') then
     raise exception 'FAIL: purging the athlete deleted the coach message';
   end if;
+  if exists (select 1 from public.coach_plan_versions
+             where athlete_id = 'bbbbbbbb-0000-4000-8000-00000000000b') then
+    raise exception 'FAIL: purge as athlete left plan versions';
+  end if;
 end $$;
 
 select public.purge_coach_data_for_deleted_account('aaaaaaaa-0000-4000-8000-00000000000a');
 do $$
 begin
-  if exists (select 1 from public.coach_broadcasts) or exists (select 1 from public.coach_broadcast_reads) then
-    raise exception 'FAIL: purge left a coach message or a read';
+  if exists (select 1 from public.coach_broadcasts)
+     or exists (select 1 from public.coach_broadcast_reads)
+     or exists (select 1 from public.coach_plan_versions)
+     or exists (select 1 from public.coach_ai_draft_usage) then
+    raise exception 'FAIL: purge left broadcasts, plan versions or AI draft usage';
   end if;
 end $$;
 
