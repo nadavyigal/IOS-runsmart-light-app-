@@ -308,6 +308,29 @@ final class CoachWorkoutStepsTests: XCTestCase {
         }
     }
 
+    func testOutOfRangeRepeatIsNotSteps() {
+        let huge = #"{"version":1,"steps":[{"type":"repeat","repeat_count":100000000,"steps":[{"type":"run","duration_seconds":60}]}]}"#
+        XCTAssertNil(CoachWorkoutSteps(wireJSON: huge))
+    }
+
+    func testFlagOffEditSavesThePlainFields() {
+        let row = CoachWorkoutSummary(id: UUID(), athleteID: UUID(), planID: UUID(), scheduledDate: "2026-12-05",
+                                      type: "intervals", plannedDistance: 6, notes: "Intervals", source: "coach",
+                                      coachRevision: 1, workoutStructure: pacedIntervals().wireJSON)
+        let model = CoachWorkoutEditorModel(athleteID: UUID(), athleteName: "Yoni",
+                                            edit: CoachWorkoutEditTarget(workout: row, reload: { nil }),
+                                            today: today, calendar: calendar, service: MockCoachWorkoutService(),
+                                            coachID: { UUID() }, stepsEnabled: false)
+        XCTAssertNil(model.draft.steps)
+        XCTAssertFalse(model.hasChanges)
+        XCTAssertEqual(model.draft.updateParams(workoutID: row.id, revision: 1, calendar: calendar).p_workout_structure,
+                       pacedIntervals().wireJSON, "untouched: the row keeps its steps")
+        model.draft.distanceText = "8"
+        let params = model.draft.updateParams(workoutID: row.id, revision: 1, calendar: calendar)
+        XCTAssertEqual(params.p_distance, 8)
+        XCTAssertNil(params.p_workout_structure, "an edited target no longer matches the old steps")
+    }
+
     func testOldOutboxEntryWithoutStepsStillDecodes() throws {
         var draft = CoachWorkoutDraft(date: today)
         draft.kind = .easy

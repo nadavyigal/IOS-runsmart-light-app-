@@ -206,7 +206,7 @@ nonisolated enum CoachStepItem: Codable, Equatable, Identifiable, Sendable {
     var expanded: [CoachStep] {
         switch self {
         case .step(let step): [step]
-        case .repeated(let block): Array(repeating: block.steps, count: max(block.count, 0)).flatMap { $0 }
+        case .repeated(let block): Array(repeating: block.steps, count: min(max(block.count, 0), 50)).flatMap { $0 }
         }
     }
 }
@@ -559,8 +559,9 @@ nonisolated struct CoachWorkoutSteps: Codable, Equatable, Sendable {
         var items: [CoachStepItem] = []
         for raw in rawSteps {
             if (raw["type"] as? String) == "repeat" {
-                guard let count = raw["repeat_count"] as? Int,
-                      let inner = raw["steps"] as? [[String: Any]] else { return nil }
+                // Bounded here: the server checks only the top-level shape, and the guide loops over the count.
+                guard let count = raw["repeat_count"] as? Int, CoachRepeat.countRange.contains(count),
+                      let inner = raw["steps"] as? [[String: Any]], (1...20).contains(inner.count) else { return nil }
                 var steps: [CoachStep] = []
                 for innerRaw in inner {
                     guard let step = Self.step(from: innerRaw) else { return nil }

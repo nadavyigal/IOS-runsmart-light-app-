@@ -82,7 +82,7 @@ enum StructuredWorkoutFactory {
     /// The whole repeat in run order. The last rep ends without its recovery, the same stages a
     /// text plan such as "6 x 800m with 90 s recovery" gives.
     static func guideSteps(for block: CoachRepeat) -> [GuideStep] {
-        guard block.count > 0, !block.steps.isEmpty else { return [] }
+        guard (1...50).contains(block.count), !block.steps.isEmpty else { return [] }
         let workTotal = block.steps.filter { $0.kind == .run }.count == 1 ? block.count : nil
         var stages: [GuideStep] = []
         for rep in 1...block.count {

@@ -82,6 +82,7 @@ final class CoachWorkoutEditorModel {
         self.reload = nil
         self.ownSave = nil
         self.stepsEnabled = stepsEnabled
+        dropStepsWhenOff()
     }
 
     /// P4.6 "Plan a workout" for Me: the same form; Save goes to the runner's own plan.
@@ -127,6 +128,7 @@ final class CoachWorkoutEditorModel {
         self.reload = target.reload
         self.ownSave = nil
         self.stepsEnabled = stepsEnabled
+        dropStepsWhenOff()
     }
 
     nonisolated deinit {}
@@ -177,6 +179,14 @@ final class CoachWorkoutEditorModel {
     func edited() { serverMessage = nil }
 
     // MARK: C8.3 steps
+
+    /// With v2 off the editor shows the plain fields, so the steps must not override them on Save.
+    /// The row's structure is still kept while the plain fields stay as loaded (`keptStructure`).
+    private func dropStepsWhenOff() {
+        guard !stepsEnabled, draft.steps != nil else { return }
+        draft.steps = nil
+        initialDraft = draft
+    }
 
     /// B3 shows when the steps define the workout, or for Intervals (it opens with the starter).
     var showsSteps: Bool { stepsEnabled && draft.showsTarget && draft.steps != nil }
