@@ -1,4 +1,4 @@
--- Rollback for 20261209130000_coach_broadcasts.sql (C8.12, M9, Batch E).
+-- Rollback for 20261209145000_coach_broadcasts.sql (C8.12, M9, Batch E).
 --
 -- NADAV ONLY. Agents never run this file. Read docs/coach-v2-rollback.md first.
 --
@@ -15,6 +15,8 @@
 -- refresh. Older builds see no change.
 
 begin;
+
+drop trigger if exists coach_notify_broadcasts on public.coach_broadcasts;
 
 drop function if exists public.coach_broadcast_audience(uuid);
 drop function if exists public.send_coach_broadcast(uuid, text);

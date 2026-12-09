@@ -60,6 +60,7 @@ insert into public.client_capabilities (user_id, coach_v2, channel) values
   ('eeeeeeee-0000-4000-8000-00000000000e', true, 'testflight');
 
 create temp table ids (key text primary key, value uuid);
+grant select, insert on ids to authenticated;
 
 create function pg_temp.act_as(uid text) returns void language plpgsql as $$
 begin
@@ -165,9 +166,14 @@ begin
 end $$;
 
 -- Link end is a table update, so it runs as the migration owner.
+-- Backdate the original message and set revoked_at a second later so the
+-- "message after leave" row is strictly after the revoke in one transaction.
 reset role;
+update public.coach_broadcasts
+   set created_at = now() - interval '2 seconds'
+ where id = (select value from ids where key = 'msg');
 update public.coach_athlete_links
-   set status = 'revoked', revoked_at = now()
+   set status = 'revoked', revoked_at = now() - interval '1 second'
  where athlete_id = 'bbbbbbbb-0000-4000-8000-00000000000b';
 
 set local role authenticated;

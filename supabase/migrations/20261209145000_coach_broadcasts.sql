@@ -38,7 +38,7 @@
 -- Idempotent: tables are create if not exists, policies are dropped and recreated,
 -- functions are create or replace. Applying it twice changes nothing.
 --
--- Rollback: supabase/rollback/20261209130000_coach_broadcasts.sql (restores C7.7's
+-- Rollback: supabase/rollback/20261209145000_coach_broadcasts.sql (restores C7.7's
 -- purge, drops the new functions, keeps both tables and their rows).
 -- Runbook: docs/coach-v2-rollback.md.
 
@@ -165,6 +165,9 @@ declare
 begin
   if auth.uid() is null then
     raise exception 'not_authenticated' using errcode = 'P0001';
+  end if;
+  if not coalesce((select f.enabled from public.runtime_flags f where f.key = 'coach_v2'), false) then
+    raise exception 'v2_unavailable' using errcode = 'P0001';
   end if;
   if not exists (select 1 from public.coach_profiles p where p.user_id = auth.uid()) then
     raise exception 'not_coach' using errcode = 'P0001';
@@ -307,6 +310,7 @@ as $$
     on r.broadcast_id = b.id
    and r.athlete_id = auth.uid()
   where auth.uid() is not null
+    and coalesce((select f.enabled from public.runtime_flags f where f.key = 'coach_v2'), false)
     and public.coach_broadcast_athlete_can_see(b.id, auth.uid())
   order by b.created_at desc, b.id;
 $$;
@@ -533,5 +537,17 @@ begin
   if exists (select 1 from pg_roles where rolname = 'service_role') then
     grant execute on function public.purge_coach_data_for_deleted_account(uuid) to service_role;
     grant execute on function public.coach_broadcast_push_targets(uuid) to service_role;
+  end if;
+end $$;
+
+-- Push: same insert webhook as runs / flags / notes / replies (Batch B ops).
+-- Skip when that function is absent (CI without the triggers migration).
+do $$
+begin
+  if to_regprocedure('public.coach_notify_webhook()') is not null then
+    drop trigger if exists coach_notify_broadcasts on public.coach_broadcasts;
+    create trigger coach_notify_broadcasts
+      after insert on public.coach_broadcasts
+      for each row execute function public.coach_notify_webhook();
   end if;
 end $$;

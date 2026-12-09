@@ -152,6 +152,11 @@ export interface NotifyStore {
   /** Deletes these rows and returns the ids it deleted (a concurrent flush gets none). */
   deleteDeferred(ids: readonly string[]): Promise<string[]>;
   liveTokens(userId: string): Promise<ApnsTarget[]>;
+  /**
+   * C8.12: live broadcast text by id for a deferred flush. Null when the coach
+   * deleted the message within the 15-minute window (AC4) — the flush drops it.
+   */
+  broadcastText(id: string): Promise<string | null>;
 }
 
 export type NotifyLogger = (line: Record<string, unknown>) => void;
@@ -563,11 +568,20 @@ export async function flushDeferred(deps: NotifyDeps): Promise<FlushSummary> {
     }
 
     for (const row of broadcastRows) {
+      // Re-read the source: a coach who deleted within 15 minutes must not still
+      // get a quiet-hours delivery of the copied body (AC4).
+      if (!row.ref_id) {
+        summary.dropped += 1;
+        continue;
+      }
+      const liveText = await deps.store.broadcastText(row.ref_id);
+      if (liveText === null) {
+        summary.dropped += 1;
+        log({ event: "flush", kind: "athleteBroadcast", items: 1, decision: "deleted" });
+        continue;
+      }
       const state = await linkStateFor(row.athlete_id);
-      const stored = row.payload.body;
-      const body = typeof stored === "string" && stored
-        ? stored
-        : copy.broadcast("", state?.coach_name ?? "Your coach");
+      const body = copy.broadcast(liveText, state?.coach_name ?? "Your coach");
       const logId = await deps.store.insertLog({
         recipientId,
         athleteId: recipientId,
