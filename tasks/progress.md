@@ -1,3 +1,12 @@
+# 2026-12-09: Build 54 athlete sign-in still fails in XCUITest
+
+Current Phase: Phase 4 TestFlight re-test on 1.2.8 (54).
+Active Story: Re-run after password reset; stopped at athlete sign-in.
+Next Recommended Story: Manually sign in as +athletenoplan on iPhone 13 to confirm password, then re-run XCUITest (keep iPhone Mirroring quit).
+Blockers: Automation stays on Sign in sheet after submit; then kAXErrorServerNotFound.
+Last Validation: Wired USB; UI Automation on; typed email+password; no main tabs.
+Last Updated: 2026-12-09
+
 # 2026-12-09: Build 54 USB UITest retry still Blocked
 
 Current Phase: Phase 4 TestFlight re-test on 1.2.8 (54).

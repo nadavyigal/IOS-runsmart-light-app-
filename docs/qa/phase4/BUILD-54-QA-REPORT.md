@@ -19,20 +19,21 @@ Status words: **Pass**, **Fail** (gets one fix PR from main with a test), **Bloc
 
 | Check | Result | Notes |
 |---|---|---|
-| 0. Confirm build 54 on device | **Pass** | `devicectl` → RunSmart `com.runsmart.lite` version 1.2.8, bundle 54. |
-| 1. Athlete Today+Plan: "Build your plan" + "Your coach" | **Blocked** | USB retry still could not start UI testing. Exact error: `com.apple.sharing.authentication` **Code=12** "Timed out waiting for response" / LocalAuthentication Authentication failure. See [01-usb-uitest-retry.txt](./build54-evidence/01-usb-uitest-retry.txt). |
-| 2. Athlete Add > Log a run (past, 20 min, 3 km) once in history | **Blocked** | Same — runner never attached. |
-| 3. Athlete Build my plan → Today shows workout | **Blocked** | Same — runner never attached. |
-| 4. Athlete Plan a workout + day-taken on repeat | **Blocked** | Same — runner never attached. |
-| 5. Coach My plan > Log a run once | **Blocked** | Same — runner never attached. |
-| 6. Coach My plan > Plan a workout Hills + day-taken | **Blocked** | Same — runner never attached. |
-| 7. Coach Athletes > + Add For=athlete on next free day | **Blocked** | Same — runner never attached. |
-| 8. Smoke Run+Report, background/reopen, still signed in | **Blocked** | Same — runner never attached. |
+| 0. Confirm build 54 on device | **Pass** | Still 1.2.8 (54) on wired iPhone 13. |
+| 1. Athlete Today+Plan: "Build your plan" + "Your coach" | **Fail** | Athlete email sign-in did not leave the Sign in sheet after typing `+athletenoplan` + reset password and tapping Sign in. No "don't match" banner in AX tree; password field stayed focused. Then `kAXErrorServerNotFound`. Stopped per instruction. Evidence: [01-sign-in-failed-hierarchy.txt](./build54-evidence/01-sign-in-failed-hierarchy.txt), [02-signin-stop.txt](./build54-evidence/02-signin-stop.txt). |
+| 2. Athlete Add > Log a run | **Blocked** | Stopped after athlete sign-in failure. |
+| 3. Athlete Build my plan | **Blocked** | Stopped after athlete sign-in failure. |
+| 4. Athlete Plan a workout + day-taken | **Blocked** | Stopped after athlete sign-in failure. |
+| 5. Coach My plan > Log a run | **Blocked** | Stopped after athlete sign-in failure. |
+| 6. Coach Hills + day-taken | **Blocked** | Stopped after athlete sign-in failure. |
+| 7. Coach Athletes > + Add For=athlete | **Blocked** | Stopped after athlete sign-in failure. |
+| 8. Smoke Run+Report background/reopen | **Blocked** | Stopped after athlete sign-in failure. |
 | 9. Concurrent add CI: `athlete_add_own_workout_race` | **Pass** | [run 47888056376](https://github.com/nadavyigal/IOS-runsmart-light-app-/actions/runs/47888056376) (unchanged). |
 
 ### Failures
 
-None observed in-app (UI steps never ran). **Blocker after USB:** UITest init still fails with sharing.authentication **error 12** (timeout). Device was **Locked** when trying to open Settings to verify **Developer → Enable UI Automation** (`Preferences` launch denied: Locked). No product fix in this docs PR.
+- **Check 1 / athlete sign-in:** XCUITest filled email+password (10 dots) and tapped Sign in; session stayed on the email Sign in sheet. Not the earlier wrong-password banner. AX then lost the app window. Manual sign-in on device recommended to confirm the reset password before another automation pass.
+
 
 ## Accounts used
 
