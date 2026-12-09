@@ -1,0 +1,9 @@
+pr-checks.yml triggers on pull_request to main (and workflow_dispatch), not on push to main.
+
+Latest PR checks runs after the suite landed skipped the Supabase matrix (docs/release-only diffs).
+
+Last PR-checks run that executed suite athlete_add_own_workout_race:
+- Run: https://github.com/nadavyigal/IOS-runsmart-light-app-/actions/runs/47888056376
+- Job: Supabase migrations (athlete_add_own_workout_race, 20261207120000_athlete_add_own_workout, ...)
+- Conclusion: success
+- Head: 56665980b9a666e8229136580d21044b5dd9d561 (ancestor of origin/main)
