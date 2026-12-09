@@ -31,7 +31,7 @@ nonisolated enum NotificationSettingsCopy {
     static let loadFailed = "Couldn't load your notification settings."
     static let tryAgain = "Try again"
 
-    static let permissionDenied = "Notifications are off for RunSmart. Turn them on in Settings."
+    static let permissionDenied = "Notifications are off for CoachRunner. Turn them on in Settings."
     static let openSettings = "Open Settings"
     static let turnOn = "Turn on notifications"
 

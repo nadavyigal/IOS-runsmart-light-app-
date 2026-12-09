@@ -153,7 +153,7 @@ final class NotificationSettingsTests: XCTestCase {
         XCTAssertEqual(copy.quietSection, "Quiet hours")
         XCTAssertEqual(copy.quietFooter, "Pushes during quiet hours arrive when quiet hours end.")
         XCTAssertEqual(copy.saveFailed, "Couldn't save. Try again")
-        XCTAssertEqual(copy.permissionDenied, "Notifications are off for RunSmart. Turn them on in Settings.")
+        XCTAssertEqual(copy.permissionDenied, "Notifications are off for CoachRunner. Turn them on in Settings.")
         XCTAssertEqual(copy.openSettings, "Open Settings")
         XCTAssertEqual(copy.quietEqualError, "Quiet hours need different start and end times")
     }

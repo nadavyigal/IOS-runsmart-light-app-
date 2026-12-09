@@ -6,7 +6,7 @@ import XCTest
 /// asynchronous regeneration starts, especially when the runner turns location sharing off.
 @MainActor
 final class RunSharePreparedAssetTests: XCTestCase {
-    private let url = URL(fileURLWithPath: "/tmp/RunSmart-test-export.png")
+    private let url = URL(fileURLWithPath: "/tmp/CoachRunner-test-export.png")
     private let time = Date(timeIntervalSince1970: 1_792_713_600)
 
     private func makeRun() -> RecordedRun {
@@ -38,7 +38,7 @@ final class RunSharePreparedAssetTests: XCTestCase {
         let captured = RunShareSnapshot(
             title: "Captured export title", dateLabel: "23 Oct 2026",
             distanceLabel: "6.8", distanceUnit: "km", durationLabel: "40:39", paceLabel: "5:59 /km",
-            sourceLabel: "RunSmart", insight: key.insight ?? "",
+            sourceLabel: "CoachRunner", insight: key.insight ?? "",
             privacyNote: key.includeMap ? RouteSharePrivacy.privacyNote : "No location data is included.",
             distanceMeters: 6_800, movingTimeSeconds: 2_439, routePoints: []
         )

@@ -1410,7 +1410,7 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
             })
         guard isCurrent() else { return status }
         if let syncedCount {
-            status.message = "Imported \(result.runs.count) Health workouts. Refreshed \(result.refreshedRuns.count). Synced \(syncedCount) to RunSmart."
+            status.message = "Imported \(result.runs.count) Health workouts. Refreshed \(result.refreshedRuns.count). Synced \(syncedCount) to CoachRunner."
         }
         // Today's activity card (steps/calories/sleep) only refreshes on this notification — the
         // run-import notifications above don't fire when only the daily wellness snapshot changed.
@@ -2600,7 +2600,7 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
         do {
             inserted = try await supabase
                 .from("conversations")
-                .insert(DBConversationInsert(profileId: userID.uuidString, authUserId: userID.uuidString, title: "RunSmart Coach"))
+                .insert(DBConversationInsert(profileId: userID.uuidString, authUserId: userID.uuidString, title: "CoachRunner Coach"))
                 .select()
                 .execute()
                 .value
@@ -3144,7 +3144,7 @@ extension SupabaseRunSmartServices {
                     dateLabel: $0.scheduledDate.formatted(date: .abbreviated, time: .omitted),
                     distance: $0.distance,
                     target: $0.intensity ?? $0.detail,
-                    notes: "Recommended from deterministic RunSmart report fallback."
+                    notes: "Recommended from deterministic CoachRunner report fallback."
                 )
             },
             isGenerated: true

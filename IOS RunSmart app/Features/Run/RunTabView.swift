@@ -297,7 +297,7 @@ struct RunTabView: View {
         func accuracyMessage(_ accuracy: Double) -> String {
             let meters = Int(accuracy)
             if accuracy > 50 {
-                return "Weak GPS at \(meters)m. RunSmart keeps recording, but route matching may be less precise."
+                return "Weak GPS at \(meters)m. CoachRunner keeps recording, but route matching may be less precise."
             }
             if accuracy > 25 {
                 return "GPS accuracy \(meters)m. Open sky helps route matching and pace settle."
@@ -312,7 +312,7 @@ struct RunTabView: View {
             if let accuracy = recorder.horizontalAccuracy {
                 return accuracyMessage(accuracy)
             }
-            return "Stand near open sky while RunSmart gets a clean first point."
+            return "Stand near open sky while CoachRunner gets a clean first point."
         case .recording:
             if recorder.routePoints.isEmpty {
                 return "Timer running. Waiting for the first good GPS point; distance starts then."

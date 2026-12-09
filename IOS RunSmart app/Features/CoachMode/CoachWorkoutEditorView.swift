@@ -3,7 +3,8 @@ import SwiftUI
 
 // C8.2: the B2 workout editor sheet (UX spec §B.4, §B.8 B2 row, §B.9).
 // C8.4: the same sheet edits an existing workout (`coach_update_workout`, with its revision).
-// Steps are C8.3.
+// C8.3: the B3 step builder (`CoachWorkoutStepsSection`), behind `coachV2Enabled`.
+// C8.10: "Save as template" in the ⋯ menu, and the same form edits a template (B8), behind `coachV2Enabled`.
 
 /// How a save ended for the screen that opened the editor.
 enum CoachWorkoutEditorResult: Equatable {
@@ -43,6 +44,10 @@ final class CoachWorkoutEditorModel {
     private(set) var linkEnded = false
     /// C8.4 B11: `edit_conflict`. The banner offers Load latest / Keep mine.
     private(set) var conflict = false
+    /// C8.3: the step builder is a v2 coach tool. Off for "Plan a workout" for Me and with the flag off.
+    let stepsEnabled: Bool
+    /// C8.3: the steps before the last delete, for the "Step deleted · Undo" row.
+    private(set) var undoSteps: CoachWorkoutSteps?
 
     @ObservationIgnored private var initialDraft: CoachWorkoutDraft
     @ObservationIgnored private let service: any CoachWorkoutServing
@@ -54,13 +59,26 @@ final class CoachWorkoutEditorModel {
     @ObservationIgnored private let workoutID = UUID()
     /// P4.6: set for "Plan a workout" for Me. Nil for a coach adding to an athlete.
     @ObservationIgnored private let ownSave: ((CoachWorkoutDraft) async -> OwnWorkoutSaveResult)?
+    /// C8.10: "Save as template" writes here. Nil: no ⋯ menu (flag off, or "Plan a workout" for Me).
+    @ObservationIgnored private let templates: (any CoachTemplateServing)?
+    /// C8.10: set when the form edits a template instead of a workout.
+    private(set) var editingTemplate: CoachWorkoutTemplate?
+    /// C8.10: the template's name (template mode), or the "Save as template" name being typed.
+    var templateName = ""
+    @ObservationIgnored private var initialTemplateName = ""
+    /// C8.10: the last template this editor saved (template mode, or "Save as template").
+    private(set) var savedTemplate: CoachWorkoutTemplate?
+    /// C8.10: the "Save as template" outcome, shown above Save. Not an error unless `templateFailed`.
+    private(set) var templateMessage: String?
+    private(set) var templateFailed = false
 
     init(athleteID: UUID, athleteName: String, date: Date, today: Date = .now, calendar: Calendar,
          takenDates: Set<String> = [], restRows: [String: CoachWorkoutSummary] = [:],
          service: any CoachWorkoutServing = SupabaseCoachWorkoutService(),
          outbox: CoachWorkoutOutbox? = nil,
          coachID: @escaping @MainActor () -> UUID? = CoachFeedbackSession.currentCoachID,
-         tracker: (any AnalyticsTracking)? = nil) {
+         tracker: (any AnalyticsTracking)? = nil, stepsEnabled: Bool = RunSmartFeatures.coachV2Enabled,
+         templates: (any CoachTemplateServing)? = SupabaseCoachTemplateService()) {
         let start = calendar.startOfDay(for: max(date, today))
         let draft = CoachWorkoutDraft(date: start)
         self.draft = draft
@@ -77,6 +95,9 @@ final class CoachWorkoutEditorModel {
         self.tracker = tracker
         self.reload = nil
         self.ownSave = nil
+        self.stepsEnabled = stepsEnabled
+        self.templates = stepsEnabled ? templates : nil
+        dropStepsWhenOff()
     }
 
     /// P4.6 "Plan a workout" for Me: the same form; Save goes to the runner's own plan.
@@ -97,13 +118,16 @@ final class CoachWorkoutEditorModel {
         self.tracker = nil
         self.reload = nil
         self.ownSave = save
+        self.stepsEnabled = false
+        self.templates = nil
     }
 
     /// C8.4: edit an existing workout. The date is fixed here; "Move to…" changes it.
     init(athleteID: UUID, athleteName: String, edit target: CoachWorkoutEditTarget, today: Date = .now,
          calendar: Calendar, service: any CoachWorkoutServing = SupabaseCoachWorkoutService(),
          coachID: @escaping @MainActor () -> UUID? = CoachFeedbackSession.currentCoachID,
-         tracker: (any AnalyticsTracking)? = nil) {
+         tracker: (any AnalyticsTracking)? = nil, stepsEnabled: Bool = RunSmartFeatures.coachV2Enabled,
+         templates: (any CoachTemplateServing)? = SupabaseCoachTemplateService()) {
         let draft = CoachWorkoutDraft(workout: target.workout, calendar: calendar)
         self.draft = draft
         self.initialDraft = draft
@@ -120,15 +144,108 @@ final class CoachWorkoutEditorModel {
         self.tracker = tracker
         self.reload = target.reload
         self.ownSave = nil
+        self.stepsEnabled = stepsEnabled
+        self.templates = stepsEnabled ? templates : nil
+        dropStepsWhenOff()
+    }
+
+    /// C8.10: edit a template (B8 row tap). Same fields as a workout, plus the name; no date.
+    /// Save writes the template only: workouts already added from it don't change.
+    init(template: CoachWorkoutTemplate, today: Date = .now, calendar: Calendar,
+         service: any CoachTemplateServing = SupabaseCoachTemplateService()) {
+        let draft = CoachWorkoutDraft(workout: template.asWorkout(on: today, calendar: calendar), calendar: calendar)
+        self.draft = draft
+        self.initialDraft = draft
+        self.athleteID = template.id
+        self.athleteName = ""
+        self.today = today
+        self.calendar = calendar
+        self.takenDates = []
+        self.restRows = [:]
+        self.service = MockCoachWorkoutService()
+        self.outbox = .shared
+        self.coachID = { nil }
+        self.tracker = nil
+        self.reload = nil
+        self.ownSave = nil
+        self.stepsEnabled = true
+        self.templates = service
+        self.editingTemplate = template
+        self.templateName = template.name
+        self.initialTemplateName = template.name
     }
 
     nonisolated deinit {}
+
+    var isTemplate: Bool { editingTemplate != nil }
+
+    /// C8.10: the ⋯ menu's "Save as template". Coach workouts only, with v2 on.
+    var offersSaveAsTemplate: Bool { templates != nil && !isTemplate && !isOwnPlan }
+
+    /// The draft's own field errors; the date doesn't matter for a template.
+    var templateFieldErrors: [CoachWorkoutField: String] {
+        draft.errors(today: today, calendar: calendar).filter { $0.key != .date }
+    }
+
+    var canSaveAsTemplate: Bool { templateFieldErrors.isEmpty && !isSaving }
+
+    /// Template mode: the name field's message, or nil.
+    var nameError: String? {
+        guard isTemplate, !CoachTemplateSaveParams.isValidName(templateName) else { return nil }
+        return CoachTemplateCopy.nameRange
+    }
+
+    /// "Save as template" opens with the summary as the name.
+    func prepareTemplateName() {
+        templateName = CoachTemplateSaveParams.defaultName(for: draft)
+    }
+
+    /// C8.10: the ⋯ menu's "Save as template". A new template every time (its own id).
+    @discardableResult
+    func saveAsTemplate() async -> CoachWorkoutTemplate? {
+        guard let templates, canSaveAsTemplate else { return nil }
+        guard CoachTemplateSaveParams.isValidName(templateName) else {
+            templateFailed = true
+            templateMessage = CoachTemplateCopy.nameRange
+            return nil
+        }
+        isSaving = true
+        defer { isSaving = false }
+        do {
+            let saved = try await templates.save(CoachTemplateSaveParams(
+                id: UUID(), name: templateName, draft: draft, calendar: calendar))
+            savedTemplate = saved
+            templateFailed = false
+            templateMessage = CoachTemplateCopy.savedAsTemplate
+            return saved
+        } catch {
+            templateFailed = true
+            templateMessage = CoachTemplateError.map(error).message
+            return nil
+        }
+    }
+
+    private func saveTemplate(_ template: CoachWorkoutTemplate) async -> CoachWorkoutEditorResult? {
+        guard let templates else { return nil }
+        isSaving = true
+        defer { isSaving = false }
+        serverMessage = nil
+        do {
+            savedTemplate = try await templates.save(CoachTemplateSaveParams(
+                id: template.id, name: templateName, draft: draft, calendar: calendar))
+            return .saved
+        } catch {
+            serverMessage = CoachTemplateError.map(error).message
+            return nil
+        }
+    }
 
     var isEditing: Bool { editing != nil }
     var isOwnPlan: Bool { ownSave != nil }
 
     var title: String {
         if isOwnPlan { return AddSheetCopy.planWorkout }
+        if isTemplate { return CoachTemplateCopy.editTemplate }
         guard isEditing else { return CoachWorkoutCopy.header(athlete: athleteName) }
         let weekday = draft.date.formatted(Date.FormatStyle(calendar: calendar, timeZone: calendar.timeZone).weekday(.wide))
         return CoachWorkoutCopy.editHeader(weekday: weekday)
@@ -143,10 +260,12 @@ final class CoachWorkoutEditorModel {
     /// The type menu, with the row's own type when it isn't one of the menu's.
     var kinds: [CoachWorkoutKind] { isOwnPlan ? CoachWorkoutKind.ownMenu : CoachWorkoutKind.menu(including: draft.kind) }
 
-    var noteLabel: String { isOwnPlan ? AddSheetCopy.note : CoachWorkoutCopy.noteLabel(athlete: athleteName) }
+    var noteLabel: String {
+        isOwnPlan || isTemplate ? AddSheetCopy.note : CoachWorkoutCopy.noteLabel(athlete: athleteName)
+    }
 
     /// The "may already be out running" line is about an athlete, not the runner's own plan.
-    var showsTodayWarning: Bool { isToday && !isOwnPlan }
+    var showsTodayWarning: Bool { isToday && !isOwnPlan && !isTemplate }
 
     var dateRange: ClosedRange<Date> {
         let start = calendar.startOfDay(for: today)
@@ -154,6 +273,11 @@ final class CoachWorkoutEditorModel {
     }
 
     var errors: [CoachWorkoutField: String] {
+        if isTemplate {
+            var result = templateFieldErrors
+            if let nameError { result[.name] = nameError }
+            return result
+        }
         var result = draft.errors(today: today, calendar: calendar)
         if !isEditing, result[.date] == nil, takenDates.contains(CoachReadDay.iso(draft.date, calendar: calendar)) {
             result[.date] = CoachWorkoutCopy.dateTaken
@@ -162,17 +286,86 @@ final class CoachWorkoutEditorModel {
     }
 
     var canSave: Bool { errors.isEmpty && !isSaving && !linkEnded && !conflict }
-    var hasChanges: Bool { draft != initialDraft }
+    var hasChanges: Bool { draft != initialDraft || templateName != initialTemplateName }
     var isToday: Bool { calendar.isDate(draft.date, inSameDayAs: today) }
     var showsNoteCounter: Bool { draft.note.count >= CoachWorkoutDraft.noteCounterFrom }
 
     /// Any field change clears the last server message, so it never describes an older draft.
-    func edited() { serverMessage = nil }
+    func edited() {
+        serverMessage = nil
+        templateMessage = nil
+    }
+
+    // MARK: C8.3 steps
+
+    /// With v2 off the editor shows the plain fields, so the steps must not override them on Save.
+    /// The row's structure is still kept while the plain fields stay as loaded (`keptStructure`).
+    private func dropStepsWhenOff() {
+        guard !stepsEnabled, draft.steps != nil else { return }
+        draft.steps = nil
+        initialDraft = draft
+    }
+
+    /// B3 shows when the steps define the workout, or for Intervals (it opens with the starter).
+    var showsSteps: Bool { stepsEnabled && draft.showsTarget && draft.steps != nil }
+    /// "Add steps" on Tempo and Long (§B.4 Steps row).
+    var offersSteps: Bool {
+        stepsEnabled && draft.showsTarget && draft.steps == nil && !draft.hasUnreadableStructure
+            && [.tempo, .long].contains(draft.kind)
+    }
+    /// An AI or older structure: its text read-only plus "Rebuild as steps".
+    var showsUnreadableSteps: Bool { stepsEnabled && draft.showsTarget && draft.hasUnreadableStructure }
+    /// The athlete's easy pace for the estimate. Not read by the editor yet: the preview then says
+    /// "time depends on pace".
+    var easyPace: Int? { nil }
+
+    /// Picking Intervals opens B3 with the starter structure (AC1).
+    func kindChanged() {
+        guard stepsEnabled, draft.kind == .intervals, draft.steps == nil, !draft.hasUnreadableStructure else { return }
+        draft.steps = .starter(.intervals)
+    }
+
+    func addSteps(_ starter: CoachWorkoutSteps.Starter? = nil) {
+        draft.steps = .starter(starter ?? (draft.kind == .tempo ? .tempo : .intervals))
+        undoSteps = nil
+        edited()
+    }
+
+    /// Also drops the structure kept from the loaded row, so Save sends no steps (Codex P2 on #309).
+    func removeSteps() {
+        draft.steps = nil
+        draft.keptStructure = nil
+        undoSteps = nil
+        edited()
+    }
+
+    func updateSteps(_ change: (inout CoachWorkoutSteps) -> Void) {
+        guard var steps = draft.steps else { return }
+        change(&steps)
+        draft.steps = steps
+        undoSteps = nil
+        edited()
+    }
+
+    func deleteStep(at path: CoachStepPath) {
+        guard var steps = draft.steps else { return }
+        undoSteps = steps.remove(at: path)
+        draft.steps = steps
+        edited()
+    }
+
+    func undoDelete() {
+        guard let undoSteps else { return }
+        draft.steps = undoSteps
+        self.undoSteps = nil
+        edited()
+    }
 
     /// Nil: the editor stays open (a message or the link banner explains why).
     func save() async -> CoachWorkoutEditorResult? {
         guard canSave else { return nil }
         if let ownSave { return await saveOwn(ownSave) }
+        if let editingTemplate { return await saveTemplate(editingTemplate) }
         guard let coachID = coachID() else {
             serverMessage = CoachWorkoutCopy.couldNotSave
             return nil
@@ -298,7 +491,8 @@ final class CoachWorkoutEditorModel {
 
     /// v1.3 §3.8. A queued save counts too: the coach saved it, and the queue sends it later.
     private func track(action: String, sourceBefore: String) {
-        CoachV2Analytics.track(.coachWorkoutSaved(action: action, sourceBefore: sourceBefore, hasSteps: false),
+        CoachV2Analytics.track(.coachWorkoutSaved(action: action, sourceBefore: sourceBefore,
+                                                  hasSteps: draft.showsTarget && draft.steps != nil),
                                to: tracker ?? Analytics.shared)
     }
 }
@@ -308,6 +502,8 @@ struct CoachWorkoutEditorView: View {
     var onFinish: (CoachWorkoutEditorResult) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var confirmsDiscard = false
+    /// C8.10: the "Save as template" name prompt.
+    @State private var namesTemplate = false
 
     var body: some View {
         NavigationStack {
@@ -322,10 +518,37 @@ struct CoachWorkoutEditorView: View {
                         .disabled(model.isSaving)
                         .accessibilityIdentifier("coachWorkout.cancel")
                     }
+                    if model.offersSaveAsTemplate {
+                        ToolbarItem(placement: .primaryAction) {
+                            Menu {
+                                Button {
+                                    model.prepareTemplateName()
+                                    namesTemplate = true
+                                } label: {
+                                    Label(CoachTemplateCopy.saveAsTemplate, systemImage: "square.on.square")
+                                }
+                                .disabled(!model.canSaveAsTemplate)
+                                .accessibilityIdentifier("coachWorkout.saveAsTemplate")
+                            } label: {
+                                Image(systemName: "ellipsis.circle")
+                                    .frame(minWidth: 44, minHeight: 44)
+                            }
+                            .disabled(model.isSaving)
+                            .accessibilityLabel(CoachTemplateCopy.more)
+                            .accessibilityIdentifier("coachWorkout.more")
+                        }
+                    }
                 }
                 .confirmationDialog(CoachWorkoutCopy.discardChanges, isPresented: $confirmsDiscard, titleVisibility: .visible) {
                     Button(CoachWorkoutCopy.discard, role: .destructive) { dismiss() }
                     Button(CoachWorkoutCopy.keepEditing, role: .cancel) {}
+                }
+                .alert(CoachTemplateCopy.saveAsTemplate, isPresented: $namesTemplate) {
+                    TextField(CoachTemplateCopy.name, text: $model.templateName)
+                        .accessibilityIdentifier("coachWorkout.templateName")
+                    Button(CoachTemplateCopy.cancel, role: .cancel) {}
+                    Button("Save") { Task { await model.saveAsTemplate() } }
+                        .disabled(!CoachTemplateSaveParams.isValidName(model.templateName))
                 }
         }
         // Swipe-down with unsaved changes goes through Cancel's "Discard changes?" (MVP sheet rule).
@@ -376,11 +599,20 @@ struct CoachWorkoutEditorForm<Header: View>: View {
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityIdentifier("coachWorkout.takeOver")
                 }
-                dateSection
+                if model.isTemplate {
+                    nameSection
+                } else {
+                    dateSection
+                }
                 typeSection
-                if model.draft.showsTarget {
+                if model.showsSteps {
+                    CoachWorkoutStepsSection(model: model)
+                } else if model.draft.showsTarget {
                     targetSection
                     paceSection
+                    if model.offersSteps || model.showsUnreadableSteps {
+                        CoachWorkoutStepsEntry(model: model)
+                    }
                 }
                 noteSection
                 if let message = model.serverMessage {
@@ -389,13 +621,29 @@ struct CoachWorkoutEditorForm<Header: View>: View {
                         .foregroundStyle(Color.accentHeartText)
                         .accessibilityIdentifier("coachWorkout.serverMessage")
                 }
+                if let message = model.templateMessage {
+                    Label(message, systemImage: model.templateFailed ? "exclamationmark.circle" : "checkmark.circle")
+                        .font(.bodyMDScaled)
+                        .foregroundStyle(model.templateFailed ? Color.accentHeartText : Color.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("coachWorkout.templateMessage")
+                }
                 saveButton
+                if model.isTemplate {
+                    // §B.7: template edits apply to future assignments only.
+                    Text(verbatim: CoachTemplateCopy.editFooter)
+                        .font(.bodyMDScaled)
+                        .foregroundStyle(Color.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("coachTemplate.footer")
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding()
             .disabled(model.isSaving)
         }
         .background(Color.surfaceBase.ignoresSafeArea())
+        .onChange(of: model.draft.kind) { _, _ in model.kindChanged() }
         .toolbar {
             ToolbarItem(placement: .keyboard) {
                 HStack {
@@ -407,6 +655,23 @@ struct CoachWorkoutEditorForm<Header: View>: View {
     }
 
     // MARK: Sections
+
+    /// C8.10 template mode: the name replaces the date.
+    private var nameSection: some View {
+        fieldCard(error: model.errors[.name]) {
+            Text(CoachTemplateCopy.name).font(.bodyLGScaled)
+            TextField(CoachTemplateCopy.name, text: Binding(get: { model.templateName }, set: { value in
+                model.templateName = value
+                model.edited()
+            }))
+            .focused($focusedField, equals: .name)
+            .font(.bodyLGScaled)
+            .padding(12)
+            .frame(minHeight: 44)
+            .background(Color.surfaceElevated, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .accessibilityIdentifier("coachTemplate.name")
+        }
+    }
 
     private var dateSection: some View {
         fieldCard(error: model.errors[.date]) {
@@ -835,6 +1100,29 @@ struct CoachWorkoutActionsContext {
         return nil
     }
 
+    func pickMove(
+        _ workout: CoachWorkoutSummary, iso: String,
+        onHold: (CoachWorkoutChange, String) -> Void, onOccupied: (CoachMoveConflict) -> Void
+    ) -> String? {
+        guard canChange(workout) else { return CoachWorkoutCopy.dateTaken }
+        let toast = CoachWorkoutCopy.movedTo(weekday: weekday(iso))
+        switch CoachMoveTarget.resolve(moving: workout, toISO: iso, todayISO: todayISO, rows: upcoming) {
+        case .unchanged:
+            break
+        case .free:
+            onHold(.move(workout, toISO: iso), toast)
+        case .rest(let occupant):
+            guard !isHeld(occupant.id) else { return CoachWorkoutCopy.dateTaken }
+            onHold(.replace(mover: workout, occupant: occupant), toast)
+        case .occupied(let occupant):
+            guard !isHeld(occupant.id) else { return CoachWorkoutCopy.dateTaken }
+            onOccupied(CoachMoveConflict(mover: workout, occupant: occupant))
+        case .blocked:
+            return CoachWorkoutCopy.dateTaken
+        }
+        return nil
+    }
+
     func deleteMessage() -> String {
         let body = CoachWorkoutCopy.deleteBody(athlete: athleteName)
         return isGroupPlan ? body + " " + CoachWorkoutCopy.onlyThisAthlete(athlete: athleteName) : body
@@ -855,28 +1143,35 @@ struct CoachSetByYouTag: View {
 struct CoachMoveWorkoutSheet: View {
     let workout: CoachWorkoutSummary
     let context: CoachWorkoutActionsContext
+    var lastDayISO: String?
     /// Returns an inline message when the day can't be used; nil when the sheet may close.
     let onPick: (String) -> String?
     @Environment(\.dismiss) private var dismiss
     @State private var date: Date
     @State private var message: String?
 
-    init(workout: CoachWorkoutSummary, context: CoachWorkoutActionsContext, onPick: @escaping (String) -> String?) {
+    init(workout: CoachWorkoutSummary, context: CoachWorkoutActionsContext, lastDayISO: String? = nil,
+         onPick: @escaping (String) -> String?) {
         self.workout = workout
         self.context = context
+        self.lastDayISO = lastDayISO
         self.onPick = onPick
-        _date = State(initialValue: CoachWorkoutDraft.date(workout.scheduledDate, calendar: context.calendar) ?? context.today)
+        let range = Self.range(context: context, lastDayISO: lastDayISO)
+        let scheduled = CoachWorkoutDraft.date(workout.scheduledDate, calendar: context.calendar) ?? context.today
+        _date = State(initialValue: min(max(scheduled, range.lowerBound), range.upperBound))
     }
 
-    private var range: ClosedRange<Date> {
+    private static func range(context: CoachWorkoutActionsContext, lastDayISO: String?) -> ClosedRange<Date> {
         let start = context.calendar.startOfDay(for: context.today)
-        return start...(context.calendar.date(byAdding: .day, value: CoachWorkoutDraft.maxDaysAhead, to: start) ?? start)
+        let horizon = context.calendar.date(byAdding: .day, value: CoachWorkoutDraft.maxDaysAhead, to: start) ?? start
+        let planEnd = lastDayISO.flatMap { CoachWorkoutDraft.date($0, calendar: context.calendar) } ?? horizon
+        return start...max(start, min(horizon, planEnd))
     }
 
     var body: some View {
         NavigationStack {
             VStack(alignment: .leading, spacing: 12) {
-                DatePicker("Day", selection: $date, in: range, displayedComponents: .date)
+                DatePicker("Day", selection: $date, in: Self.range(context: context, lastDayISO: lastDayISO), displayedComponents: .date)
                     .datePickerStyle(.graphical)
                     .environment(\.calendar, context.calendar)
                     .tint(Color.accentPrimary)
@@ -917,6 +1212,38 @@ struct CoachMoveConflict: Identifiable, Equatable {
     let id = UUID()
     let mover: CoachWorkoutSummary
     let occupant: CoachWorkoutSummary
+}
+
+extension View {
+    func coachMoveConflict(
+        _ conflict: Binding<CoachMoveConflict?>, actions: CoachWorkoutActionsContext?,
+        onHold: @escaping (CoachWorkoutChange, String) -> Void
+    ) -> some View {
+        let item = conflict.wrappedValue
+        let occupant = item?.occupant
+        let weekday = occupant.flatMap { actions?.weekday($0.scheduledDate) } ?? ""
+        let type = occupant.flatMap { actions?.typeLabel($0) } ?? ""
+        let metric = occupant.flatMap { actions?.metric($0) }
+        let title = CoachWorkoutCopy.occupied(weekday: weekday, type: type, metric: metric)
+        return confirmationDialog(
+            title, isPresented: Binding(get: { conflict.wrappedValue != nil },
+                                        set: { if !$0 { conflict.wrappedValue = nil } }),
+            titleVisibility: .visible, presenting: item
+        ) { item in
+            if CoachWorkoutMovePolicy.offersSwap {
+                Button(CoachWorkoutCopy.swapDays) {
+                    onHold(.swap(item.mover, item.occupant), CoachWorkoutCopy.swapped(weekday: weekday))
+                }
+            }
+            Button(item.occupant.source == "coach" ? CoachWorkoutCopy.replaceYour(type: type.lowercased())
+                   : CoachWorkoutCopy.replaceIt) {
+                guard let actions, actions.canChange(item.mover), actions.canChange(item.occupant) else { return }
+                onHold(.replace(mover: item.mover, occupant: item.occupant),
+                       CoachWorkoutCopy.replaced(weekday: weekday))
+            }
+            Button(CoachWorkoutCopy.cancel, role: .cancel) {}
+        }
+    }
 }
 
 /// The toast's text and its Undo, for a held change.

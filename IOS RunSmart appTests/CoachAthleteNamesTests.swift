@@ -56,7 +56,7 @@ final class CoachAthleteNamesTests: XCTestCase {
     func testHebrewNameIsKeptAndIsolatedInCopy() {
         XCTAssertEqual(labels([athlete(" נועה ", "2026-11-20T08:00:00Z", id: "00000000-0000-4000-8000-000000000001")]), ["נועה"])
         XCTAssertEqual(CoachAthleteUpdateCopy.needsUpdate("נועה"),
-                       "Effort, notes and flags aren't available. \u{2068}נועה\u{2069} needs the latest RunSmart.")
+                       "Effort, notes and flags aren't available. \u{2068}נועה\u{2069} needs the latest CoachRunner.")
     }
 
     func testUnnamedMonogramStaysA() {

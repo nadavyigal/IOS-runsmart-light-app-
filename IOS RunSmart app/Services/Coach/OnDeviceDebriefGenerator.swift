@@ -114,7 +114,7 @@ enum OnDeviceDebrief {
 /// (supabase/functions/coach_message/coach_prompts.ts). Short, so it fits any context size.
 enum OnDeviceDebriefPrompt {
     static let instructions = """
-    You are RunSmart Coach. Write a short post-run debrief from the run facts you are given.
+    You are CoachRunner Coach. Write a short post-run debrief from the run facts you are given.
     Rules:
     - Use only the facts given. Mention at least one real number from them.
     - Be warm and direct. No filler.

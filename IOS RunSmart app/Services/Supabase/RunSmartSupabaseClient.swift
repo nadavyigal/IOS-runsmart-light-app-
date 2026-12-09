@@ -74,7 +74,7 @@ enum RunSmartAuthCallback {
         if errorCode == "otp_expired" {
             return "This confirmation link has expired. Return to sign in and request a new one."
         }
-        return "RunSmart could not complete that sign-in link. Please return to sign in and try again."
+        return "CoachRunner could not complete that sign-in link. Please return to sign in and try again."
     }
 }
 

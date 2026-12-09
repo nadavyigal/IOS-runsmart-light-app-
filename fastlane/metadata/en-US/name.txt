@@ -1,1 +1,1 @@
-RunSmart
+CoachRunner: AI Running Coach
