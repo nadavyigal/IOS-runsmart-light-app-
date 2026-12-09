@@ -237,6 +237,11 @@ select pg_temp.expect_int((select count(*) from public.coach_workout_templates),
 select pg_temp.expect_error_msg(
   $q$select public.coach_save_template('7e000001-0000-4000-8000-000000000071', 'Mine now', 'easy', 5)$q$,
   'P0002', 'template_not_found', 'C saves over A''s id');
+reset role;
+select pg_temp.expect_text((select name from public.coach_workout_templates
+                            where id = '7e000001-0000-4000-8000-000000000071'), '6 × 800 m', 'A''s row untouched by C''s save');
+set local role authenticated;
+select pg_temp.act_as('cccccccc-0000-4000-8000-00000000000c');
 select pg_temp.expect_text(public.coach_delete_template('7e000001-0000-4000-8000-000000000071')::text,
   'false', 'C deletes A''s template');
 select public.coach_save_template('7e0000c1-0000-4000-8000-0000000000c1', 'Ron hills', 'hill', 8);
@@ -252,6 +257,9 @@ select pg_temp.expect_int((select count(*) from public.coach_workout_templates),
 select pg_temp.expect_error_msg(
   $q$select public.coach_save_template('7e000005-0000-4000-8000-000000000075', 'Solo', 'easy', 5)$q$,
   '42501', 'not_coach', 'non-coach save');
+select pg_temp.expect_error_msg(
+  $q$select public.coach_delete_template('7e000001-0000-4000-8000-000000000071')$q$,
+  '42501', 'not_coach', 'non-coach delete');
 
 reset role;
 set local role anon;
@@ -448,6 +456,11 @@ select pg_temp.expect_int((select count(*) from public.coach_workout_templates),
 select pg_temp.expect_error_msg(
   $q$select public.coach_save_template('7e0001f5-0000-4000-8000-0000000001f5', 'Number 501', 'easy', 5)$q$,
   'P0001', 'template_limit', 'the 501st save');
+reset role;
+select pg_temp.expect_int((select count(*) from public.coach_workout_templates
+                           where id = '7e0001f5-0000-4000-8000-0000000001f5'), 0, 'a refused save at the cap leaves no row');
+set local role authenticated;
+select pg_temp.act_as('aaaaaaaa-0000-4000-8000-00000000000a');
 select pg_temp.expect_text(
   (public.coach_save_template('7e000002-0000-4000-8000-000000000072', 'Easy 7 km', 'easy', 7)).name,
   'Easy 7 km', 'an update at 500 still works');
