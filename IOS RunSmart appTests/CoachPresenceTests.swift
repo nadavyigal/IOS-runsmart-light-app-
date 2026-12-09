@@ -107,7 +107,7 @@ final class CoachPresenceTests: XCTestCase {
 
             let individual = try XCTUnwrap(PlanCoachHeader.make(coach: blank, planMode: .individual, goal: nil))
             XCTAssertEqual(individual.titleText, "Your coach's plan for you")
-            XCTAssertEqual(individual.sublineText, "RunSmart builds it, your coach supervises it")
+            XCTAssertEqual(individual.sublineText, "CoachRunner builds it, your coach supervises it")
         }
     }
 
@@ -200,7 +200,7 @@ final class CoachPresenceTests: XCTestCase {
         await individual.waitForPlanMode()
         let individualHeader = PlanCoachHeader.make(coach: individual.coach, planMode: individual.planMode, goal: "10K")
         XCTAssertEqual(individualHeader?.titleText, "Dana's plan for you")
-        XCTAssertEqual(individualHeader?.sublineText, "RunSmart builds it, Dana supervises it")
+        XCTAssertEqual(individualHeader?.sublineText, "CoachRunner builds it, Dana supervises it")
     }
 
     func testGroupWithoutAGoalAndUnknownModeFallBack() {

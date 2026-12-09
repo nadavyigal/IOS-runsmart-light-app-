@@ -118,11 +118,11 @@ final class CoachLinkTests: XCTestCase {
             Dana can see:
             • Your training plan
             • Your runs: distance, time, pace and average heart rate
-            • Route maps of new runs you record in RunSmart. The start and end of each route are trimmed for privacy.
+            • Route maps of new runs you record in CoachRunner. The start and end of each route are trimmed for privacy.
 
             Dana can also change your upcoming workouts.
 
-            Not shared: your chats with RunSmart, and health data such as sleep or HRV.
+            Not shared: your chats with CoachRunner, and health data such as sleep or HRV.
 
             If you leave, Dana will no longer see your runs. You keep any feedback Dana has already given you. You can leave anytime in Settings.
             """
@@ -402,7 +402,7 @@ final class CoachLinkTests: XCTestCase {
             • Dana's name and notes are removed from your plan.
 
             What stays:
-            • Your plan, which RunSmart keeps adapting.
+            • Your plan, which CoachRunner keeps adapting.
             • Your run history.
             • Feedback Dana has already given you. You can still read it on the runs it was written for.
 

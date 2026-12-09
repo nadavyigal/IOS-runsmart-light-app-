@@ -461,11 +461,11 @@ enum CoachConsentCopy {
         \(coach) can see:
         • Your training plan
         • Your runs: distance, time, pace and average heart rate
-        • Route maps of new runs you record in RunSmart. The start and end of each route are trimmed for privacy.
+        • Route maps of new runs you record in CoachRunner. The start and end of each route are trimmed for privacy.
 
         \(coach) can also change your upcoming workouts.
 
-        Not shared: your chats with RunSmart, and health data such as sleep or HRV.
+        Not shared: your chats with CoachRunner, and health data such as sleep or HRV.
 
         If you leave, \(coach) will no longer see your runs. You keep any feedback \(coach) has already given you. You can leave anytime in Settings.
         """
@@ -477,13 +477,13 @@ enum CoachConsentCopy {
     /// is true, the same rule the A13 leave sheet uses: before C8.1a it would not be true.
     static func v2Body(coach: String) -> String {
         let workouts = LeaveCoachCopy.coachWorkoutLocksEnabled
-            ? "\(coach) can also set and change your upcoming workouts. RunSmart won't change workouts \(coach) sets."
+            ? "\(coach) can also set and change your upcoming workouts. CoachRunner won't change workouts \(coach) sets."
             : "\(coach) can also set and change your upcoming workouts."
         return """
         \(coach) can see:
         • Your training plan
         • Your runs: distance, time, pace and average heart rate
-        • Route maps of runs you record in RunSmart, with the start and end trimmed for privacy
+        • Route maps of runs you record in CoachRunner, with the start and end trimmed for privacy
         • How hard each run felt (effort 1–10)
         • Notes you add to your runs. You can hide any note from \(coach).
         • Pain or "something off" flags you send
@@ -492,7 +492,7 @@ enum CoachConsentCopy {
 
         \(workouts)
 
-        Not shared: your chats with RunSmart, and health data such as sleep or HRV.
+        Not shared: your chats with CoachRunner, and health data such as sleep or HRV.
 
         If you leave, \(coach) will no longer see your runs. You keep any feedback \(coach) has already given you. You can leave anytime in Settings.
         """
@@ -535,7 +535,7 @@ enum CoachConsentCopy {
         [
             "Your training plan",
             "Your runs: distance, time, pace and average heart rate",
-            "Route maps of new runs you record in RunSmart. The start and end of each route are trimmed for privacy.",
+            "Route maps of new runs you record in CoachRunner. The start and end of each route are trimmed for privacy.",
         ]
     }
 }
@@ -580,12 +580,12 @@ enum LeaveCoachCopy {
             "• \(coach) can't change your workouts.",
         ])
         if coachWorkoutLocksEnabled {
-            stops.append("• Workouts \(coach) set are no longer protected, so RunSmart may adjust them.")
+            stops.append("• Workouts \(coach) set are no longer protected, so CoachRunner may adjust them.")
         }
         stops.append("• \(coach)'s name and notes are removed from your plan.")
         let stopBlock = stops.joined(separator: "\n")
         var stays = [
-            "• Your plan, which RunSmart keeps adapting.",
+            "• Your plan, which CoachRunner keeps adapting.",
             "• Your run history.",
             "• Feedback \(coach) has already given you. You can still read it on the runs it was written for.",
         ]
@@ -1138,7 +1138,7 @@ enum CoachRemovalCopy {
 
     /// The athlete's one-time line. No push carries it.
     static func notice(coach: String) -> String {
-        BidiText.fill("You're no longer coached by {Coach}. Your plan stays and RunSmart keeps adapting it.",
+        BidiText.fill("You're no longer coached by {Coach}. Your plan stays and CoachRunner keeps adapting it.",
                       ["Coach": coach])
     }
 
@@ -1166,7 +1166,7 @@ enum CoachRemovalCopy {
         • You can't review {Athlete}'s runs, send feedback or change their workouts.
 
         What stays:
-        • {Athlete}'s plan, which RunSmart keeps adapting.
+        • {Athlete}'s plan, which CoachRunner keeps adapting.
         • Feedback you already gave. {Athlete} can still read it.
 
         {Athlete} sees one line in the app. No notification is sent.

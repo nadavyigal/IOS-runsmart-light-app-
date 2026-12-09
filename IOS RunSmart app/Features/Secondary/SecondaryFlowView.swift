@@ -681,7 +681,7 @@ private struct PlanAdjustmentScaffold: View {
             GlassCard(glow: Color.lime) {
                 VStack(alignment: .leading, spacing: 12) {
                     SectionLabel(title: "Coach Assessment")
-                    Text("Plan changes now write to your real RunSmart training plan. Open a workout to move, remove, or start it; use the goal wizard to regenerate the block from the web coach.")
+                    Text("Plan changes now write to your real CoachRunner training plan. Open a workout to move, remove, or start it; use the goal wizard to regenerate the block from the web coach.")
                         .font(.callout)
                         .foregroundStyle(Color.textBody)
                 }
@@ -1772,14 +1772,14 @@ private struct AudioCuesScaffold: View {
                         .disabled(!systemAllowsLiveActivities)
                     Text(systemAllowsLiveActivities
                          ? "Shows time, distance and pace on the Lock Screen and Dynamic Island while you run, with Pause and Finish."
-                         : "Turned off in iOS Settings. Open Settings, then RunSmart, then Live Activities.")
+                         : "Turned off in iOS Settings. Open Settings, then CoachRunner, then Live Activities.")
                         .font(.caption).foregroundStyle(Color.mutedText)
                     Toggle(CoachAssistantCopy.apply("Extra AI coach cues", assistant: coachAssistantActive), isOn: Binding(get: { coach.isEnabled }, set: { coach.setEnabled($0) }))
                     Text("AI cues need a signed-in account and an internet connection.")
                         .font(.caption).foregroundStyle(Color.mutedText)
                     if onDeviceDebriefReady {
                         Toggle("Post-run summary on this iPhone", isOn: $onDeviceDebrief)
-                        Text("Experimental. Apple Intelligence writes your post-run summary on this iPhone. If it can't, RunSmart writes it online as usual. Either way, it's saved to your account like your other summaries.")
+                        Text("Experimental. Apple Intelligence writes your post-run summary on this iPhone. If it can't, CoachRunner writes it online as usual. Either way, it's saved to your account like your other summaries.")
                             .font(.caption).foregroundStyle(Color.mutedText)
                     }
                 }
@@ -1884,7 +1884,7 @@ private struct PostRunSummaryScaffold: View {
 
     private var statusCopy: String {
         if run == nil {
-            return "RunSmart could not find completed run metrics for this summary. Return to the Run tab and try finishing again."
+            return "CoachRunner could not find completed run metrics for this summary. Return to the Run tab and try finishing again."
         }
         return CoachAssistantCopy.apply("Run saved. Great work - your coach will factor this into the plan.", assistant: coachAssistantActive)
     }
@@ -2079,7 +2079,7 @@ private struct TrainingDataEditor: View {
             }
 
             if failed {
-                Text("Training data could not be saved to your RunSmart profile. Check your connection and try again.")
+                Text("Training data could not be saved to your CoachRunner profile. Check your connection and try again.")
                     .font(.callout)
                     .foregroundStyle(Color.red)
             }
@@ -2426,7 +2426,7 @@ private struct ConnectedServiceDetailScaffold: View {
                 VStack(alignment: .leading, spacing: 12) {
                     SectionLabel(title: "Permissions")
                     if serviceName == "HealthKit" {
-                        Text("RunSmart uses HealthKit to read only the workout and wellness data you approve, including workouts, routes, heart rate, HRV, sleep, steps, and active energy. If you allow write access, completed GPS runs can be saved back to Health with their route, pauses, and estimated active energy.")
+                        Text("CoachRunner uses HealthKit to read only the workout and wellness data you approve, including workouts, routes, heart rate, HRV, sleep, steps, and active energy. If you allow write access, completed GPS runs can be saved back to Health with their route, pauses, and estimated active energy.")
                             .font(.callout)
                             .foregroundStyle(Color.mutedText)
                     }
@@ -3333,7 +3333,7 @@ private struct AccountScaffold: View {
             GlassCard {
                 VStack(alignment: .leading, spacing: 12) {
                     SectionLabel(title: "Delete Account")
-                    Text("Permanently delete your account, training plans, run history, and all personal data from RunSmart. This cannot be undone.")
+                    Text("Permanently delete your account, training plans, run history, and all personal data from CoachRunner. This cannot be undone.")
                         .font(.caption)
                         .foregroundStyle(Color.mutedText)
 
@@ -3356,7 +3356,7 @@ private struct AccountScaffold: View {
             RunnerNameSheet(currentName: session.displayName)
         }
         .confirmationDialog(
-            "Delete your RunSmart account?",
+            "Delete your CoachRunner account?",
             isPresented: $showDeleteAccountConfirmation,
             titleVisibility: .visible
         ) {

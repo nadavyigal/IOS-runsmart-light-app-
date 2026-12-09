@@ -1340,7 +1340,7 @@ extension RunReportSummary {
             runID: runID,
             title: title,
             dateLabel: dateLabel,
-            source: source.isEmpty ? "RunSmart" : source,
+            source: source.isEmpty ? "CoachRunner" : source,
             distance: distance,
             duration: duration,
             averagePace: pace,

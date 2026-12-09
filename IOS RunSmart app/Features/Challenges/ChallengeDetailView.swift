@@ -172,7 +172,7 @@ struct ChallengeDetailView: View {
                 durationDays: challenge.durationDays,
                 workoutPattern: challenge.description,
                 coachTone: profile.coachingTone.isEmpty ? "Motivating" : profile.coachingTone,
-                targetAudience: "RunSmart iOS runner",
+                targetAudience: "CoachRunner iOS runner",
                 promise: challenge.description
             )
         )

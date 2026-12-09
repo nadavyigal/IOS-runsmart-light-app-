@@ -147,7 +147,7 @@ struct RunSmartLogoMark: View {
                         .stroke(Color.accentPrimary.opacity(filled ? 0 : 0.45), lineWidth: max(1, size * 0.045))
                 )
 
-            Text("RS")
+            Text("CR")
                 .font(.system(size: size * 0.37, weight: .black, design: .rounded))
                 .italic()
                 .foregroundStyle(filled ? Color.onAccent : Color.accentPrimary)
@@ -174,7 +174,7 @@ struct RunSmartIconMark: View {
             Circle()
                 .fill(selected ? tint : Color.surfaceCard)
                 .overlay(Circle().stroke(tint.opacity(selected ? 0 : 0.45), lineWidth: 1))
-            Text("RS")
+            Text("CR")
                 .font(.system(size: size * 0.28, weight: .black, design: .rounded))
                 .foregroundStyle(selected ? Color.onAccent : tint)
             Capsule(style: .continuous)

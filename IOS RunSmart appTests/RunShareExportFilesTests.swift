@@ -8,10 +8,10 @@ final class RunShareExportFilesTests: XCTestCase {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
         let now = Date()
-        let expired = folder.appendingPathComponent("RunSmart-expired.mp4")
-        let fresh = folder.appendingPathComponent("RunSmart-active.png")
+        let expired = folder.appendingPathComponent("CoachRunner-expired.mp4")
+        let fresh = folder.appendingPathComponent("CoachRunner-active.png")
         let unrelated = folder.appendingPathComponent("Other-old.mp4")
-        let unknown = folder.appendingPathComponent("RunSmart-old.txt")
+        let unknown = folder.appendingPathComponent("CoachRunner-old.txt")
         for file in [expired, fresh, unrelated, unknown] { try Data([1, 2, 3]).write(to: file) }
         for file in [expired, unrelated, unknown] {
             try FileManager.default.setAttributes([.modificationDate: now.addingTimeInterval(-RunShareExportFiles.maximumAge - 60)], ofItemAtPath: file.path)

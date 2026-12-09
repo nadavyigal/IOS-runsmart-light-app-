@@ -1403,7 +1403,7 @@ enum TrainingDataSource: String, Codable, Hashable {
         switch self {
         case .manual: "Manual"
         case .garmin: "Garmin"
-        case .runSmart: "RunSmart runs"
+        case .runSmart: "CoachRunner runs"
         }
     }
 }
@@ -1534,7 +1534,7 @@ struct FirstSyncReview: Identifiable, Codable, Hashable {
             return "No new running activities were available from \(provider.displayName) yet."
         }
         if importedCount == 0, skippedDuplicateCount > 0 {
-            return "RunSmart found \(skippedDuplicateCount) already saved or hidden \(activityWord(skippedDuplicateCount)) and did not create duplicates."
+            return "CoachRunner found \(skippedDuplicateCount) already saved or hidden \(activityWord(skippedDuplicateCount)) and did not create duplicates."
         }
         let skipped = skippedDuplicateCount > 0 ? " and skipped \(skippedDuplicateCount) duplicate or hidden \(activityWord(skippedDuplicateCount))" : ""
         return "Imported \(importedCount) \(activityWord(importedCount))\(skipped)."
@@ -1879,7 +1879,7 @@ struct PostRunDebriefModel: Hashable {
         let durationStr = durationMin > 0 ? " in \(durationMin) min" : ""
         return PostRunDebriefModel(
             headline: "Run logged",
-            debrief: "You covered \(distanceStr)\(durationStr). RunSmart has recorded this effort.",
+            debrief: "You covered \(distanceStr)\(durationStr). CoachRunner has recorded this effort.",
             tomorrow: "Check Today tomorrow for your next recommended session.",
             planImpact: nil,
             source: .fallback
@@ -1906,7 +1906,7 @@ struct WeeklyProgressSummary: Hashable, Codable {
         let runWord = runsCompleted == 1 ? "run" : "runs"
         return WeeklyProgressSummary(
             headline: "\(runsCompleted) \(runWord) · \(distanceStr)",
-            narrative: "A solid week of training. RunSmart has logged your effort.",
+            narrative: "A solid week of training. CoachRunner has logged your effort.",
             forwardLook: "Check Today for your next recommended session.",
             weekLabel: "This week",
             generatedDate: Date(),

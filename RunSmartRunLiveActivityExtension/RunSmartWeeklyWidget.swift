@@ -67,7 +67,7 @@ struct RunSmartWeeklyWidgetView: View {
             if content.hasData {
                 weekBody
             } else {
-                Text("Open RunSmart to see your week")
+                Text("Open CoachRunner to see your week")
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(.white)
             }
