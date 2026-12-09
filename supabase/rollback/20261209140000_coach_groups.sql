@@ -1,4 +1,4 @@
--- Rollback for 20261209120000_coach_groups.sql (C8.14, M11, Batch E).
+-- Rollback for 20261209140000_coach_groups.sql (C8.14, M11, Batch E).
 --
 -- NADAV ONLY. Agents never run this file. Read docs/coach-v2-rollback.md first.
 --

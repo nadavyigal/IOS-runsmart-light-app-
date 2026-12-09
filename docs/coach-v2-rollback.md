@@ -288,13 +288,13 @@ Warning carried from v1.3 §3.7: once athletes have coach-published workouts, dr
 
 | File | Story | Rollback file | Status |
 |---|---|---|---|
-| `20261209120000_coach_groups.sql` (M11) | C8.14 | `supabase/rollback/20261209120000_coach_groups.sql` | written (C8.14 PR); not applied |
+| `20261209140000_coach_groups.sql` (M11) | C8.14 | `supabase/rollback/20261209140000_coach_groups.sql` | written (C8.14 PR); not applied |
 
-#### M11: `20261209120000_coach_groups.sql`
+#### M11: `20261209140000_coach_groups.sql`
 
 1. **Flag to flip first:** none required. Clubs are not behind `coach_v2`, but roster v2 features still respect the flag as today.
 2. **Safe with the flag off:** yes. `coach_groups` rows stay; legacy Plan Mode RPCs are replaced but mirrored from the default club. Apps without the clubs UI keep using Story 1.7 paths when M11 is not applied.
-3. **Rollback file:** `supabase/rollback/20261209120000_coach_groups.sql`. Restores Story 1.7 / 1.8 / M5a function bodies, drops club RPCs, reinstates one-active-invite-per-coach (deactivating extra club invites first). Keeps `coach_groups`, `group_id` columns and values.
+3. **Rollback file:** `supabase/rollback/20261209140000_coach_groups.sql`. Restores Story 1.7 / 1.8 / M5a function bodies, drops club RPCs, reinstates one-active-invite-per-coach (deactivating extra club invites first). Keeps `coach_groups`, `group_id` columns and values.
 4. **When not to roll back:** while M9 (`coach_broadcasts`, C8.12) is applied — it reads `coach_groups` and link `group_id`. Roll M9 back first.
 5. **After the rollback, the app:** club screens fail load; join consent drops the club line; Plan Mode locks again at the RPC. Default-club invite through Story 1.7 keeps working.
 6. **Verified:** CI runs `supabase/tests/coach_groups.sql` on a throwaway database (migration applied twice, then test).

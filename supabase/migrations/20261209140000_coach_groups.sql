@@ -52,7 +52,7 @@
 -- replace (lookup_invite is dropped first because its OUT row changes), and the
 -- backfill only fills what is missing. Applying it twice changes nothing.
 --
--- Rollback: supabase/rollback/20261209120000_coach_groups.sql (restores the previous
+-- Rollback: supabase/rollback/20261209140000_coach_groups.sql (restores the previous
 -- function bodies and drops the new ones; keeps coach_groups, the group_id columns
 -- and their values). Runbook: docs/coach-v2-rollback.md.
 

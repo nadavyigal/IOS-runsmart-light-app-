@@ -30,8 +30,8 @@
 --            20261117160000_lookup_invite_group_plan 20261118160000_get_my_coach \
 --            20261121100000_coach_v2_gate 20261121110000_coach_consent_v2; do
 --     psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/$f.sql; done
---   psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261209120000_coach_groups.sql
---   psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261209120000_coach_groups.sql
+--   psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261209140000_coach_groups.sql
+--   psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261209140000_coach_groups.sql
 --   psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/coach_groups.sql
 
 begin;
