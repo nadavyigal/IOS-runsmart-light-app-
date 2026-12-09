@@ -1,0 +1,17 @@
+# Sign-in stop — 2026-12-09 ~08:50 Israel
+
+Re-run after founder reset passwords to test123456.
+Device: iPhone 13 4A1D6EF2-8945-55B8-931A-46980B2A27E2, transport wired, unlocked.
+iPhone Mirroring quit before run.
+
+## What happened
+XCUITest opened Continue with email, typed athlete email + password (10 bullets), tapped Sign in.
+App remained on the email Sign in sheet (hierarchy still shows Email/Password fields and Continue with email behind the sheet).
+Wait loop then hit kAXErrorServerNotFound — no Pass/Fail marking for checks 1–8 beyond the stop.
+
+## Instruction followed
+"If sign-in still fails, screenshot it, stop, and tell me."
+Stopped here. Checks 2–8 not run on this attempt.
+
+## xcresult
+/tmp/runsmart-build54-qa/Build54g.xcresult (runner to be deleted)

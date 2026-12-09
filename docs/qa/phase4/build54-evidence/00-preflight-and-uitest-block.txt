@@ -1,0 +1,34 @@
+# Build 54 device QA evidence — iPhone 13 only
+
+Device: Nadav.Yigal's iPhone / iPhone 13
+CoreDevice id: 4A1D6EF2-8945-55B8-931A-46980B2A27E2
+Hardware UDID: 00008110-00192DDA2143801E
+Excluded: iPhone 17 (6382D802-...), iPhone (77) (02444BA5-...)
+
+## 0. Installed app (devicectl)
+```
+07:42:31  Acquired tunnel connection to device.
+07:42:31  Enabling developer disk image services.
+07:42:31  Acquired usage assertion.
+Apps installed:
+Name       Bundle Identifier   Version   Bundle Version
+--------   -----------------   -------   --------------
+RunSmart   com.runsmart.lite   1.2.8     54            
+```
+
+## Connection
+- transportType: localNetwork (no iPhone on USB per system_profiler)
+- lockState: passcodeRequired=false, unlockedSinceBoot=true
+
+## XCUITest runner
+- Path: /tmp/runsmart-build54-qa (throwaway; deleted after session)
+- XCUIApplication(bundleIdentifier: "com.runsmart.lite")
+- Signed DEVELOPMENT_TEAM=8VC4R5M425
+- destination id=4A1D6EF2-8945-55B8-931A-46980B2A27E2
+- TEST BUILD SUCCEEDED; UI testing init failed (SFAuthentication)
+
+## xcodebuild failure excerpt
+```
+9:2026-12-09 07:41:21.179910+0200 Build54QAUITests-Runner[2267:227715] [Default] Failed to initialize for UI testing: Error Domain=com.apple.LocalAuthentication Code=-1 "Authentication failure." UserInfo={NSLocalizedDescription=Authentication failure., NSUnderlyingError=0x106bbd6e0 {Error Domain=com.apple.sharing.authentication Code=10 "Remote device threw an error: SFAuthenticationErrorCodeInternal" UserInfo={SFAutoUnlockManagerErrorBody=Make sure your iPhone is turned on, unlocked at least once, and nearby., SFAutoUnlockManagerErrorTitle=Unable to Communicate with iPhone, NSDebugDescription=Remote device threw an error: SFAuthenticationErrorCodeInternal}}}
+42:	Build54QAUITests-Runner (2267) encountered an error (The test runner failed to initialize for UI testing. (Underlying Error: Authentication failure. (Underlying Error: The operation couldn’t be completed. (com.apple.sharing.authentication error 10.). Remote device threw an error: SFAuthenticationErrorCodeInternal)))
+```
