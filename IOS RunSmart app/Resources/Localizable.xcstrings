@@ -163,7 +163,7 @@
     "Age" : {
 
     },
-    "AI - GPS - RunSmart" : {
+    "AI - GPS - CoachRunner" : {
 
     },
     "and" : {
@@ -175,13 +175,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "RunSmart"
+            "value" : "CoachRunner"
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "needs_translation",
-            "value" : "RunSmart"
+            "value" : "CoachRunner"
           }
         }
       }
@@ -375,7 +375,7 @@
     "Delete this run?" : {
 
     },
-    "Delete your RunSmart account?" : {
+    "Delete your CoachRunner account?" : {
 
     },
     "Deleting Route" : {
@@ -761,7 +761,7 @@
     "No selected run" : {
 
     },
-    "No verified coach conversation yet. Ask a question to start a new thread with your current RunSmart context." : {
+    "No verified coach conversation yet. Ask a question to start a new thread with your current CoachRunner context." : {
 
     },
     "No verified runs yet. Start a GPS run, add a manual run, or connect Garmin to import real activity." : {
@@ -834,7 +834,7 @@
     "Password" : {
 
     },
-    "Permanently delete your account, training plans, run history, and all personal data from RunSmart. This cannot be undone." : {
+    "Permanently delete your account, training plans, run history, and all personal data from CoachRunner. This cannot be undone." : {
 
     },
     "Personal coaching before and after runs.\nSmart reports. Adaptive plan guidance." : {
@@ -846,7 +846,7 @@
     "Plan adjustment confirmations" : {
 
     },
-    "Plan changes now write to your real RunSmart training plan. Open a workout to move, remove, or start it; use the goal wizard to regenerate the block from the web coach." : {
+    "Plan changes now write to your real CoachRunner training plan. Open a workout to move, remove, or start it; use the goal wizard to regenerate the block from the web coach." : {
 
     },
     "PLAN IMPACT" : {
@@ -911,7 +911,7 @@
     "Remove run" : {
 
     },
-    "Remove this saved route and benchmark tracking from RunSmart." : {
+    "Remove this saved route and benchmark tracking from CoachRunner." : {
 
     },
     "Report generation failed. Check your connection and try again." : {
@@ -968,16 +968,16 @@
     "Runs per week" : {
 
     },
-    "RunSmart" : {
+    "CoachRunner" : {
 
     },
-    "RunSmart Coach" : {
+    "CoachRunner Coach" : {
 
     },
-    "RunSmart launch logo" : {
+    "CoachRunner launch logo" : {
 
     },
-    "RunSmart uses HealthKit to read only the workout and wellness data you approve, including workouts, routes, heart rate, HRV, sleep, steps, and active energy. If you allow write access, completed GPS runs can be saved back to Health." : {
+    "CoachRunner uses HealthKit to read only the workout and wellness data you approve, including workouts, routes, heart rate, HRV, sleep, steps, and active energy. If you allow write access, completed GPS runs can be saved back to Health." : {
 
     },
     "Safety notes" : {
@@ -1016,7 +1016,7 @@
     "Saved %@ km to your training history." : {
 
     },
-    "Saved routes include GPS points. You can delete the RunSmart copy or remove benchmark tracking from route details; Garmin activities are not deleted." : {
+    "Saved routes include GPS points. You can delete the CoachRunner copy or remove benchmark tracking from route details; Garmin activities are not deleted." : {
 
     },
     "Saved to your history" : {
@@ -1209,13 +1209,13 @@
     "This permanently deletes your account, training plans, and run history. This cannot be undone." : {
 
     },
-    "This removes RunSmart's saved route and benchmark tracking. It does not delete the original Garmin activity." : {
+    "This removes CoachRunner's saved route and benchmark tracking. It does not delete the original Garmin activity." : {
 
     },
     "This removes the current timer, distance, and route." : {
 
     },
-    "This removes the run from your RunSmart history." : {
+    "This removes the run from your CoachRunner history." : {
 
     },
     "This Week" : {
@@ -1246,7 +1246,7 @@
     "Track your progress each time you run this route." : {
 
     },
-    "Training data could not be saved to your RunSmart profile. Check your connection and try again." : {
+    "Training data could not be saved to your CoachRunner profile. Check your connection and try again." : {
 
     },
     "Training data saved." : {
@@ -1270,7 +1270,7 @@
     "Use This Route" : {
 
     },
-    "Verified RunSmart activity" : {
+    "Verified CoachRunner activity" : {
 
     },
     "View all" : {

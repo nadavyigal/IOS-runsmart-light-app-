@@ -61,7 +61,7 @@ struct RunShareSnapshot {
     }
 
     var shareCaption: String {
-        ["RunSmart · \(title)", "\(distanceLabel) \(distanceUnit) · \(durationLabel) · \(paceLabel)", privacyNote]
+        ["CoachRunner · \(title)", "\(distanceLabel) \(distanceUnit) · \(durationLabel) · \(paceLabel)", privacyNote]
             .joined(separator: "\n")
     }
 

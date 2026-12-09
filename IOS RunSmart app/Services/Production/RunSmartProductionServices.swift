@@ -1045,7 +1045,7 @@ final class RunRecorder: NSObject, ObservableObject, CLLocationManagerDelegate {
                 phase = .denied
                 return
             }
-            lastErrorMessage = "Weak GPS signal. RunSmart keeps recording and will reconnect automatically."
+            lastErrorMessage = "Weak GPS signal. CoachRunner keeps recording and will reconnect automatically."
             return
         }
 

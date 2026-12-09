@@ -107,7 +107,7 @@ final class SupabaseSession: ObservableObject {
             isLoading = false
             await loadProfile(userID: returnedSession.user.id)
         } catch {
-            lastAuthError = "RunSmart could not finish signing you in. Please return to sign in and try again."
+            lastAuthError = "CoachRunner could not finish signing you in. Please return to sign in and try again."
             isLoading = false
             print("[SupabaseSession] Auth callback failed:", type(of: error))
         }
@@ -152,7 +152,7 @@ final class SupabaseSession: ObservableObject {
                 lastAuthError = nil
             }
         } catch {
-            let message = "Could not load your RunSmart profile. Check Supabase profiles RLS and auth_user_id linkage."
+            let message = "Could not load your CoachRunner profile. Check Supabase profiles RLS and auth_user_id linkage."
             lastAuthError = message
             print("[SupabaseSession] loadProfile error:", error)
         }

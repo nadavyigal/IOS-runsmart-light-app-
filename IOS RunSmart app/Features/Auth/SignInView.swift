@@ -105,7 +105,7 @@ struct SignInView: View {
                                 .foregroundStyle(Color.lime)
                         }
 
-                        Text("RunSmart")
+                        Text("CoachRunner")
                             .font(.system(size: 38, weight: .black, design: .rounded))
                             .foregroundStyle(Color.textPrimary)
 

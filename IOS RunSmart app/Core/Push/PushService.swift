@@ -307,7 +307,7 @@ final class PushService: NSObject, UNUserNotificationCenterDelegate {
             workoutID: workout.id,
             destination: .today,
             content: RunSmartReminderContent(
-                title: "Time for your first RunSmart run",
+                title: "Time for your first CoachRunner run",
                 body: "\(workout.title) is ready when you are."
             )
         )

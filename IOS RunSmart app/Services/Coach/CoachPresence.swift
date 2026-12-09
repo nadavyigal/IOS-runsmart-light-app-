@@ -142,7 +142,7 @@ enum CoachPresenceCopy {
     static func groupTitle(_ coach: String, goal: String) -> String { "\(coach)'s plan: \(goal)" }
     static func groupTitleNoGoal(_ coach: String) -> String { "\(coach)'s plan" }
     static func individualTitle(_ coach: String) -> String { "\(coach)'s plan for you" }
-    static func individualSubline(_ coach: String) -> String { "RunSmart builds it, \(nameInSentence(coach)) supervises it" }
+    static func individualSubline(_ coach: String) -> String { "CoachRunner builds it, \(nameInSentence(coach)) supervises it" }
     static func customGoalTitle(_ coach: String, goal: String) -> String { "\(coach)'s plan for you: \(goal)" }
 
     private static func nameInSentence(_ coach: String) -> String {

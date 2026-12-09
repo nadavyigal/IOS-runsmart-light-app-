@@ -20,7 +20,7 @@ struct ProgressSharePayload: Hashable {
     var shareText: String {
         let metricText = metrics.map { "\($0.title): \($0.value)" }.joined(separator: " • ")
         return [
-            "RunSmart \(kind.rawValue)",
+            "CoachRunner \(kind.rawValue)",
             title,
             subtitle,
             metricText,
@@ -67,7 +67,7 @@ struct ProgressSharePayload: Hashable {
             metrics: headline + [
                 ProgressShareMetric(title: "Month Avg", value: BenchmarkComparisonPresentation.paceLabel(comparison.monthlyAverage.averagePaceSecondsPerKm))
             ],
-            insight: BenchmarkComparisonPresentation.insights(for: comparison).first ?? "Benchmark progress saved privately in RunSmart.",
+            insight: BenchmarkComparisonPresentation.insights(for: comparison).first ?? "Benchmark progress saved privately in CoachRunner.",
             privacyNote: "Private share: route name and stats only. No map or GPS points are included."
         )
     }

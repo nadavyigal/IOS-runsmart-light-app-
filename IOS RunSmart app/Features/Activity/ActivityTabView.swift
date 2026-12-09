@@ -114,7 +114,7 @@ struct ReportTabView: View {
             }
             Button("Cancel", role: .cancel) { runPendingRemoval = nil }
         } message: {
-            Text("This removes the run from your RunSmart history.")
+            Text("This removes the run from your CoachRunner history.")
         }
     }
 

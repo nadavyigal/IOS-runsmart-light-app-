@@ -238,10 +238,10 @@ final class StravaConnectionService: ObservableObject {
     static func message(for error: Error) -> String {
         switch error as? StravaError {
         case .notConfigured: "Strava is not set up in this build."
-        case .notSignedIn: "Sign in to RunSmart to connect Strava."
-        case .missingScope: "RunSmart needs permission to upload activities. Connect again and keep that box ticked."
+        case .notSignedIn: "Sign in to CoachRunner to connect Strava."
+        case .missingScope: "CoachRunner needs permission to upload activities. Connect again and keep that box ticked."
         case .stateMismatch, .malformedResponse: "Strava sent back something unexpected. Try again."
-        case .unauthorized: "Your RunSmart session ended. Sign in again."
+        case .unauthorized: "Your CoachRunner session ended. Sign in again."
         case .rateLimited: "Strava is busy. Try again in a few minutes."
         case .rejected(let text): text
         default: "Could not reach Strava. Check your connection and try again."
