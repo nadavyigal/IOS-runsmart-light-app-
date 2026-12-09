@@ -1,3 +1,12 @@
+# 2026-12-09: Build 54 test accounts ready
+
+Current Phase: Founder device re-test of TestFlight 1.2.8 (54).
+Active Story: Fixtures ready; fresh coach skipped (sign-in fails); no-plan athlete linked to blank-name coach by SQL. BUILD-54-QA-REPORT started.
+Next Recommended Story: Founder runs TEST-PASS.md on build 54; Claude fills BUILD-54-QA-REPORT.md from the results.
+Blockers: Founder device pass. Web 211 waits for founder merge decision.
+Last Validation: Read-only prod check 2026-12-09: 3 accounts, 0 active plans, 2 coach rows (Test Coach, blank).
+Last Updated: 2026-12-09
+
 # 2026-12-08: 1.2.8 (54) uploaded; #297 applied
 
 Current Phase: Founder device re-test of TestFlight 1.2.8 (54).
