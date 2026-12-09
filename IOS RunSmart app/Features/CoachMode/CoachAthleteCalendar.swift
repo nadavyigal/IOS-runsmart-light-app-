@@ -37,11 +37,11 @@ struct CoachAthleteCalendar: View {
                         .accessibilityAddTraits(.isHeader)
                     if showsList {
                         VStack(spacing: 4) {
-                            ForEach(week.days) { day in dayButton(day.markingStoredCalendarCompletions()) }
+                            ForEach(week.days) { day in dayButton(day) }
                         }
                     } else {
                         HStack(spacing: 3) {
-                            ForEach(week.days) { day in dayButton(day.markingStoredCalendarCompletions()) }
+                            ForEach(week.days) { day in dayButton(day) }
                         }
                         ForEach(week.days) { day in
                             if let changed = changeLabel(day) {
@@ -315,15 +315,15 @@ struct CoachAthleteCalendar: View {
     }
 
     private func sourceLabel(_ workout: CoachWorkoutSummary) -> String? {
-        if workout.coachEdited { return "Edited by you" }
+        if workout.coachEdited { return workout.isCoachSet ? "Edited by you" : "Edited by a coach" }
         if workout.isCoachSet { return "Set by you" }
-        return nil
+        return workout.source == "coach" ? "From a coach" : nil
     }
 
     private func sourceIcon(_ workout: CoachWorkoutSummary) -> String? {
         if workout.locked { return "lock.fill" }
         if workout.coachEdited { return "pencil" }
-        return nil
+        return workout.source == "coach" ? "person.fill" : nil
     }
 
     private func dayIcon(
@@ -363,17 +363,5 @@ struct CoachAthleteCalendar: View {
         formatter.timeZone = calendar.timeZone
         formatter.setLocalizedDateFormatFromTemplate(template)
         return formatter.string(from: date)
-    }
-}
-
-private extension CoachDay {
-    /// The calendar shows an existing completion even when its older run cannot be matched.
-    func markingStoredCalendarCompletions() -> Self {
-        guard workouts.contains(where: { $0.workout.completed && $0.run == nil }) else { return self }
-        let marked = workouts.map { item in
-            guard item.workout.completed, item.run == nil else { return item }
-            return CoachDayWorkout(workout: item.workout, state: .done, run: nil, matchedByDate: false)
-        }
-        return CoachDay(date: date, iso: iso, workouts: marked, extraRuns: extraRuns, notCountedRuns: notCountedRuns)
     }
 }

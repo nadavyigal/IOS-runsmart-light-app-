@@ -135,7 +135,7 @@ final class CoachAthleteDetailModel: ObservableObject {
         let workouts = held.reduce(loaded.workouts) { $1.applied(to: $0) }
         let weeks = CoachAthleteDays.calendarWeeks(
             workouts: workouts, runs: loaded.runs, now: loaded.now, week: loaded.week,
-            upcomingWeeks: coachV2 && hasPlan ? 3 : 0
+            upcomingWeeks: coachV2 && hasPlan ? 3 : 0, showsStoredCompletion: coachV2 && hasPlan
         )
         current = weeks[1]
         previous = weeks[0]

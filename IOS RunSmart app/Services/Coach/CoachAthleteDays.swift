@@ -78,14 +78,15 @@ enum CoachAthleteDays {
     /// Last week, this week, then the requested number of future weeks.
     static func calendarWeeks(
         workouts: [CoachWorkoutSummary], runs: [CoachRunSummary], now: Date, week: CoachAthleteWeek,
-        upcomingWeeks: Int = 3
+        upcomingWeeks: Int = 3, showsStoredCompletion: Bool = false
     ) -> [CoachAthleteWeekDays] {
         let calendar = week.calendar
         let start = calendar.date(byAdding: .day, value: -7, to: week.interval.start)!
         let end = calendar.date(byAdding: .day, value: upcomingWeeks * 7, to: week.interval.end)!
         let builder = DayBuilder(
             workouts: workouts, runs: runs, now: now, calendar: calendar,
-            rangeStart: start, rangeEnd: end, missedBoundary: CoachReadDay.iso(now, calendar: calendar)
+            rangeStart: start, rangeEnd: end, missedBoundary: CoachReadDay.iso(now, calendar: calendar),
+            showsStoredCompletion: showsStoredCompletion
         )
         return (0..<(upcomingWeeks + 2)).map { index in
             let days = (0..<7).map { offset in
@@ -121,25 +122,29 @@ enum CoachAthleteDays {
         let unlinked: [CoachRunSummary]
         let notCounted: [CoachRunSummary]
         let pairs: [UUID: CoachRunSummary]
+        let showsStoredCompletion: Bool
+        let linkedIDs: Set<UUID>
         /// `classify` treats a workout dated before this day as missed. Today normally, tomorrow after the cutoff.
         let missedBoundary: String
 
         init(
             workouts: [CoachWorkoutSummary], runs: [CoachRunSummary], now: Date, calendar: Calendar,
-            rangeStart: Date, rangeEnd: Date, missedBoundary: String
+            rangeStart: Date, rangeEnd: Date, missedBoundary: String, showsStoredCompletion: Bool = false
         ) {
             self.calendar = calendar
             self.missedBoundary = missedBoundary
+            self.showsStoredCompletion = showsStoredCompletion
             let counted = workouts.filter(WorkoutAdherence.counts)
             let allInRange = runs.filter { $0.completedAt >= rangeStart && $0.completedAt < rangeEnd && $0.completedAt <= now }
             let runsInRange = allInRange.filter { $0.durationSeconds >= CoachAthleteDays.minimumCountedSeconds }
             notCounted = allInRange.filter { $0.durationSeconds < CoachAthleteDays.minimumCountedSeconds }
                 .sorted { $0.completedAt < $1.completedAt }
             // A short run's link still blocks "Matched by date", so another run on that day is not paired instead.
-            let linkedIDs = Set(allInRange.compactMap(\.workoutID))
+            linkedIDs = Set(runs.filter { $0.completedAt <= now }.compactMap(\.workoutID))
             let workoutIDs = Set(counted.map(\.id))
             byWorkout = Dictionary(grouping: runsInRange.filter { $0.workoutID != nil }, by: \.workoutID)
 
+            let inRangeLinkedIDs = Set(allInRange.compactMap(\.workoutID))
             // Extra runs: no `workout_id`, or linked to a workout this screen does not show (in practice a
             // rest row, which is not a workout). Either way it is a real run with no planned workout here.
             // Only runs with a null `workout_id` can be "Matched by date".
@@ -148,7 +153,7 @@ enum CoachAthleteDays {
             var pairs: [UUID: CoachRunSummary] = [:]
             // "Matched by date": a completed workout no run links to, and an unlinked run on the same day.
             for workout in counted.sorted(by: { $0.scheduledDate < $1.scheduledDate })
-            where workout.completed && !linkedIDs.contains(workout.id) {
+            where workout.completed && !inRangeLinkedIDs.contains(workout.id) {
                 if let index = unlinked.firstIndex(where: {
                     $0.workoutID == nil && CoachReadDay.iso($0.completedAt, calendar: calendar) == workout.scheduledDate
                 }) {
@@ -168,6 +173,11 @@ enum CoachAthleteDays {
                         workout: workout, state: WorkoutAdherence.measure(workout: workout, run: matched),
                         run: matched, matchedByDate: true
                     )
+                }
+                // A stored completion may predate the available run history. If a linked run
+                // was read but did not count, keep the ordinary adherence state.
+                if showsStoredCompletion, workout.completed, !linkedIDs.contains(workout.id) {
+                    return CoachDayWorkout(workout: workout, state: .done, run: nil, matchedByDate: false)
                 }
                 let linked = byWorkout[workout.id, default: []]
                 let state = WorkoutAdherence.state(workout: workout, linkedRuns: linked, today: missedBoundary)

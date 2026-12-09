@@ -301,6 +301,24 @@ final class CoachAthleteDetailTests: XCTestCase {
         XCTAssertEqual(monday.notCountedRuns.map(\.id), [1])
     }
 
+    func testCalendarShowsStoredCompletionOnlyWhenNoLinkedRunWasRead() throws {
+        let excluded = UUID()
+        let historyUnavailable = UUID()
+        let workouts = try [
+            workout(excluded, date: "2026-11-16", completed: true),
+            workout(historyUnavailable, date: "2026-11-17", completed: true)
+        ]
+        // The short run can land on a different calendar day from its workout.
+        let short = try run(1, on: "2026-11-17", linkedTo: excluded, distance: 0.1, seconds: 20)
+        let weeks = CoachAthleteDays.calendarWeeks(
+            workouts: workouts, runs: [short], now: now, week: week, showsStoredCompletion: true
+        )
+        let days = weeks.flatMap(\.days)
+        XCTAssertEqual(days.first { $0.iso == "2026-11-16" }?.marker, .missed)
+        XCTAssertEqual(days.first { $0.iso == "2026-11-17" }?.marker, .done)
+        XCTAssertEqual(days.first { $0.iso == "2026-11-17" }?.notCountedRuns.map(\.id), [1])
+    }
+
     func testDayCellNamesTheWorkoutOrOffersAdd() throws {
         let result = CoachAthleteDays.weeks(
             workouts: try [workout(date: "2026-11-16", type: "long"), workout(date: "2026-11-17", type: "race-pace")],

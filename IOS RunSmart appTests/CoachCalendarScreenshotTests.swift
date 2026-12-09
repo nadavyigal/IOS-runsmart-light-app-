@@ -81,7 +81,7 @@ final class CoachCalendarScreenshotTests: XCTestCase {
             workout("2026-12-01", type: "hill"),
             workout("2026-12-04", type: "race-pace", source: "coach", edited: true)
         ]
-        let weeks = CoachAthleteDays.calendarWeeks(workouts: workouts, runs: [], now: now, week: week)
+        let weeks = CoachAthleteDays.calendarWeeks(workouts: workouts, runs: [], now: now, week: week, showsStoredCompletion: true)
         let queueID = UUID()
         let queued = PendingCoachWorkout(
             id: queueID, coachID: UUID(), athleteID: athleteID,
