@@ -115,7 +115,7 @@ struct SaveRouteSheet: View {
                 Text("Precise route data")
                     .font(.bodyMD.weight(.semibold))
                     .foregroundStyle(Color.textPrimary)
-                Text("Saved routes include GPS points. You can delete the RunSmart copy or remove benchmark tracking from route details; Garmin activities are not deleted.")
+                Text("Saved routes include GPS points. You can delete the CoachRunner copy or remove benchmark tracking from route details; Garmin activities are not deleted.")
                     .font(.caption)
                     .foregroundStyle(Color.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)

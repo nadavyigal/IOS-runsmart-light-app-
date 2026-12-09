@@ -1,3 +1,12 @@
+# 2026-12-09: Rename RunSmart to CoachRunner (Apple notice APP289953)
+
+Current Phase: Phase 5 builder lanes plus the CoachRunner rename (rollout step 5), forced by the Apple trademark notice.
+Active Story: Rename user-facing RunSmart to CoachRunner; draft PR, icon and launch mark still the RS monogram.
+Next Recommended Story: Founder supplies an approved CoachRunner icon and launch mark; then a TestFlight build with the rename.
+Blockers: No approved CoachRunner icon or logo in the repo. App Store Connect name is a founder step.
+Last Validation: Full unit suite on iPhone 17 sim: 1740 pass after test fixes, 0 fail, 43 skipped.
+Last Updated: 2026-12-09
+
 # 2026-12-09: Build 54 device QA checks 0–9 completed
 
 Current Phase: Phase 4 TestFlight re-test on 1.2.8 (54).

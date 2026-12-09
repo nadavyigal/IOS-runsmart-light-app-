@@ -107,7 +107,7 @@ struct ShareRunView: View {
                         .disabled(exportURL == nil || isPreparing || isCreatingVideo)
                     }
                     Link(destination: ExternalURLs.appStore) {
-                        Label("RunSmart on the App Store", systemImage: "arrow.up.forward.app")
+                        Label("CoachRunner on the App Store", systemImage: "arrow.up.forward.app")
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(Self.sheetLink)
                     }

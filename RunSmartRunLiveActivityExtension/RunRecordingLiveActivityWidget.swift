@@ -249,7 +249,7 @@ private struct PaceTargetBar: View {
 
 private struct StaleNote: View {
     var body: some View {
-        Label("Open RunSmart to update", systemImage: "arrow.clockwise")
+        Label("Open CoachRunner to update", systemImage: "arrow.clockwise")
             .font(.caption.weight(.semibold))
             .foregroundStyle(LAColor.muted)
     }

@@ -240,7 +240,7 @@ final class RunSmartReadinessTests: XCTestCase {
             recentRuns: [
                 .init(
                     id: "run-1",
-                    source: "RunSmart",
+                    source: "CoachRunner",
                     startedAt: "2026-05-17T07:30:00Z",
                     distanceKm: 4.8,
                     movingTimeSeconds: 1_820,
@@ -1215,9 +1215,9 @@ final class RunSmartReadinessTests: XCTestCase {
         let report = RunReportDetail(
             id: "report-1",
             runID: run.id.uuidString,
-            title: "RunSmart Run Report",
+            title: "CoachRunner Run Report",
             dateLabel: "May 17, 2026",
-            source: "RunSmart",
+            source: "CoachRunner",
             distance: "5.00 km",
             duration: "25:00",
             averagePace: "5:00",
@@ -3317,7 +3317,7 @@ final class RunSmartReadinessTests: XCTestCase {
 
         let updated = BenchmarkStatRefresh.refresh([benchmark], from: [garminRun, runSmartRun, healthKitRun])
 
-        XCTAssertEqual(updated[0].historicalRunCount, 3, "Garmin, RunSmart, and HealthKit matched runs all count")
+        XCTAssertEqual(updated[0].historicalRunCount, 3, "Garmin, CoachRunner, and HealthKit matched runs all count")
         XCTAssertEqual(updated[0].personalBestSeconds, 1_480)
         XCTAssertEqual(updated[0].averageDurationSeconds ?? 0, (1_600 + 1_480 + 1_540) / 3, accuracy: 1)
     }
@@ -3446,7 +3446,7 @@ final class RunSmartReadinessTests: XCTestCase {
             workoutID: workout.id,
             destination: .today,
             content: RunSmartReminderContent(
-                title: "Time for your first RunSmart run",
+                title: "Time for your first CoachRunner run",
                 body: "\(workout.title) is ready when you are."
             )
         )
@@ -3481,7 +3481,7 @@ final class RunSmartReadinessTests: XCTestCase {
                 runID: "run-1",
                 title: "Morning Run",
                 dateLabel: "May 17",
-                source: "RunSmart",
+                source: "CoachRunner",
                 distance: "5.0 km",
                 duration: "28:20",
                 averagePace: "5:40 /km",
@@ -4912,7 +4912,7 @@ final class RunSmartReadinessTests: XCTestCase {
             title: "First week done",
             subtitle: "Consistency",
             value: nil,
-            insight: "A private RunSmart milestone worth keeping."
+            insight: "A private CoachRunner milestone worth keeping."
         )
         XCTAssertTrue(withoutStreak.metrics.isEmpty)
         XCTAssertFalse(withoutStreak.shareText.contains("Progress:"), "no streak → no empty Progress metric in the shared text")
@@ -4921,7 +4921,7 @@ final class RunSmartReadinessTests: XCTestCase {
             title: "First week done",
             subtitle: "Consistency",
             value: "11 day streak",
-            insight: "A private RunSmart milestone worth keeping."
+            insight: "A private CoachRunner milestone worth keeping."
         )
         XCTAssertTrue(withStreak.shareText.contains("Progress: 11 day streak"))
     }
@@ -5213,11 +5213,11 @@ final class RunSmartReadinessTests: XCTestCase {
         XCTAssertEqual(PlanGenerationCoachedCopy.title, "Build your plan")
         XCTAssertEqual(
             PlanGenerationCoachedCopy.body("Dana"),
-            "RunSmart builds it from your goal and schedule. Dana can change it after."
+            "CoachRunner builds it from your goal and schedule. Dana can change it after."
         )
         XCTAssertEqual(
             PlanGenerationCoachedCopy.body("  "),
-            "RunSmart builds it from your goal and schedule. Your coach can change it after."
+            "CoachRunner builds it from your goal and schedule. Your coach can change it after."
         )
     }
 

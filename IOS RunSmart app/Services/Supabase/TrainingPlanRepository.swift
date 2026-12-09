@@ -840,7 +840,7 @@ final class TrainingPlanRepository {
                     .insert(DBPlanInsert(
                         profileID: profileID,
                         authUserID: authUserID.uuidString,
-                        title: "RunSmart Recommendations",
+                        title: "CoachRunner Recommendations",
                         description: "Auto-created so coach-recommended workouts from run reports can be saved.",
                         startDate: ISO8601DateFormatter.shortDate.string(from: today),
                         endDate: ISO8601DateFormatter.shortDate.string(from: endDate),

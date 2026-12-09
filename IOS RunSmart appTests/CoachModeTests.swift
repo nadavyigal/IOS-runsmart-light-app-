@@ -267,7 +267,7 @@ final class CoachModeTests: XCTestCase {
 
         XCTAssertEqual(
             invite.shareMessage(baseURL: base),
-            "Join my group in RunSmart: https://example.test/join/K7M2QX  Code: K7M2QX"
+            "Join my group in CoachRunner: https://example.test/join/K7M2QX  Code: K7M2QX"
         )
     }
 
