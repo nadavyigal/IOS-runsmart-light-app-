@@ -341,4 +341,29 @@ final class CoachAthleteDetailTests: XCTestCase {
         XCTAssertEqual(onWeek.initial, .week("2026-11-16"))
         XCTAssertTrue(CoachFeedbackRequest.onWeek("2026-11-16").showsChips)
     }
+
+    // MARK: C8.9 calendar drop and move guards (run in CI; the smoke test is opt-in)
+
+    func testCalendarPastDayTakesTheDropOnlyToExplain() {
+        let guards = CoachCalendarGuards(todayISO: "2026-11-18", planEndISO: "2026-12-06")
+        XCTAssertTrue(guards.receivesDrop("2026-11-17", canReceiveMove: false))
+        XCTAssertEqual(guards.blockedMove(to: "2026-11-17", waiting: false, planEndLabel: "Plan ends 6 Dec"),
+                       "Can't move to a past day")
+    }
+
+    func testCalendarBlocksMovesPastThePlanEnd() {
+        let guards = CoachCalendarGuards(todayISO: "2026-11-18", planEndISO: "2026-12-03")
+        XCTAssertFalse(guards.isAfterPlanEnd("2026-12-03"), "the last plan day still takes workouts")
+        XCTAssertTrue(guards.isAfterPlanEnd("2026-12-04"), "a day later in the same week does not")
+        XCTAssertEqual(guards.blockedMove(to: "2026-12-04", waiting: false, planEndLabel: "Plan ends 3 Dec"),
+                       "Plan ends 3 Dec")
+        XCTAssertFalse(guards.receivesDrop("2026-12-04", canReceiveMove: false))
+    }
+
+    func testCalendarBlocksADayWaitingToSync() {
+        let guards = CoachCalendarGuards(todayISO: "2026-11-18", planEndISO: nil)
+        XCTAssertEqual(guards.blockedMove(to: "2026-11-20", waiting: true, planEndLabel: nil), CoachWorkoutCopy.dateTaken)
+        XCTAssertNil(guards.blockedMove(to: "2026-11-20", waiting: false, planEndLabel: nil))
+        XCTAssertFalse(guards.isAfterPlanEnd("2027-06-01"), "no plan end means no limit")
+    }
 }

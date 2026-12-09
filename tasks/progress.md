@@ -1,15 +1,15 @@
 # 2026-12-09: C8.9 four-week coach calendar
 
 Current Phase: Phase 5 coach builder.
-Active Story: C8.9 on `codex/c8-9-four-week-calendar`. Coach v2 shows a four-week grid and an XL+ agenda on the athlete page. Uses the existing C8.4 move flow and keeps Replace and Cancel under the recorded move policy.
+Active Story: C8.9 four-week calendar, PR #308. Claude Code took over from Codex; review fixes in, CI rerunning.
 Next Recommended Story: C8.6 after C8.3 is merged on main.
-Last Validation: iPhone 17 / iOS 26.5 build and full unit run passed. Default and AX5 fixture captures are in [calendar QA](../docs/qa/phase5/calendar/README.md).
+Last Validation: CoachAthleteDetailTests 19 pass incl. 3 new drop-guard tests; calendar shots regenerated; iPhone 17 sim.
 Last Updated: 2026-12-09
 
 # 2026-12-09: Build 54 device QA checks 0–9 completed
 
 Current Phase: Phase 4 TestFlight re-test on 1.2.8 (54).
-Active Story: Fix Log a run duplicate save (build 54 check 5); PR open.
+Active Story: C8.9 four-week calendar, PR #308. Claude Code took over from Codex; review fixes in, CI rerunning.
 Next Recommended Story: Merge the duplicate-save fix, ship phase 4 build, then start phase 5 with C8.9.
 Blockers: None.
 Last Validation: AddSheetTests 17/17 pass on iPhone 17 Pro sim, including 2 new duplicate-save tests.

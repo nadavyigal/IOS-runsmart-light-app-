@@ -26,6 +26,7 @@ struct CoachAthleteCalendar: View {
 
     private var showsList: Bool { prefersList || size >= .xLarge }
     private var todayISO: String { CoachReadDay.iso(today, calendar: calendar) }
+    private var guards: CoachCalendarGuards { CoachCalendarGuards(todayISO: todayISO, planEndISO: planEndISO) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -117,7 +118,7 @@ struct CoachAthleteCalendar: View {
         case 1: "Next week"
         default: "Week of \(shortDate(week.start))"
         }
-        if let planEndISO, let planEndLabel, let first = week.days.first, first.iso > planEndISO {
+        if let planEndLabel, let last = week.days.last, guards.isAfterPlanEnd(last.iso) {
             return "\(label) · \(planEndLabel)"
         }
         return label
@@ -175,13 +176,13 @@ struct CoachAthleteCalendar: View {
     @ViewBuilder
     private func dropTarget<Content: View>(_ day: CoachDay, @ViewBuilder content: () -> Content) -> some View {
         // Past cells still receive the drop so the coach hears why it snapped back.
-        if actions != nil && (day.iso < todayISO || canReceiveMove(day)) {
+        if actions != nil && guards.receivesDrop(day.iso, canReceiveMove: canReceiveMove(day)) {
             content().dropDestination(for: String.self) { items, _ in
                 guard let item = items.first,
                       let workout = actions?.upcoming.first(where: { dragPayload($0.id) == item }),
                       actions?.canChange(workout) == true else { return false }
                 if day.iso < todayISO {
-                    onMessage("Can't move to a past day")
+                    onMessage(CoachCalendarGuards.pastDay)
                     return false
                 }
                 guard workout.scheduledDate != day.iso else { return false }
@@ -205,15 +206,13 @@ struct CoachAthleteCalendar: View {
 
     private func dragPayload(_ id: UUID) -> String { "\(dragScope.uuidString)/\(id.uuidString)" }
 
-    private func allowedDestination(_ iso: String) -> Bool {
-        planEndISO.map { iso <= $0 } ?? true
-    }
+    private func allowedDestination(_ iso: String) -> Bool { !guards.isAfterPlanEnd(iso) }
 
     private func move(_ workout: CoachWorkoutSummary, to iso: String, occupied: (CoachMoveConflict) -> Void) -> String? {
         guard let actions, actions.canChange(workout) else { return CoachWorkoutCopy.dateTaken }
-        guard iso >= todayISO else { return "Can't move to a past day" }
-        guard allowedDestination(iso) else { return planEndLabel ?? CoachWorkoutCopy.dateTaken }
-        guard waiting(on: iso) == nil else { return CoachWorkoutCopy.dateTaken }
+        if let blocked = guards.blockedMove(to: iso, waiting: waiting(on: iso) != nil, planEndLabel: planEndLabel) {
+            return blocked
+        }
         return actions.pickMove(workout, iso: iso, onHold: actions.hold, onOccupied: occupied)
     }
 
@@ -248,6 +247,7 @@ struct CoachAthleteCalendar: View {
         } else if let workout, isHeld(workout.id) {
             line += " Waiting to sync."
         }
+        if guards.isAfterPlanEnd(day.iso), let planEndLabel { line += " \(planEndLabel)." }
         return line
     }
 
@@ -259,7 +259,7 @@ struct CoachAthleteCalendar: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(shortDate(day.date)).font(.labelLGScaled.weight(.semibold))
                     let title = day.workouts.first.map { CoachMetricFormat.workoutTitle($0.workout.type) }
-                        ?? queued?.title ?? (offersAdd ? "Add workout" : day.marker.label)
+                        ?? queued?.title ?? (offersAdd ? "Add workout" : afterPlanTitle(day) ?? day.marker.label)
                     Text(title).font(.bodyMDScaled)
                     if let workout, let metric = workoutMetric(workout) {
                         Text(metric).font(.labelLGScaled)
@@ -296,7 +296,7 @@ struct CoachAthleteCalendar: View {
                 .frame(maxWidth: .infinity, minHeight: 68)
             }
         }
-        .foregroundStyle(day.iso < todayISO ? Color.textSecondary : Color.textPrimary)
+        .foregroundStyle(day.iso < todayISO || guards.isAfterPlanEnd(day.iso) ? Color.textSecondary : Color.textPrimary)
         .background(Color.surfaceElevated, in: RoundedRectangle(cornerRadius: 9))
         .overlay {
             if day.iso == todayISO {
@@ -320,6 +320,10 @@ struct CoachAthleteCalendar: View {
         if day.iso < todayISO && !day.workouts.isEmpty || workout?.completed == true {
             Label(day.marker.label, systemImage: day.marker.icon).foregroundStyle(Color.textSecondary)
         }
+    }
+
+    private func afterPlanTitle(_ day: CoachDay) -> String? {
+        guards.isAfterPlanEnd(day.iso) && day.workouts.isEmpty ? CoachCalendarGuards.afterPlan : nil
     }
 
     private func sourceLabel(_ workout: CoachWorkoutSummary) -> String? {
@@ -371,5 +375,30 @@ struct CoachAthleteCalendar: View {
         formatter.timeZone = calendar.timeZone
         formatter.setLocalizedDateFormatFromTemplate(template)
         return formatter.string(from: date)
+    }
+}
+
+/// C8.9 drop and move rules for the calendar, kept apart from the view so CI tests them
+/// (the interactive smoke test only runs with COACH_CALENDAR_SMOKE set).
+nonisolated struct CoachCalendarGuards: Equatable, Sendable {
+    static let pastDay = "Can't move to a past day"
+    static let afterPlan = "After the plan"
+
+    let todayISO: String
+    let planEndISO: String?
+
+    func isAfterPlanEnd(_ iso: String) -> Bool { planEndISO.map { iso > $0 } ?? false }
+
+    /// Past days take the drop only to say why it snapped back; other days need room for it.
+    func receivesDrop(_ iso: String, canReceiveMove: Bool) -> Bool {
+        iso < todayISO || canReceiveMove
+    }
+
+    /// Why a workout can't move to `iso`, or nil when the move can go ahead.
+    func blockedMove(to iso: String, waiting: Bool, planEndLabel: String?) -> String? {
+        if iso < todayISO { return Self.pastDay }
+        if isAfterPlanEnd(iso) { return planEndLabel ?? CoachWorkoutCopy.dateTaken }
+        if waiting { return CoachWorkoutCopy.dateTaken }
+        return nil
     }
 }
