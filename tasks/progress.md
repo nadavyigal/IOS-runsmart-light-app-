@@ -1,3 +1,12 @@
+# 2026-12-09: C8.10 templates and M8 written (draft PR)
+
+Current Phase: Phase 5, lane A (Claude Code): C8.3, then C8.10 and C8.11.
+Active Story: C8.10 templates; M8 written, not applied; draft PR #312, main merged in after C8.3 #309 landed.
+Next Recommended Story: Founder yes to apply M8; then C8.11 assign.
+Blockers: M8 needs its own founder yes.
+Last Validation: M8 hardened per Cursor review (66cc52a): SQL suite PASS locally; web mirror #217 updated.
+Last Updated: 2026-12-09
+
 # 2026-12-09: Rename RunSmart to CoachRunner (Apple notice APP289953)
 
 Current Phase: Phase 5 builder lanes plus the CoachRunner rename (rollout step 5), forced by the Apple trademark notice.
