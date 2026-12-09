@@ -1,3 +1,12 @@
+# 2026-12-09: C8.12 club messages
+
+Current Phase: Phase 5. C8.12 broadcasts, migration M9 written and not applied.
+Active Story: Club messages on `cursor/c8-12-broadcasts`, stacked on the C8.14 tip (`d48556a`, PR #310). Composer confirms "Send to {n} athletes?" and "{x} need the latest {App}". Athletes read messages on Today and in My coach. Push is the first 80 characters and follows the Messages from {Coach} pref and quiet hours.
+Next Recommended Story: Rebase this branch onto `origin/main` after PR #310 merges. **M9 needs founder yes.** Do not apply it.
+Blockers: PR #310 is not merged, so this branch is not rebased onto main. M9 is not applied. Local SQL suite did not run (no Docker or Postgres).
+Last Validation: iPhone 17 simulator: CoachBroadcastTests 5 passed, 0 failed, 0 skipped. Screenshot test 1 passed (default and AX5 in docs/qa/phase5). Deno coach_notify tests 29 passed, 0 failed, including the broadcast push. `scripts/check_migrations.py --base origin/main`: 0 errors. SQL suite not run locally (no Docker or Postgres).
+Last Updated: 2026-12-09
+
 # 2026-12-09: C8.14 clubs and Plan Mode
 
 Current Phase: Phase 5. C8.14 clubs, migration M11 written and not applied.

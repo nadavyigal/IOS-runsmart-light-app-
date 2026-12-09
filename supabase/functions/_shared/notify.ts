@@ -41,12 +41,17 @@ import {
   sendApnsToAll,
   summarizeOutcomes,
 } from "./apns.ts";
-import { fill, truncateGraphemes } from "./text.ts";
+import { fill, isolate, truncateGraphemes } from "./text.ts";
 
 // Types -----------------------------------------------------------------------------
 
 /** The kinds this pipeline sends one event at a time. */
-export type EventKind = "coachRunFinished" | "coachPainFlag" | "athleteCoachReply" | "athleteCoachNote";
+export type EventKind =
+  | "coachRunFinished"
+  | "coachPainFlag"
+  | "athleteCoachReply"
+  | "athleteCoachNote"
+  | "athleteBroadcast";
 /** The kinds a flush sends. A single held note goes out as a plain athleteCoachNote. */
 export type DigestKind = "coachDigest" | "athleteNotesDigest" | "athleteCoachNote";
 /** C7.6: the 20:00 counts push. One per coach per local day, ref_id = that day. */
@@ -193,6 +198,14 @@ export const EVENT_RULES: Record<EventKind, EventRule> = {
   // T5 has no reply toggle, so replies always notify (quiet hours still apply).
   athleteCoachReply: { pref: null, gate: "sharing", dedupeSeconds: 0, burst: false, side: "coach" },
   athleteCoachNote: { pref: "athlete_coach_note", gate: "link_v2", dedupeSeconds: 0, burst: false, side: "athlete" },
+  // C8.12: the message text, not a note. Quiet hours still hold it. It is not collapsed into notes.
+  athleteBroadcast: {
+    pref: "athlete_broadcasts",
+    gate: "link_v2",
+    dedupeSeconds: 0,
+    burst: false,
+    side: "athlete",
+  },
 };
 
 export function gatePasses(state: LinkState, gate: Gate): boolean {
@@ -322,6 +335,15 @@ export const copy = {
    * C8.16 AC1 (D3): "{Coach} updated your plan · {n} changes". "1 change" is the
    * singular [ASSUMPTION, like "1 flag open" in eveningSummary].
    */
+  /**
+   * C8.12 / D11: the first 80 characters of the message, then isolated.
+   * An empty body is "New message from {Coach}".
+   */
+  broadcast(text: string, coach: string): string {
+    const trimmed = text.trim();
+    if (!trimmed) return fill("New message from {Coach}", { Coach: name(coach, "Your coach") });
+    return isolate(truncateGraphemes(trimmed, 80));
+  },
   planUpdated(coach: string, n: number): string {
     const count = Math.max(1, Math.floor(n));
     const changes = count === 1 ? "1 change" : `${count} changes`;
@@ -375,6 +397,9 @@ export async function notifyOne(event: NotifyEvent, deps: NotifyDeps): Promise<N
   }
 
   if (isQuietTime(prefs, now)) {
+    const payload = compactTarget(event.target);
+    // The flush has to resend the same 80 characters. It is not an APNs target key.
+    if (event.kind === "athleteBroadcast") payload.body = event.body;
     const decision = await deps.store.defer({
       recipientId: event.recipientId,
       athleteId: event.athleteId,
@@ -382,7 +407,7 @@ export async function notifyOne(event: NotifyEvent, deps: NotifyDeps): Promise<N
       kind: event.kind,
       refId: event.refId,
       dedupeSeconds: rule.dedupeSeconds,
-      payload: compactTarget(event.target),
+      payload,
     });
     const result: NotifyResult = decision === "deferred" ? "deferred_quiet" : decision;
     log({ ...base, decision: result });
@@ -509,29 +534,56 @@ export async function flushDeferred(deps: NotifyDeps): Promise<FlushSummary> {
       }
     }
 
-    if (athleteRows.length > 0) {
-      const state = await linkStateFor(athleteRows[0].athlete_id);
+    const broadcastRows = athleteRows.filter((row) => row.kind === "athleteBroadcast");
+    const noteRows = athleteRows.filter((row) => row.kind !== "athleteBroadcast");
+
+    if (noteRows.length > 0) {
+      const state = await linkStateFor(noteRows[0].athlete_id);
       const coachName = state?.coach_name ?? "Your coach";
-      const single = athleteRows.length === 1 ? athleteRows[0] : null;
+      const single = noteRows.length === 1 ? noteRows[0] : null;
       const kind: DigestKind = single ? "athleteCoachNote" : "athleteNotesDigest";
-      const target = single ? stringTarget(single.payload) : { coach_id: athleteRows[0].coach_id };
+      const target = single ? stringTarget(single.payload) : { coach_id: noteRows[0].coach_id };
       const logId = await deps.store.insertLog({
         recipientId,
         athleteId: recipientId,
         kind,
         refId: single?.ref_id ?? null,
-        itemCount: athleteRows.length,
+        itemCount: noteRows.length,
       });
       if (logId) {
         const outcome = await deliverPush(
           recipientId,
-          { kind, body: copy.notes(coachName, athleteRows.length), target },
+          { kind, body: copy.notes(coachName, noteRows.length), target },
           logId,
           deps,
         );
         summary.pushes += 1;
-        log({ event: "flush", kind, items: athleteRows.length, decision: outcome });
+        log({ event: "flush", kind, items: noteRows.length, decision: outcome });
       }
+    }
+
+    for (const row of broadcastRows) {
+      const state = await linkStateFor(row.athlete_id);
+      const stored = row.payload.body;
+      const body = typeof stored === "string" && stored
+        ? stored
+        : copy.broadcast("", state?.coach_name ?? "Your coach");
+      const logId = await deps.store.insertLog({
+        recipientId,
+        athleteId: recipientId,
+        kind: "athleteBroadcast",
+        refId: row.ref_id,
+        itemCount: 1,
+      });
+      if (!logId) continue;
+      const outcome = await deliverPush(
+        recipientId,
+        { kind: "athleteBroadcast", body, target: stringTarget(row.payload) },
+        logId,
+        deps,
+      );
+      summary.pushes += 1;
+      log({ event: "flush", kind: "athleteBroadcast", items: 1, decision: outcome });
     }
   }
 

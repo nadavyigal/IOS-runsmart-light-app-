@@ -87,6 +87,8 @@ nonisolated enum CoachV2Analytics {
         /// C8.15: the athlete's skip or move of a coach-set workout reached the server. `action` is "skip"
         /// or "move". Never the workout, date or coach.
         case athleteChangedCoachWorkout(action: String)
+        /// C8.12: a club message was sent. `recipients` is the confirmed active v2 count. Never the text.
+        case broadcastSent(recipients: Int)
 
         var name: String {
             switch self {
@@ -115,6 +117,7 @@ nonisolated enum CoachV2Analytics {
             case .pushOpened: "push_opened"
             case .coachWorkoutSaved: "coach_workout_saved"
             case .athleteChangedCoachWorkout: "athlete_changed_coach_workout"
+            case .broadcastSent: "broadcast_sent"
             }
         }
 
@@ -158,6 +161,8 @@ nonisolated enum CoachV2Analytics {
                 ["action": .kind(action), "source_before": .kind(sourceBefore), "has_steps": .flag(hasSteps)]
             case .athleteChangedCoachWorkout(let action):
                 ["action": .kind(action)]
+            case .broadcastSent(let recipients):
+                ["recipients": .count(recipients)]
             }
         }
     }

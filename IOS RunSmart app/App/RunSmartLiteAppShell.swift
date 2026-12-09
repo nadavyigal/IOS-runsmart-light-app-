@@ -273,6 +273,7 @@ struct RunSmartLiteAppShell: View {
     @StateObject private var athleteFeedback = AthleteFeedbackStore()
     /// Story 3.3: the one gate every coach element on Today and the Plan reads.
     @StateObject private var coachPresence = CoachPresence()
+    @StateObject private var athleteBroadcasts = AthleteBroadcastsModel()
     @State private var didPresentMorningCheckin = false
     @State private var isShowingLaunch = !RunSmartDemoMode.isEnabled
     @State private var planNotice: RunSmartPlanNotice?
@@ -368,6 +369,7 @@ struct RunSmartLiteAppShell: View {
         .environmentObject(coachLinks)
         .environmentObject(athleteFeedback)
         .environmentObject(coachPresence)
+        .environment(\.athleteBroadcasts, athleteBroadcasts)
         // C7.8: Today's P9 notice reads `coachV2Enabled` from the gate.
         .environmentObject(coachV2Gate)
         .environment(\.coachAssistantActive, assistantContext.linkActive)
@@ -434,9 +436,11 @@ struct RunSmartLiteAppShell: View {
                 athleteFeedback.beginSession(userID: userID)
                 // Feedback loads alongside the link refresh, never behind a slow route upload.
                 async let feedbackLoad: Void = athleteFeedback.load()
+                async let broadcastLoad: Void = athleteBroadcasts.load()
                 await coachLinks.refresh(userID: userID)
                 await (services as? SupabaseRunSmartServices)?.retryCoachRoutes(coachLinks: coachLinks)
                 await feedbackLoad
+                await broadcastLoad
             } else {
                 coachLinks.clear()
                 athleteFeedback.beginSession(userID: nil)
@@ -494,6 +498,7 @@ struct RunSmartLiteAppShell: View {
             }
             if let userID = coachRoleCheckUserID {
                 Task { await athleteFeedback.load() }
+                Task { await athleteBroadcasts.load() }
                 Task {
                     await coachLinks.refresh(userID: userID)
                     await (services as? SupabaseRunSmartServices)?.retryCoachRoutes(coachLinks: coachLinks)

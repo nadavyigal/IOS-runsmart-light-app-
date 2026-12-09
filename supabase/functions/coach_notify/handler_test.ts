@@ -4,6 +4,7 @@ import type { FlagsRpcClient } from "../_shared/flags.ts";
 import type { NotifyDeps } from "../_shared/notify.ts";
 import { defaultPrefs, FakeNotifyStore } from "../_shared/notify_testing.ts";
 import {
+  type BroadcastRow,
   type FeedbackRow,
   type FlagRow,
   handleCoachNotify,
@@ -39,6 +40,7 @@ class FakeSource implements SourceReader {
   flags = new Map<string, FlagRow>();
   notes = new Map<string, FeedbackRow>();
   replies = new Map<string, ReplyRow>();
+  broadcasts = new Map<string, BroadcastRow>();
   run(id: string) {
     return Promise.resolve(this.runs.get(id) ?? null);
   }
@@ -50,6 +52,9 @@ class FakeSource implements SourceReader {
   }
   reply(id: string) {
     return Promise.resolve(this.replies.get(id) ?? null);
+  }
+  broadcast(id: string) {
+    return Promise.resolve(this.broadcasts.get(id) ?? null);
   }
 }
 
@@ -585,6 +590,47 @@ Deno.test("a coach who is also an athlete gets the coach digest and the note dig
       `${FSI}Ron${PDI} left you a note`,
     ].sort(),
   );
+});
+
+Deno.test("C8.12: a broadcast push is the first 80 characters, skips a non-v2 athlete, and holds for quiet hours", async () => {
+  const w = world("2026-11-23T20:00:00Z");
+  const id = uuid("b1b1b1b1");
+  const text = `${"a".repeat(90)} park`;
+  w.source.broadcasts.set(id, {
+    id,
+    coach_id: COACH,
+    text,
+    recipients: [
+      { athlete_id: YONI, link_id: link(YONI), link_v2: true, coach_name: "Dana" },
+      { athlete_id: MAYA, link_id: link(MAYA), link_v2: false, coach_name: "Dana" },
+    ],
+  });
+  const held = await w.call(insert("coach_broadcasts", id));
+  assertEquals(held.body.result, "deferred_quiet");
+  assertEquals(w.sent, []);
+  w.setNow("2026-11-24T12:00:00Z");
+  await w.call(flush);
+  assertEquals(w.sent.length, 1);
+  assertEquals(w.sent[0].message.kind, "athleteBroadcast");
+  assertEquals(w.sent[0].recipient, YONI);
+  const body = w.sent[0].message.body;
+  assert(body.startsWith(FSI), body);
+  assert(body.endsWith(PDI), body);
+  assert(body.includes("…"), body);
+  assert(body.length < text.length);
+  assertSafe(w);
+
+  w.sent.length = 0;
+  w.store.prefsRows.set(YONI, { ...defaultPrefs(YONI, "Asia/Jerusalem"), athlete_broadcasts: false });
+  const off = uuid("b2b2b2b2");
+  w.source.broadcasts.set(off, {
+    id: off,
+    coach_id: COACH,
+    text: "Meet at the park",
+    recipients: [{ athlete_id: YONI, link_id: link(YONI), link_v2: true, coach_name: "Dana" }],
+  });
+  assertEquals((await w.call(insert("coach_broadcasts", off))).body.result, "pref_off");
+  assertEquals(w.sent, []);
 });
 
 Deno.test("the flush leaves held rows of other senders' kinds alone", async () => {

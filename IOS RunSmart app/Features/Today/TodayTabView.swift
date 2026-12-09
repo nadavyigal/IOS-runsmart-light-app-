@@ -93,6 +93,9 @@ struct TodayTabView: View {
                             onRetry: { Task { await refreshCoachWelcome(reload: true) } }
                         )
                     }
+                    if let coachName = coachPresence.coachName {
+                        AthleteBroadcastToday(coachName: coachName)
+                    }
 
                     // Never leave Today blank while the coach builds the plan, and
                     // keep the retry here rather than behind a vanished banner.

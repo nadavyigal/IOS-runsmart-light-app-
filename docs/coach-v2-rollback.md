@@ -289,6 +289,7 @@ Warning carried from v1.3 §3.7: once athletes have coach-published workouts, dr
 | File | Story | Rollback file | Status |
 |---|---|---|---|
 | `20261209140000_coach_groups.sql` (M11) | C8.14 | `supabase/rollback/20261209140000_coach_groups.sql` | written (C8.14 PR); not applied |
+| `20261209130000_coach_broadcasts.sql` (M9) | C8.12 | `supabase/rollback/20261209130000_coach_broadcasts.sql` | written, not applied. **M9 needs founder yes.** |
 
 #### M11: `20261209140000_coach_groups.sql`
 
@@ -299,9 +300,19 @@ Warning carried from v1.3 §3.7: once athletes have coach-published workouts, dr
 5. **After the rollback, the app:** club screens fail load; join consent drops the club line; Plan Mode locks again at the RPC. Default-club invite through Story 1.7 keeps working.
 6. **Verified:** CI runs `supabase/tests/coach_groups.sql` on a throwaway database (migration applied twice, then test).
 
+#### M9: `20261209130000_coach_broadcasts.sql`
+
+1. **Flag to flip first:** none required to apply the file. Pushes still need `coach_v2` and `coach_v2_push`, the same as other coach notifications.
+2. **Safe with the flag off:** yes. The tables stay. Clients that call the RPCs before the file is applied get "function not found" and show no messages.
+3. **Rollback file:** `supabase/rollback/20261209130000_coach_broadcasts.sql`. Restores C7.7's `purge_coach_data_for_deleted_account` and drops the broadcast RPCs. Keeps `coach_broadcasts`, `coach_broadcast_reads` and their rows.
+4. **When not to roll back:** no later migration depends on it yet. Roll this file back before rolling back M11.
+5. **After the rollback, the app:** the composer and the athlete lists get "function not found" and show nothing. A message already on the phone stays until the next refresh.
+6. **Account deletion:** the migration's purge deletes the athlete's reads and the coach's messages. After rollback, deleting a coach still removes messages through the `coach_profiles` cascade, and deleting an athlete still removes their reads when `auth.users` goes.
+7. **Verified:** CI runs `supabase/tests/coach_broadcasts.sql` on a throwaway database (migration applied twice, then test). Not applied to production or staging.
+
 ### Batches D, F and M10
 
-Rows are added when Nadav picks those stories after TF-2. M9 (broadcasts) will be listed here when C8.12 lands.
+Rows are added when Nadav picks those stories after TF-2.
 
 ## 4. Kill-switch drill (TF-1b)
 
