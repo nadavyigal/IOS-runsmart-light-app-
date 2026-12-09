@@ -1,4 +1,18 @@
+# 2026-12-09: C8.9 four-week coach calendar
+
+Current Phase: Phase 5 coach builder.
+Active Story: C8.9 four-week calendar, PR #308. Claude Code took over from Codex; review fixes in, CI rerunning.
+Next Recommended Story: C8.6 after C8.3 is merged on main.
+Last Validation: CoachAthleteDetailTests 19 pass incl. 3 new drop-guard tests; calendar shots regenerated; iPhone 17 sim.
+Last Updated: 2026-12-09
+
 # 2026-12-09: Build 54 device QA checks 0–9 completed
+
+Current Phase: Phase 4 TestFlight re-test on 1.2.8 (54).
+Active Story: C8.9 four-week calendar, PR #308. Claude Code took over from Codex; review fixes in, CI rerunning.
+Next Recommended Story: Merge the duplicate-save fix, ship phase 4 build, then start phase 5 with C8.9.
+Blockers: None.
+Last Validation: AddSheetTests 17/17 pass on iPhone 17 Pro sim, including 2 new duplicate-save tests.
 
 Current Phase: Phase 5, lane A (Claude Code): C8.3, then C8.10 and C8.11.
 Active Story: C8.3 structured steps and repeats; PR #309, two Codex P2 findings fixed, CI rerunning.
