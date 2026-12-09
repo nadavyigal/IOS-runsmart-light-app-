@@ -20,19 +20,19 @@ Status words: **Pass**, **Fail** (gets one fix PR from main with a test), **Bloc
 | Check | Result | Notes |
 |---|---|---|
 | 0. Confirm build 54 on device | **Pass** | `devicectl` → RunSmart `com.runsmart.lite` version 1.2.8, bundle 54. |
-| 1. Athlete Today+Plan: "Build your plan" + "Your coach" | **Blocked** | XCUITest runner failed to initialize UI testing (`SFAuthenticationErrorCodeInternal` / "Unable to Communicate with iPhone"). Device only on `localNetwork` (no USB). See [build54-evidence/00-preflight-and-uitest-block.txt](./build54-evidence/00-preflight-and-uitest-block.txt). |
-| 2. Athlete Add > Log a run (past, 20 min, 3 km) once in history | **Blocked** | Same UITest auth failure; no UI drive possible. |
-| 3. Athlete Build my plan → Today shows workout | **Blocked** | Same UITest auth failure. |
-| 4. Athlete Plan a workout + day-taken on repeat | **Blocked** | Same UITest auth failure. |
-| 5. Coach My plan > Log a run once | **Blocked** | Same UITest auth failure (coach sign-in never reached). |
-| 6. Coach My plan > Plan a workout Hills + day-taken | **Blocked** | Same UITest auth failure. |
-| 7. Coach Athletes > + Add For=athlete on next free day | **Blocked** | Same UITest auth failure. |
-| 8. Smoke Run+Report, background/reopen, still signed in | **Blocked** | Same UITest auth failure. |
-| 9. Concurrent add CI: `athlete_add_own_workout_race` | **Pass** | `pr-checks.yml` does not run on push to `main`. Last PR-checks run that executed the suite succeeded: [run 47888056376](https://github.com/nadavyigal/IOS-runsmart-light-app-/actions/runs/47888056376) (job `athlete_add_own_workout_race`, head `56665980` on main). Later PR-checks runs were docs/release-only and skipped the Supabase matrix. |
+| 1. Athlete Today+Plan: "Build your plan" + "Your coach" | **Blocked** | USB retry still could not start UI testing. Exact error: `com.apple.sharing.authentication` **Code=12** "Timed out waiting for response" / LocalAuthentication Authentication failure. See [01-usb-uitest-retry.txt](./build54-evidence/01-usb-uitest-retry.txt). |
+| 2. Athlete Add > Log a run (past, 20 min, 3 km) once in history | **Blocked** | Same — runner never attached. |
+| 3. Athlete Build my plan → Today shows workout | **Blocked** | Same — runner never attached. |
+| 4. Athlete Plan a workout + day-taken on repeat | **Blocked** | Same — runner never attached. |
+| 5. Coach My plan > Log a run once | **Blocked** | Same — runner never attached. |
+| 6. Coach My plan > Plan a workout Hills + day-taken | **Blocked** | Same — runner never attached. |
+| 7. Coach Athletes > + Add For=athlete on next free day | **Blocked** | Same — runner never attached. |
+| 8. Smoke Run+Report, background/reopen, still signed in | **Blocked** | Same — runner never attached. |
+| 9. Concurrent add CI: `athlete_add_own_workout_race` | **Pass** | [run 47888056376](https://github.com/nadavyigal/IOS-runsmart-light-app-/actions/runs/47888056376) (unchanged). |
 
 ### Failures
 
-None observed in-app (device UI steps did not run). **Blocker:** physical iPhone 13 reachable only over CoreDevice `localNetwork`; XCUITest authentication fails before any `XCUIApplication` interaction. Re-run on USB (or after fixing device UI-testing pairing) to convert Blocked → Pass/Fail. No product fix in this docs PR.
+None observed in-app (UI steps never ran). **Blocker after USB:** UITest init still fails with sharing.authentication **error 12** (timeout). Device was **Locked** when trying to open Settings to verify **Developer → Enable UI Automation** (`Preferences` launch denied: Locked). No product fix in this docs PR.
 
 ## Accounts used
 

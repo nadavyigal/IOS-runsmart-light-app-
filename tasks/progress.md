@@ -1,3 +1,12 @@
+# 2026-12-09: Build 54 USB UITest retry still Blocked
+
+Current Phase: Phase 4 TestFlight re-test on 1.2.8 (54).
+Active Story: iPhone 13 USB re-run of checks 1–8; UITest init still fails.
+Next Recommended Story: Unlock iPhone 13, turn on Settings > Developer > Enable UI Automation, unlock once, re-run XCUITest.
+Blockers: sharing.authentication Code=12 Timed out waiting for response; device Locked so Enable UI Automation could not be verified.
+Last Validation: transportType=wired; build 54 still installed; Preferences launch Locked; UITest twice failed before attach.
+Last Updated: 2026-12-09
+
 # 2026-12-09: Build 54 one-phone QA attempt (iPhone 13)
 
 Current Phase: Phase 4 TestFlight re-test on 1.2.8 (54).
