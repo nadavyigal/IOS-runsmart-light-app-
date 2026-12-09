@@ -1,3 +1,12 @@
+# 2026-12-09: C8.10 templates and M8 written (draft PR)
+
+Current Phase: Phase 5, lane A (Claude Code): C8.3, then C8.10 and C8.11.
+Active Story: C8.10 templates; M8 written, not applied; draft PR on feat/c8.10-templates (stacked on C8.3 #309).
+Next Recommended Story: Founder yes to apply M8; rebase C8.10 on main after #309 merges; then C8.11 assign.
+Blockers: M8 needs its own founder yes. C8.10 must rebase after #309 merges.
+Last Validation: 215 coach tests pass incl. 22 new template tests; M8 SQL suite PASS on local supabase/postgres; B8 shots read.
+Last Updated: 2026-12-09
+
 # 2026-12-09: Build 54 device QA checks 0–9 completed
 
 Current Phase: Phase 5, lane A (Claude Code): C8.3, then C8.10 and C8.11.

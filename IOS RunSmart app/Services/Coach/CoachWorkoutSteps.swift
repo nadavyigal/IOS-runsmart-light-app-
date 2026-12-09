@@ -613,8 +613,12 @@ nonisolated enum CoachStepsCopy {
     static let moveUp = "Move up"
     static let moveDown = "Move down"
 
+    /// C8.10: a template has no athlete yet.
+    static let athletesSee = "Athletes see:"
+
     static func athleteSees(_ athlete: String) -> String {
-        BidiText.fill("{Athlete} sees:", ["Athlete": athlete])
+        guard !athlete.isEmpty else { return athletesSee }
+        return BidiText.fill("{Athlete} sees:", ["Athlete": athlete])
     }
 }
 

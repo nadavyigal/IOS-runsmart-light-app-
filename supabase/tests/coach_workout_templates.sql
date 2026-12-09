@@ -429,6 +429,10 @@ select pg_temp.expect_text(
   public.coach_assign_workout(array['bbbbbbbb-0000-4000-8000-00000000000b']::uuid[], current_date - 3,
     null, 'easy', 5) -> 'skipped' -> 0 ->> 'reason',
   'past_day', 'assign to a past day is skipped');
+select pg_temp.expect_text(
+  public.coach_assign_workout(array['bbbbbbbb-0000-4000-8000-00000000000b']::uuid[], current_date + 400,
+    null, 'easy', 5) -> 'skipped' -> 0 ->> 'reason',
+  'too_far', 'assign more than a year out is skipped');
 reset role;
 
 -- Account deletion purges templates --------------------------------------------------

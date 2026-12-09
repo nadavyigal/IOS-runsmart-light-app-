@@ -10,6 +10,8 @@ struct CoachTabView: View {
     @State private var showsWelcomeHint = false
     /// C7.14: T5, the coach's notification settings.
     @State private var showsNotifications = false
+    /// C8.10: B8 templates. v2 only.
+    @State private var showsTemplates = false
     /// The coach's own name (`coach_profiles.display_name`), read with the welcome settings.
     /// nil until loaded; "" when the coach has no real name yet.
     @State private var coachName: String?
@@ -156,6 +158,9 @@ struct CoachTabView: View {
         .sheet(isPresented: $showsNotifications) {
             CoachNotificationSettingsView()
         }
+        .sheet(isPresented: $showsTemplates) {
+            CoachTemplatesView(model: CoachTemplatesModel())
+        }
         .sheet(isPresented: $showsNameEditor) {
             CoachDisplayNameSheet(currentName: coachName) { saved in coachName = saved }
         }
@@ -187,6 +192,9 @@ struct CoachTabView: View {
                 // C7.14 (T5): v2 only. Flag-off keeps the 1.2.6 menu.
                 if athletes.coachV2 == .on {
                     Button(NotificationSettingsCopy.title) { showsNotifications = true }
+                    // C8.10 (B8): templates are a v2 coach tool.
+                    Button(CoachTemplateCopy.title) { showsTemplates = true }
+                        .accessibilityIdentifier("coach-tab-templates")
                 }
             } label: {
                 Image(systemName: "ellipsis.circle")

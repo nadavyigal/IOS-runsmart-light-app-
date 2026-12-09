@@ -50,6 +50,7 @@
 --                          allowlist). The client shows "needs the latest app".
 --     no_plan              no active plan
 --     past_day             p_date is before that athlete's today
+--     too_far              p_date is more than 366 days after that athlete's today
 --     has_coach_workout    the day already has a coach workout (any source
 --                          other than 'ai', or a locked row)
 --     already_ran          the day's workout is completed, or the athlete has
@@ -356,7 +357,9 @@ begin
       continue;
     end if;
     if p_date > v_today + 366 then
-      raise exception 'invalid_workout' using errcode = '22023', detail = 'date';
+      -- Per athlete (time zones differ), so a skip, not an abort of everyone's add.
+      v_skipped := v_skipped || jsonb_build_object('athlete_id', v_athlete, 'reason', 'too_far');
+      continue;
     end if;
 
     -- Lock 4 (key 61): one writer per plan-day, shared with every coach write.

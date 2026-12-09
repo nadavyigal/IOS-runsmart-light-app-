@@ -451,7 +451,7 @@ nonisolated struct CoachWorkoutPlanKey: Equatable, Codable, Sendable {
 }
 
 nonisolated enum CoachWorkoutField: String, Hashable, Sendable {
-    case date, target, pace, note, steps
+    case date, target, pace, note, steps, name
 }
 
 nonisolated enum CoachWorkoutFormat {
