@@ -92,6 +92,71 @@ final class CoachAthleteDetailTests: XCTestCase {
         XCTAssertEqual(monday.previous.days.map(\.iso), ["2026-11-09"] + (10...15).map { "2026-11-\($0)" })
     }
 
+    func testFourWeekCalendarStartsOnRegionBoundaryAndIncludesTheLastSaturday() async throws {
+        let last = try workout(date: "2026-12-12")
+        let outside = try workout(date: "2026-12-13")
+        let plan = CoachPlanSummary(id: last.planID, athleteID: athlete, title: "10K",
+                                    startDate: "2026-11-15", endDate: "2026-12-12",
+                                    targetDistance: 10, targetTime: nil)
+        let service = MockCoachReadService(
+            athletes: [CoachAthleteSummary(athleteID: athlete, displayName: "Yoni", linkedAt: now, hasActivePlan: true)],
+            plans: [athlete: [plan]], workoutResults: [last, outside]
+        )
+        let model = CoachAthleteDetailModel(athleteID: athlete, service: service, coachV2: true)
+        await model.load(now: now, locale: Locale(identifier: "he_IL"), timeZone: .gmt)
+        XCTAssertEqual(model.planEndISO, "2026-12-12")
+        XCTAssertEqual(model.calendarWeeks.compactMap { $0.days.first?.iso },
+                       ["2026-11-15", "2026-11-22", "2026-11-29", "2026-12-06"])
+        XCTAssertEqual(model.calendarWeeks.flatMap(\.days).count, 28)
+        XCTAssertEqual(model.calendarWeeks.last?.days.last?.workouts.map(\.id), [last.id])
+        XCTAssertEqual(model.previous?.days.first?.iso, "2026-11-08")
+    }
+
+    func testCalendarProjectsHeldMoveAcrossWeeksAndUndoRestoresIt() async throws {
+        let source = try workout(date: "2026-11-20")
+        let service = MockCoachReadService(
+            athletes: [CoachAthleteSummary(athleteID: athlete, displayName: "Yoni", linkedAt: now, hasActivePlan: true)],
+            workoutResults: [source]
+        )
+        let model = CoachAthleteDetailModel(athleteID: athlete, service: service, coachV2: true)
+        await model.load(now: now, locale: Locale(identifier: "en_US"), timeZone: .gmt)
+        let target = "2026-12-12"
+        model.show(held: [.move(source, toISO: target)])
+        let days = model.calendarWeeks.flatMap(\.days)
+        XCTAssertEqual(days.first { $0.iso == source.scheduledDate }?.workouts.count, 0)
+        XCTAssertEqual(days.first { $0.iso == target }?.workouts.first?.id, source.id)
+        model.show(held: [])
+        XCTAssertEqual(model.calendarWeeks.first?.days.first { $0.iso == source.scheduledDate }?.workouts.first?.id, source.id)
+    }
+
+    func testCalendarAndDayDetailShareOccupiedAndReadOnlyMoveRules() throws {
+        var mover = try workout(date: "2026-11-20")
+        mover.coachRevision = 2
+        var occupant = try workout(date: "2026-11-22")
+        occupant.coachRevision = 1
+        var completed = try workout(date: "2026-11-23", completed: true)
+        completed.coachRevision = 1
+        var held: [CoachWorkoutChange] = []
+        var conflict: CoachMoveConflict?
+        let actions = CoachWorkoutActionsContext(
+            athleteName: "Yoni", calendar: week.calendar, today: now, isGroupPlan: false,
+            upcoming: [mover, occupant, completed], isHeld: { _ in false },
+            hold: { change, _ in held.append(change) }, reload: { _ in nil }, onEdited: { _ in }
+        )
+
+        func pick(_ date: String) -> String? {
+            actions.pickMove(mover, iso: date, onHold: actions.hold, onOccupied: { conflict = $0 })
+        }
+        XCTAssertEqual(pick("2026-11-17"), CoachWorkoutCopy.dateTaken)
+        XCTAssertEqual(pick("2026-11-23"), CoachWorkoutCopy.dateTaken)
+        XCTAssertTrue(held.isEmpty)
+        XCTAssertNil(pick("2026-11-22"))
+        XCTAssertEqual(conflict?.occupant.id, occupant.id)
+        XCTAssertTrue(held.isEmpty, "B6 waits for the coach to choose Replace")
+        XCTAssertNil(pick("2026-11-21"))
+        XCTAssertEqual(held, [.move(mover, toISO: "2026-11-21")])
+    }
+
     func testFormattingAndSpokenSentence() throws {
         func plain(_ text: String?) -> String? {
             text?.replacingOccurrences(of: "\u{2068}", with: "").replacingOccurrences(of: "\u{2069}", with: "")
@@ -236,6 +301,24 @@ final class CoachAthleteDetailTests: XCTestCase {
         XCTAssertEqual(monday.notCountedRuns.map(\.id), [1])
     }
 
+    func testCalendarShowsStoredCompletionOnlyWhenNoLinkedRunWasRead() throws {
+        let excluded = UUID()
+        let historyUnavailable = UUID()
+        let workouts = try [
+            workout(excluded, date: "2026-11-16", completed: true),
+            workout(historyUnavailable, date: "2026-11-17", completed: true)
+        ]
+        // The short run can land on a different calendar day from its workout.
+        let short = try run(1, on: "2026-11-17", linkedTo: excluded, distance: 0.1, seconds: 20)
+        let weeks = CoachAthleteDays.calendarWeeks(
+            workouts: workouts, runs: [short], now: now, week: week, showsStoredCompletion: true
+        )
+        let days = weeks.flatMap(\.days)
+        XCTAssertEqual(days.first { $0.iso == "2026-11-16" }?.marker, .missed)
+        XCTAssertEqual(days.first { $0.iso == "2026-11-17" }?.marker, .done)
+        XCTAssertEqual(days.first { $0.iso == "2026-11-17" }?.notCountedRuns.map(\.id), [1])
+    }
+
     func testDayCellNamesTheWorkoutOrOffersAdd() throws {
         let result = CoachAthleteDays.weeks(
             workouts: try [workout(date: "2026-11-16", type: "long"), workout(date: "2026-11-17", type: "race-pace")],
@@ -257,5 +340,30 @@ final class CoachAthleteDetailTests: XCTestCase {
         XCTAssertFalse(onWeek.showsChips)
         XCTAssertEqual(onWeek.initial, .week("2026-11-16"))
         XCTAssertTrue(CoachFeedbackRequest.onWeek("2026-11-16").showsChips)
+    }
+
+    // MARK: C8.9 calendar drop and move guards (run in CI; the smoke test is opt-in)
+
+    func testCalendarPastDayTakesTheDropOnlyToExplain() {
+        let guards = CoachCalendarGuards(todayISO: "2026-11-18", planEndISO: "2026-12-06")
+        XCTAssertTrue(guards.receivesDrop("2026-11-17", canReceiveMove: false))
+        XCTAssertEqual(guards.blockedMove(to: "2026-11-17", waiting: false, planEndLabel: "Plan ends 6 Dec"),
+                       "Can't move to a past day")
+    }
+
+    func testCalendarBlocksMovesPastThePlanEnd() {
+        let guards = CoachCalendarGuards(todayISO: "2026-11-18", planEndISO: "2026-12-03")
+        XCTAssertFalse(guards.isAfterPlanEnd("2026-12-03"), "the last plan day still takes workouts")
+        XCTAssertTrue(guards.isAfterPlanEnd("2026-12-04"), "a day later in the same week does not")
+        XCTAssertEqual(guards.blockedMove(to: "2026-12-04", waiting: false, planEndLabel: "Plan ends 3 Dec"),
+                       "Plan ends 3 Dec")
+        XCTAssertFalse(guards.receivesDrop("2026-12-04", canReceiveMove: false))
+    }
+
+    func testCalendarBlocksADayWaitingToSync() {
+        let guards = CoachCalendarGuards(todayISO: "2026-11-18", planEndISO: nil)
+        XCTAssertEqual(guards.blockedMove(to: "2026-11-20", waiting: true, planEndLabel: nil), CoachWorkoutCopy.dateTaken)
+        XCTAssertNil(guards.blockedMove(to: "2026-11-20", waiting: false, planEndLabel: nil))
+        XCTAssertFalse(guards.isAfterPlanEnd("2027-06-01"), "no plan end means no limit")
     }
 }
