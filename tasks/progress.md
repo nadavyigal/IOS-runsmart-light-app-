@@ -1,10 +1,10 @@
 # 2026-12-09: Build 54 device QA checks 0–9 completed
 
 Current Phase: Phase 4 TestFlight re-test on 1.2.8 (54).
-Active Story: PR #304 reviewed; checks 4-7 relabelled runner-Blocked, no app bug proven.
-Next Recommended Story: Verify Add save, day-taken and For=athlete on device as the coach (already signed in), then merge #304.
-Blockers: Device automation unreliable; 3 Add checks still unverified on a device.
-Last Validation: Screenshots plus production sign-in times: final run was the coach; athlete plan built 10:13.
+Active Story: Build 54 QA done: all checks Pass except Log a run duplicate on second Save tap.
+Next Recommended Story: Fix PR: disable Log a run Save after success until a field changes, with unit test.
+Blockers: None. Phase 4 ships after the duplicate-save fix lands.
+Last Validation: Founder iPhone 13 by hand: Plan save, day-taken, For picker Pass; runs 1443/1444 duplicate.
 Last Updated: 2026-12-09
 
 # 2026-12-09: Build 54 athlete sign-in still fails in XCUITest
