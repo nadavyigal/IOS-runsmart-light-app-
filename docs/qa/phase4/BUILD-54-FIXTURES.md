@@ -11,9 +11,9 @@ Phones: coach = iPhone 17; athlete = iPhone 13; never iPhone (77). Bundle `com.r
 | Fixture | Ready? | Notes |
 |---|---|---|
 | Coach with personal plan + linked athletes | yes Checked 2026-12-08: coach "Nadav", individual, 1 active plan, 2 active athletes. |
-| Fresh coach with no personal plan and no athletes | yes Created 2026-12-09: account `+coachfresh`, name "Test Coach", plan_mode unset, onboarding plan switched off (is_active false), no athletes. |
+| Fresh coach with no personal plan and no athletes | Account `+coachfresh` created 2026-12-09 but its sign-in fails; founder skipped it 2026-12-09. `+coachblank` (no plan, no plan mode) covers the no-plan Today, Athletes and Profile plan setup checks. Only the zero-roster copy (**No athletes yet**) is Blocked. |
 | Athlete with an active plan (linked to the coach above) | yes Checked 2026-12-08: linked athlete `cdb42c40` has an active plan. |
-| Coached athlete with no plan | after join Account `+athletenoplan` created 2026-12-09, onboarding plan switched off. Founder joins the blank-name coach with its invite code in the app. After the Your coach check, give that coach a name to cover the named case. |
+| Coached athlete with no plan | Account `+athletenoplan`, plan switched off, linked to `+coachblank` by SQL on 2026-12-09 (same row `join_coach_v2` writes, consent version 2). After the Your coach check, give that coach a name to cover the named case. |
 | Uncoached athlete with no plan | yes 16 such accounts exist (2026-12-08); `+athletenoplan` also qualifies before it joins. |
 | Blank-name coach fixture | yes Created 2026-12-09: account `+coachblank`, display_name empty, onboarding plan switched off. |
 
