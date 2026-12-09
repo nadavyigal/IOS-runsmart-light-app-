@@ -20,8 +20,9 @@
 --   * One open draft per athlete; a new save replaces it. Discard deletes it.
 --   * Save errors: v2_unavailable, link_inactive, not_coach, ai_paused, bad plan and
 --     bad workouts; none of them writes anything.
---   * Cap: the configurable daily cap stops the next save (ai_draft_cap_reached),
---     coach_ai_draft_quota reports used / limit / remaining, per coach.
+--   * Cap: the configurable daily cap stops the next reserve (ai_draft_cap_reached);
+--     coach_ai_draft_quota reports used / limit / remaining, per coach. Saves do not
+--     re-count; coach_plan_draft reserves before the model runs.
 --   * Publish: stale revision, link inactive, v2_unavailable, empty version.
 --     INV-3: a failure mid-publish (a trigger that raises on the third workout)
 --     leaves the athlete's rows byte-identical and the draft and queue row as
@@ -286,7 +287,8 @@ begin
 
   for f in
     select unnest(array[
-      'public.coach_ai_draft_quota()', 'public.coach_get_plan_version(uuid)',
+      'public.coach_ai_draft_quota()', 'public.coach_reserve_ai_draft_attempt()',
+      'public.coach_get_plan_version(uuid)',
       'public.coach_get_open_draft(uuid)', 'public.coach_discard_plan_version(uuid)',
       'public.coach_save_ai_plan_draft(uuid,jsonb,jsonb)', 'public.coach_publish_plan_version(uuid,integer)'
     ])::regprocedure as fn
@@ -337,6 +339,7 @@ select set_config('test.events', (select count(*) from public.coach_athlete_even
 
 set local role authenticated;
 select pg_temp.act_as('aaaaaaaa-0000-4000-8000-00000000000a');
+select public.coach_reserve_ai_draft_attempt();
 select set_config('test.r1', public.coach_save_ai_plan_draft('bbbbbbbb-0000-4000-8000-00000000000b',
   pg_temp.plan_json('AI 10K', current_date - 1), pg_temp.wjson(current_date - 1, array[0, 1, 3, 5, 9]))::text, true);
 reset role;
@@ -383,6 +386,7 @@ end $$;
 -- One open draft: a second save replaces the first.
 set local role authenticated;
 select pg_temp.act_as('aaaaaaaa-0000-4000-8000-00000000000a');
+select public.coach_reserve_ai_draft_attempt();
 select set_config('test.r2', public.coach_save_ai_plan_draft('bbbbbbbb-0000-4000-8000-00000000000b',
   pg_temp.plan_json('AI 10K', current_date - 1), pg_temp.wjson(current_date - 1, array[0, 1, 3, 5, 9]))::text, true);
 select set_config('test.d2', current_setting('test.r2')::jsonb ->> 'version_id', true);
@@ -552,7 +556,9 @@ select pg_temp.expect_error_msg(
   '22023', 'invalid_plan', 'start date a month ago');
 select pg_temp.expect_error_msg(
   $q$select public.coach_save_ai_plan_draft('bbbbbbbb-0000-4000-8000-00000000000b',
-     pg_temp.plan_json('Long', current_date), pg_temp.wjson(current_date, array[0, 120]))$q$,
+     jsonb_build_object('title', 'Long', 'start_date', current_date, 'total_weeks', 17,
+                        'target_distance', 10, 'training_days_per_week', 4),
+     pg_temp.wjson(current_date, array[0]))$q$,
   '22023', 'invalid_plan', 'plan longer than 16 weeks');
 reset role;
 
@@ -602,12 +608,12 @@ set local role authenticated;
 select pg_temp.act_as('aaaaaaaa-0000-4000-8000-00000000000a');
 select pg_temp.expect_text((public.coach_ai_draft_quota() - 'day')::text,
   '{"used": 2, "limit": 3, "remaining": 1}'::jsonb::text, 'quota before the last draft');
+select public.coach_reserve_ai_draft_attempt();
 select public.coach_save_ai_plan_draft('eeeeeeee-0000-4000-8000-00000000000e',
   pg_temp.plan_json('E plan', current_date), pg_temp.wjson(current_date, array[0, 2, 4]));
 select pg_temp.expect_error_msg(
-  $q$select public.coach_save_ai_plan_draft('ffffffff-0000-4000-8000-00000000000f',
-     pg_temp.plan_json('F plan', current_date), pg_temp.wjson(current_date, array[0]))$q$,
-  'P0001', 'ai_draft_cap_reached', 'save over the cap');
+  $q$select public.coach_reserve_ai_draft_attempt()$q$,
+  'P0001', 'ai_draft_cap_reached', 'reserve over the cap');
 select pg_temp.expect_text((public.coach_ai_draft_quota() - 'day')::text,
   '{"used": 3, "limit": 3, "remaining": 0}'::jsonb::text, 'quota at the cap');
 select pg_temp.act_as('cccccccc-0000-4000-8000-00000000000c');
@@ -742,7 +748,7 @@ begin
                     where id = v_plan and is_active and coach_published
                       and coach_id = 'aaaaaaaa-0000-4000-8000-00000000000a'
                       and profile_id = 'bbbbbbbb-0000-4000-8000-00000000000b'
-                      and title = 'AI 10K' and start_date = current_date - 1 and end_date = current_date + 8
+                      and title = 'AI 10K' and start_date = current_date - 1 and end_date = current_date + 26
                       and total_weeks = 4 and target_distance = 10 and training_days_per_week = 4)
      or not exists (select 1 from public.plans
                     where id = 'b1000000-0000-4000-8000-0000000000b1' and not is_active and not coach_published) then

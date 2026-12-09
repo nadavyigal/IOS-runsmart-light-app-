@@ -2,14 +2,15 @@
 // parameters below are the contract this function assumes:
 //
 //   link_is_v2(p_coach, p_athlete)            existing; service role (the v2 gate)
-//   coach_ai_draft_quota()                    caller's drafts today: used / limit / remaining
+//   coach_ai_draft_quota()                    caller's attempts today: used / limit / remaining
+//   coach_reserve_ai_draft_attempt()          spend one attempt before the model runs
 //   coach_get_open_draft(p_athlete)           the open draft's version id, or nothing
 //   coach_save_ai_plan_draft(p_athlete, p_inputs, p_workouts)
 //                                             one transaction: inserts one coach_plan_versions
 //                                             row (status 'draft', origin 'ai') and its workouts,
-//                                             re-checks the gate, the cap and one open draft per
-//                                             athlete; returns the version id. Never writes
-//                                             plans or workouts (INV-2).
+//                                             re-checks the gate and one open draft per athlete;
+//                                             returns the version id. Does not re-count the cap.
+//                                             Never writes plans or workouts (INV-2).
 //
 // The coach RPCs run with the coach's JWT so auth.uid() is the coach, like every other
 // coach write. Only link_is_v2 uses the service role (it is not granted to clients).
@@ -20,6 +21,7 @@ import type { DraftWorkoutRow } from "./structure.ts";
 export const DRAFT_RPC = {
   linkIsV2: "link_is_v2",
   quota: "coach_ai_draft_quota",
+  reserve: "coach_reserve_ai_draft_attempt",
   openDraft: "coach_get_open_draft",
   save: "coach_save_ai_plan_draft",
 } as const;
@@ -39,6 +41,8 @@ export class DraftStoreError extends Error {
 export interface DraftStore {
   isCoachV2(coachId: string, athleteId: string): Promise<boolean>;
   quota(): Promise<DraftQuota>;
+  /** Spend one attempt. Counts even when generation later fails. */
+  reserve(): Promise<DraftQuota>;
   openDraft(athleteId: string): Promise<string | null>;
   save(inputs: DraftInputs, workouts: DraftWorkoutRow[]): Promise<string>;
 }
@@ -92,6 +96,13 @@ export function supabaseDraftStore(user: RpcClient, admin: RpcClient): DraftStor
       if (error) throw storeError(error);
       const quota = parseQuota(data);
       if (!quota) throw new DraftStoreError("failed", "quota: unexpected shape");
+      return quota;
+    },
+    async reserve() {
+      const { data, error } = await user.rpc(DRAFT_RPC.reserve);
+      if (error) throw storeError(error);
+      const quota = parseQuota(data);
+      if (!quota) throw new DraftStoreError("failed", "reserve: unexpected shape");
       return quota;
     },
     async openDraft(athleteId) {

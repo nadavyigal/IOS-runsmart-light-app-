@@ -2,8 +2,8 @@
 -- versions (drafts), the AI draft cap, publish, and draft deletion at link end.
 -- M7, Batch D.
 --
--- File name: 20261209150000 sorts after Batch E's open files (M11 20261209120000,
--- M8 20261209130000, M9 20261209140000). Renamed from 20261209110000 so
+-- File name: 20261209150000 sorts after Batch E (M8 20261209130000,
+-- M11 20261209140000, M9 20261209145000). Renamed from 20261209110000 so
 -- check_migrations.py accepts it once M11 lands on main.
 --
 -- Do not apply this to production from the app PR. M7 needs its own founder yes.
@@ -34,11 +34,12 @@
 --                                columns persistGeneratedPlan writes. One per day.
 --   runtime_settings             integer settings next to runtime_flags. Seeded
 --                                with coach_ai_draft_daily_cap = 5. No client access.
---   coach_ai_draft_usage         AI drafts saved per coach per UTC day (the cap
---                                counter). No client access.
+--   coach_ai_draft_usage         AI draft attempts per coach per UTC day (the
+--                                cap counter). No client access.
 --   workouts.published_version_id   gets its foreign key (ON DELETE SET NULL).
 --   coach_ai_draft_daily_cap()   internal. The cap (runtime_settings, else 5).
 --   coach_ai_draft_quota()       coach: {used, limit, remaining, day} for today.
+--   coach_reserve_ai_draft_attempt()  coach: spend one attempt before generation.
 --   coach_get_plan_version(id)   coach: one own version (its columns plus
 --                                "workouts").
 --   coach_get_open_draft(athlete)   coach: the open draft id, or null.
@@ -46,7 +47,7 @@
 --   coach_save_ai_plan_draft(athlete, inputs, workouts)   called by coach_plan_draft
 --                                with the coach's JWT after generation. Replaces
 --                                the open draft (origin ai). Writes only the two
---                                version tables and the usage counter (INV-2).
+--                                version tables (INV-2); does not re-count the cap.
 --   coach_publish_plan_version(id, revision)   C8.7's publish, one transaction.
 --   end_coach_link               create or replace (v3). M6b's body plus: delete
 --                                that coach's drafts for that athlete (D14, FR-5).
@@ -258,7 +259,7 @@ $$;
 -- Coach RPCs: reads ----------------------------------------------------------------
 
 -- The signed-in coach's AI draft count for today (UTC), for D1's "{k} of {N} AI
--- drafts left today". coach_plan_draft calls it before spending on generation.
+-- drafts left today". Counts attempts (reserves), not only saved drafts.
 create or replace function public.coach_ai_draft_quota()
 returns jsonb
 language plpgsql
@@ -279,6 +280,59 @@ begin
   from public.coach_ai_draft_usage u
   where u.coach_id = v_uid and u.day = v_day;
   v_used := coalesce(v_used, 0);
+  return jsonb_build_object(
+    'used', v_used,
+    'limit', v_cap,
+    'remaining', greatest(v_cap - v_used, 0),
+    'day', v_day
+  );
+end;
+$$;
+
+-- Reserve one attempt before the model runs. Counts against the daily cap even
+-- when generation fails or the plan is rejected. Not released on failure.
+-- coach_plan_draft calls this; coach_save_ai_plan_draft does not count again.
+create or replace function public.coach_reserve_ai_draft_attempt()
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid := auth.uid();
+  v_day date := (now() at time zone 'UTC')::date;
+  v_cap integer;
+  v_used integer;
+begin
+  if v_uid is null then
+    raise exception 'not authenticated' using errcode = '42501';
+  end if;
+  perform 1 from auth.users u where u.id = v_uid for key share of u;
+  if not exists (select 1 from public.coach_profiles c where c.user_id = v_uid) then
+    raise exception 'not_coach' using errcode = '42501';
+  end if;
+  if not coalesce((select f.enabled from public.runtime_flags f where f.key = 'coach_v2'), false) then
+    raise exception 'v2_unavailable' using errcode = 'P0001';
+  end if;
+  if not coalesce((select f.enabled from public.runtime_flags f where f.key = 'coach_v2_ai'), false) then
+    raise exception 'ai_paused' using errcode = 'P0001';
+  end if;
+
+  perform pg_advisory_xact_lock(hashtextextended(v_uid::text, 72));
+
+  v_cap := public.coach_ai_draft_daily_cap();
+  if v_cap < 1 then
+    raise exception 'ai_draft_cap_reached' using errcode = 'P0001', detail = v_cap::text;
+  end if;
+  insert into public.coach_ai_draft_usage as u (coach_id, day, used)
+  values (v_uid, v_day, 1)
+  on conflict (coach_id, day) do update
+    set used = u.used + 1
+    where u.used < v_cap
+  returning u.used into v_used;
+  if not found then
+    raise exception 'ai_draft_cap_reached' using errcode = 'P0001', detail = v_cap::text;
+  end if;
   return jsonb_build_object(
     'used', v_used,
     'limit', v_cap,
@@ -544,19 +598,13 @@ begin
   -- Lock 1b: one draft writer per (coach, athlete) at a time.
   perform pg_advisory_xact_lock(hashtextextended(v_uid::text || p_athlete::text, 71));
 
+  -- Cap is spent by coach_reserve_ai_draft_attempt (attempts, not saves). Report
+  -- the current attempt count; do not increment again here.
   v_cap := public.coach_ai_draft_daily_cap();
-  if v_cap < 1 then
-    raise exception 'ai_draft_cap_reached' using errcode = 'P0001', detail = v_cap::text;
-  end if;
-  insert into public.coach_ai_draft_usage as u (coach_id, day, used)
-  values (v_uid, v_day, 1)
-  on conflict (coach_id, day) do update
-    set used = u.used + 1
-    where u.used < v_cap
-  returning u.used into v_used;
-  if not found then
-    raise exception 'ai_draft_cap_reached' using errcode = 'P0001', detail = v_cap::text;
-  end if;
+  select u.used into v_used
+  from public.coach_ai_draft_usage u
+  where u.coach_id = v_uid and u.day = v_day;
+  v_used := coalesce(v_used, 0);
 
   delete from public.coach_plan_versions v
   where v.coach_id = v_uid and v.athlete_id = p_athlete and v.status = 'draft'
@@ -975,6 +1023,9 @@ $$;
 
 revoke all on function public.coach_ai_draft_quota() from public, anon;
 grant execute on function public.coach_ai_draft_quota() to authenticated;
+
+revoke all on function public.coach_reserve_ai_draft_attempt() from public, anon;
+grant execute on function public.coach_reserve_ai_draft_attempt() to authenticated;
 
 revoke all on function public.coach_get_plan_version(uuid) from public, anon;
 grant execute on function public.coach_get_plan_version(uuid) to authenticated;

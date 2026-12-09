@@ -32,6 +32,7 @@ class FakeStore implements DraftStore {
   open: string | null = null;
   saved: { inputs: DraftInputs; workouts: DraftWorkoutRow[] }[] = [];
   saveError: DraftStoreError | null = null;
+  reserveError: DraftStoreError | null = null;
   calls: string[] = [];
 
   isCoachV2(coach: string, athlete: string) {
@@ -40,6 +41,12 @@ class FakeStore implements DraftStore {
   }
   quota() {
     this.calls.push("quota");
+    return Promise.resolve({ used: this.used, limit: this.limit });
+  }
+  reserve() {
+    this.calls.push("reserve");
+    if (this.reserveError) return Promise.reject(this.reserveError);
+    this.used += 1;
     return Promise.resolve({ used: this.used, limit: this.limit });
   }
   openDraft() {
@@ -101,7 +108,7 @@ Deno.test("a draft is validated and saved once, with the quota after it", async 
   });
   assertEquals(store.saved.length, 1);
   assertEquals(store.saved[0].workouts[1].workout_structure?.source, "ai");
-  assertEquals(store.calls, [`gate:${COACH}:${ATHLETE}`, "quota", "open", "save"]);
+  assertEquals(store.calls, [`gate:${COACH}:${ATHLETE}`, "quota", "open", "reserve", "save"]);
 });
 
 for (const off of [{ coach_v2: false, coach_v2_ai: true }, { coach_v2: true, coach_v2_ai: false }]) {
@@ -185,12 +192,14 @@ Deno.test("an open draft answers 409 with its id (Open it / Start over)", async 
   assertEquals(prompts, []);
 });
 
-Deno.test("a model failure saves nothing", async () => {
+Deno.test("a model failure saves nothing but still spends the attempt", async () => {
   const { deps, store, logs } = setup({ generate: () => Promise.reject(new Error("timeout")) });
   const response = await handlePlanDraft(post(), deps);
   assertEquals(response.status, 502);
   assertEquals((await response.json()).error, "draft_failed");
+  assert(store.calls.includes("reserve"));
   assertFalse(store.calls.includes("save"));
+  assertEquals(store.used, 1);
   assert(logs.some((line) => line.reason === "generator"));
 });
 
@@ -199,25 +208,33 @@ Deno.test("an invalid plan saves nothing and logs only the reason, never the pla
   const { deps, store, logs } = setup({ generate: () => Promise.resolve(bad) });
   const response = await handlePlanDraft(post(), deps);
   assertEquals(response.status, 502);
+  assert(store.calls.includes("reserve"));
   assertFalse(store.calls.includes("save"));
+  assertEquals(store.used, 1);
   const line = logs.find((entry) => entry.reason === "invalid_plan");
   assert(line);
   assertFalse(JSON.stringify(line).includes("Easy."));
 });
 
-Deno.test("no OpenAI key: draft_failed, nothing saved", async () => {
+Deno.test("no OpenAI key: draft_failed, nothing reserved or saved", async () => {
   const { deps, store } = setup({ generate: null });
   assertEquals((await handlePlanDraft(post(), deps)).status, 502);
+  assertFalse(store.calls.includes("reserve"));
   assertFalse(store.calls.includes("save"));
 });
 
-Deno.test("RPC refusals at save map to their answers", async () => {
+Deno.test("RPC refusals at reserve or save map to their answers", async () => {
   for (const [code, status] of [["cap_reached", 429], ["open_draft_exists", 409], ["link_inactive", 403], ["failed", 502]] as const) {
     const store = new FakeStore();
     store.saveError = new DraftStoreError(code);
     const { deps } = setup({}, store);
     assertEquals((await handlePlanDraft(post(), deps)).status, status, code);
   }
+  const reserved = new FakeStore();
+  reserved.reserveError = new DraftStoreError("cap_reached");
+  const { deps } = setup({}, reserved);
+  assertEquals((await handlePlanDraft(post(), deps)).status, 429);
+  assertFalse(reserved.calls.includes("save"));
 });
 
 Deno.test("the model sees the D1 inputs only: no ids, names or notes beyond 300 characters", () => {

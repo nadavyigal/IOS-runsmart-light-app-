@@ -19,7 +19,7 @@
 --
 -- Data-preserving:
 --   * The seven M7 functions are dropped: coach_ai_draft_daily_cap,
---     coach_ai_draft_quota, coach_get_plan_version, coach_get_open_draft,
+--     coach_ai_draft_quota, coach_reserve_ai_draft_attempt, coach_get_plan_version, coach_get_open_draft,
 --     coach_discard_plan_version, coach_save_ai_plan_draft,
 --     coach_publish_plan_version.
 --   * end_coach_link is restored to its M6b body (20261127110000) and
@@ -47,6 +47,7 @@ drop function if exists public.coach_discard_plan_version(uuid);
 drop function if exists public.coach_get_open_draft(uuid);
 drop function if exists public.coach_get_plan_version(uuid);
 drop function if exists public.coach_ai_draft_quota();
+drop function if exists public.coach_reserve_ai_draft_attempt();
 drop function if exists public.coach_ai_draft_daily_cap();
 
 drop policy if exists coach_plan_versions_select_own on public.coach_plan_versions;

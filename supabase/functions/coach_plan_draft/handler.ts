@@ -88,8 +88,8 @@ export async function handlePlanDraft(req: Request, deps: DraftHandlerDeps): Pro
     if (!(await store.isCoachV2(coachId, inputs.athleteId))) return reply(403, { ok: false, error: "v2_unavailable" });
 
     const rpcQuota = await store.quota();
-    const quota: DraftQuota = { used: rpcQuota.used, limit: Math.min(rpcQuota.limit, deps.dailyCap) };
-    if (quota.used >= quota.limit) return reply(429, { ok: false, error: "cap_reached", quota: quotaBody(quota) });
+    const soft: DraftQuota = { used: rpcQuota.used, limit: Math.min(rpcQuota.limit, deps.dailyCap) };
+    if (soft.used >= soft.limit) return reply(429, { ok: false, error: "cap_reached", quota: quotaBody(soft) });
 
     const open = await store.openDraft(inputs.athleteId);
     if (open) return reply(409, { ok: false, error: "open_draft_exists", versionId: open });
@@ -98,6 +98,11 @@ export async function handlePlanDraft(req: Request, deps: DraftHandlerDeps): Pro
       log({ event: "coach_plan_draft_failed", reason: "missing_openai_api_key" });
       return reply(502, { ok: false, error: "draft_failed" });
     }
+
+    // Count the attempt before the model runs. Not released on failure.
+    const reserved = await store.reserve();
+    const quota: DraftQuota = { used: reserved.used, limit: Math.min(reserved.limit, deps.dailyCap) };
+
     const startedAt = Date.now();
     let plan: unknown;
     try {
@@ -116,13 +121,12 @@ export async function handlePlanDraft(req: Request, deps: DraftHandlerDeps): Pro
     }
 
     const versionId = await store.save(inputs, checked.workouts);
-    const after: DraftQuota = { used: quota.used + 1, limit: quota.limit };
     log({
       event: "coach_plan_draft_saved", weeks: inputs.weeks, workouts: checked.workouts.length,
       latencyMs: Date.now() - startedAt,
     });
     return reply(200, {
-      ok: true, versionId, weeks: inputs.weeks, workouts: checked.workouts.length, quota: quotaBody(after),
+      ok: true, versionId, weeks: inputs.weeks, workouts: checked.workouts.length, quota: quotaBody(quota),
     });
   } catch (error) {
     if (error instanceof DraftStoreError) {
