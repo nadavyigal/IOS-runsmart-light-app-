@@ -1,15 +1,15 @@
 # 2026-12-09: Build 54 device QA checks 0–9 completed
 
-Current Phase: Phase 4 TestFlight re-test on 1.2.8 (54).
-Active Story: Fix Log a run duplicate save (build 54 check 5); PR open.
-Next Recommended Story: Merge the duplicate-save fix, ship phase 4 build, then start phase 5 with C8.9.
-Blockers: None.
-Last Validation: AddSheetTests 17/17 pass on iPhone 17 Pro sim, including 2 new duplicate-save tests.
+Current Phase: Phase 5, lane A (Claude Code): C8.3, then C8.10 and C8.11.
+Active Story: C8.3 structured steps and repeats; PR open, CI pending.
+Next Recommended Story: C8.10 templates (needs M8 founder yes); C8.6 can start for Codex once C8.3 merges.
+Blockers: None for C8.3. M8 migration needs a separate founder yes.
+Last Validation: 71 editor tests pass incl. 23 new C8.3 tests; B3/B4 shots default and AX5; launch smoke.
 Last Updated: 2026-12-09
 
 # 2026-12-09: Build 54 athlete sign-in still fails in XCUITest
 
-Current Phase: Phase 4 TestFlight re-test on 1.2.8 (54).
+Current Phase: Phase 5, lane A (Claude Code): C8.3, then C8.10 and C8.11.
 Active Story: Re-run after password reset; stopped at athlete sign-in.
 Next Recommended Story: Manually sign in as +athletenoplan on iPhone 13 to confirm password, then re-run XCUITest (keep iPhone Mirroring quit).
 Blockers: Automation stays on Sign in sheet after submit; then kAXErrorServerNotFound.

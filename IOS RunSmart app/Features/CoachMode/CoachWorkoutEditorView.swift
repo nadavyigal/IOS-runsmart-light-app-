@@ -3,7 +3,7 @@ import SwiftUI
 
 // C8.2: the B2 workout editor sheet (UX spec §B.4, §B.8 B2 row, §B.9).
 // C8.4: the same sheet edits an existing workout (`coach_update_workout`, with its revision).
-// Steps are C8.3.
+// C8.3: the B3 step builder (`CoachWorkoutStepsSection`), behind `coachV2Enabled`.
 
 /// How a save ended for the screen that opened the editor.
 enum CoachWorkoutEditorResult: Equatable {
@@ -43,6 +43,10 @@ final class CoachWorkoutEditorModel {
     private(set) var linkEnded = false
     /// C8.4 B11: `edit_conflict`. The banner offers Load latest / Keep mine.
     private(set) var conflict = false
+    /// C8.3: the step builder is a v2 coach tool. Off for "Plan a workout" for Me and with the flag off.
+    let stepsEnabled: Bool
+    /// C8.3: the steps before the last delete, for the "Step deleted · Undo" row.
+    private(set) var undoSteps: CoachWorkoutSteps?
 
     @ObservationIgnored private var initialDraft: CoachWorkoutDraft
     @ObservationIgnored private let service: any CoachWorkoutServing
@@ -60,7 +64,7 @@ final class CoachWorkoutEditorModel {
          service: any CoachWorkoutServing = SupabaseCoachWorkoutService(),
          outbox: CoachWorkoutOutbox? = nil,
          coachID: @escaping @MainActor () -> UUID? = CoachFeedbackSession.currentCoachID,
-         tracker: (any AnalyticsTracking)? = nil) {
+         tracker: (any AnalyticsTracking)? = nil, stepsEnabled: Bool = RunSmartFeatures.coachV2Enabled) {
         let start = calendar.startOfDay(for: max(date, today))
         let draft = CoachWorkoutDraft(date: start)
         self.draft = draft
@@ -77,6 +81,7 @@ final class CoachWorkoutEditorModel {
         self.tracker = tracker
         self.reload = nil
         self.ownSave = nil
+        self.stepsEnabled = stepsEnabled
     }
 
     /// P4.6 "Plan a workout" for Me: the same form; Save goes to the runner's own plan.
@@ -97,13 +102,14 @@ final class CoachWorkoutEditorModel {
         self.tracker = nil
         self.reload = nil
         self.ownSave = save
+        self.stepsEnabled = false
     }
 
     /// C8.4: edit an existing workout. The date is fixed here; "Move to…" changes it.
     init(athleteID: UUID, athleteName: String, edit target: CoachWorkoutEditTarget, today: Date = .now,
          calendar: Calendar, service: any CoachWorkoutServing = SupabaseCoachWorkoutService(),
          coachID: @escaping @MainActor () -> UUID? = CoachFeedbackSession.currentCoachID,
-         tracker: (any AnalyticsTracking)? = nil) {
+         tracker: (any AnalyticsTracking)? = nil, stepsEnabled: Bool = RunSmartFeatures.coachV2Enabled) {
         let draft = CoachWorkoutDraft(workout: target.workout, calendar: calendar)
         self.draft = draft
         self.initialDraft = draft
@@ -120,6 +126,7 @@ final class CoachWorkoutEditorModel {
         self.tracker = tracker
         self.reload = target.reload
         self.ownSave = nil
+        self.stepsEnabled = stepsEnabled
     }
 
     nonisolated deinit {}
@@ -168,6 +175,61 @@ final class CoachWorkoutEditorModel {
 
     /// Any field change clears the last server message, so it never describes an older draft.
     func edited() { serverMessage = nil }
+
+    // MARK: C8.3 steps
+
+    /// B3 shows when the steps define the workout, or for Intervals (it opens with the starter).
+    var showsSteps: Bool { stepsEnabled && draft.showsTarget && draft.steps != nil }
+    /// "Add steps" on Tempo and Long (§B.4 Steps row).
+    var offersSteps: Bool {
+        stepsEnabled && draft.showsTarget && draft.steps == nil && !draft.hasUnreadableStructure
+            && [.tempo, .long].contains(draft.kind)
+    }
+    /// An AI or older structure: its text read-only plus "Rebuild as steps".
+    var showsUnreadableSteps: Bool { stepsEnabled && draft.showsTarget && draft.hasUnreadableStructure }
+    /// The athlete's easy pace for the estimate. Not read by the editor yet: the preview then says
+    /// "time depends on pace".
+    var easyPace: Int? { nil }
+
+    /// Picking Intervals opens B3 with the starter structure (AC1).
+    func kindChanged() {
+        guard stepsEnabled, draft.kind == .intervals, draft.steps == nil, !draft.hasUnreadableStructure else { return }
+        draft.steps = .starter(.intervals)
+    }
+
+    func addSteps(_ starter: CoachWorkoutSteps.Starter? = nil) {
+        draft.steps = .starter(starter ?? (draft.kind == .tempo ? .tempo : .intervals))
+        undoSteps = nil
+        edited()
+    }
+
+    func removeSteps() {
+        draft.steps = nil
+        undoSteps = nil
+        edited()
+    }
+
+    func updateSteps(_ change: (inout CoachWorkoutSteps) -> Void) {
+        guard var steps = draft.steps else { return }
+        change(&steps)
+        draft.steps = steps
+        undoSteps = nil
+        edited()
+    }
+
+    func deleteStep(at path: CoachStepPath) {
+        guard var steps = draft.steps else { return }
+        undoSteps = steps.remove(at: path)
+        draft.steps = steps
+        edited()
+    }
+
+    func undoDelete() {
+        guard let undoSteps else { return }
+        draft.steps = undoSteps
+        self.undoSteps = nil
+        edited()
+    }
 
     /// Nil: the editor stays open (a message or the link banner explains why).
     func save() async -> CoachWorkoutEditorResult? {
@@ -298,7 +360,8 @@ final class CoachWorkoutEditorModel {
 
     /// v1.3 §3.8. A queued save counts too: the coach saved it, and the queue sends it later.
     private func track(action: String, sourceBefore: String) {
-        CoachV2Analytics.track(.coachWorkoutSaved(action: action, sourceBefore: sourceBefore, hasSteps: false),
+        CoachV2Analytics.track(.coachWorkoutSaved(action: action, sourceBefore: sourceBefore,
+                                                  hasSteps: draft.showsTarget && draft.steps != nil),
                                to: tracker ?? Analytics.shared)
     }
 }
@@ -378,9 +441,14 @@ struct CoachWorkoutEditorForm<Header: View>: View {
                 }
                 dateSection
                 typeSection
-                if model.draft.showsTarget {
+                if model.showsSteps {
+                    CoachWorkoutStepsSection(model: model)
+                } else if model.draft.showsTarget {
                     targetSection
                     paceSection
+                    if model.offersSteps || model.showsUnreadableSteps {
+                        CoachWorkoutStepsEntry(model: model)
+                    }
                 }
                 noteSection
                 if let message = model.serverMessage {
@@ -396,6 +464,7 @@ struct CoachWorkoutEditorForm<Header: View>: View {
             .disabled(model.isSaving)
         }
         .background(Color.surfaceBase.ignoresSafeArea())
+        .onChange(of: model.draft.kind) { _, _ in model.kindChanged() }
         .toolbar {
             ToolbarItem(placement: .keyboard) {
                 HStack {

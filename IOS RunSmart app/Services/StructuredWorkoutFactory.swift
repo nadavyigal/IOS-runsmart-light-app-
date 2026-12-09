@@ -18,6 +18,11 @@ enum StructuredWorkoutFactory {
     // MARK: - Public API
 
     static func makeSteps(for workout: WorkoutSummary) -> [WorkoutStep]? {
+        // C8.3: a coach's steps (version 1, nested repeats) come first.
+        if let json = workout.workoutStructure,
+           let coachSteps = CoachWorkoutSteps(wireJSON: json) {
+            return rows(for: coachSteps)
+        }
         if let json = workout.workoutStructure,
            let steps = parseJSON(json) {
             return steps
@@ -53,6 +58,73 @@ enum StructuredWorkoutFactory {
         let m = secondsPerKm / 60
         let s = secondsPerKm % 60
         return String(format: "%d:%02d /km", m, s)
+    }
+
+    // MARK: - C8.3 coach steps
+
+    /// One row per top-level step or repeat, each carrying its own guide stages.
+    static func rows(for steps: CoachWorkoutSteps) -> [WorkoutStep] {
+        steps.items.map { item in
+            switch item {
+            case .step(let step):
+                return WorkoutStep(title: step.kind.label, duration: step.amount.label,
+                                   target: step.targetLabel ?? "Comfortable effort", note: "",
+                                   tint: tint(for: step.kind), guideSteps: [guideStep(step, inRepeat: false)])
+            case .repeated(let block):
+                let inner = block.steps.map { "\($0.kind.label) \($0.amount.label)" }.joined(separator: ", ")
+                return WorkoutStep(title: "Repeat \(block.count)×", duration: inner,
+                                   target: block.steps.first(where: { $0.kind == .run })?.targetLabel ?? "Comfortable effort",
+                                   note: "", tint: .red, guideSteps: guideSteps(for: block))
+            }
+        }
+    }
+
+    /// The whole repeat in run order. The last rep ends without its recovery, the same stages a
+    /// text plan such as "6 x 800m with 90 s recovery" gives.
+    static func guideSteps(for block: CoachRepeat) -> [GuideStep] {
+        guard block.count > 0, !block.steps.isEmpty else { return [] }
+        let workTotal = block.steps.filter { $0.kind == .run }.count == 1 ? block.count : nil
+        var stages: [GuideStep] = []
+        for rep in 1...block.count {
+            for step in block.steps {
+                if rep == block.count, step.kind == .recover, step == block.steps.last { continue }
+                var stage = guideStep(step, inRepeat: true)
+                if step.kind == .run, let workTotal {
+                    stage.repIndex = rep
+                    stage.repTotal = workTotal
+                }
+                stages.append(stage)
+            }
+        }
+        return stages
+    }
+
+    private static func guideStep(_ step: CoachStep, inRepeat: Bool) -> GuideStep {
+        let kind: GuideStep.Kind
+        switch step.kind {
+        case .warmup: kind = .warmup
+        case .cooldown: kind = .cooldown
+        case .recover: kind = .recovery
+        case .run: kind = (inRepeat || step.pace != nil || step.effort == .hard) ? .work : .steady
+        }
+        let target: GuideStep.Target
+        switch step.amount {
+        case .distance(let meters): target = .distance(meters: Double(meters))
+        case .time(let seconds): target = .duration(seconds: Double(seconds))
+        }
+        let band = step.pace.map { pace in
+            GuidePaceBand(center: Double(pace.from + pace.to) / 2, halfWidth: max(5, Double(pace.to - pace.from) / 2))
+        }
+        return GuideStep(kind: kind, target: target, paceBand: (kind == .work || kind == .steady) ? band : nil)
+    }
+
+    private static func tint(for kind: CoachStepKind) -> Color {
+        switch kind {
+        case .warmup: .orange
+        case .cooldown: .green
+        case .run: .red
+        case .recover: .blue
+        }
     }
 
     // MARK: - JSON parsing
