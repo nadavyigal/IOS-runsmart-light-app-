@@ -24,9 +24,9 @@ final class CoachPlanSetupModel: ObservableObject {
         self.repository = repository
     }
 
+    /// Story 1.7's server refuses a second choice. With clubs (C8.14) this model only gates the invite.
     var canChangeMode: Bool { mode == nil }
     var showsLockedMode: Bool { didLoad && mode != nil }
-    var lockedCaption: String { GroupPlanRules.lockedCaption }
 
     /// Hard gate: no code, link, or share until this is true.
     var showsInvite: Bool {

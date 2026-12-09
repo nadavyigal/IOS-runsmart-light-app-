@@ -1,10 +1,13 @@
 import SwiftUI
 import UIKit
 
-/// The coach's Athletes screen: the roster and the invite (C4). Plan Mode (C2) is still a hard gate in
-/// front of the invite; since P4.2 the question itself is in Profile, and Coach Today is on the Today tab.
+/// The coach's Athletes screen: the roster and, without clubs, the invite (C4). With clubs (C8.14)
+/// the roster shows once a club exists; the setup prompt stays until then. On a server without
+/// clubs, Plan Mode is still the gate. The question itself is in Profile, and Coach Today is on the Today tab.
 struct CoachTabView: View {
     @StateObject private var model: CoachPlanSetupModel
+    /// C8.14: the roster's club filter. Stays unavailable on a server without clubs.
+    @StateObject private var clubs = CoachClubsModel()
 
     @State private var showsWelcomeEditor = false
     @State private var showsWelcomeHint = false
@@ -45,7 +48,8 @@ struct CoachTabView: View {
                 coachScreen
                     .navigationDestination(for: CoachAthleteDestination.self) { athlete in
                         // C7.11: a removed athlete leaves the roster as soon as the detail closes.
-                        CoachAthleteDetailView(destination: athlete, isGroupPlan: model.mode == .group, onRemoved: {
+                        CoachAthleteDetailView(destination: athlete, isGroupPlan: CoachAthleteGate.isGroupPlan(clubs: clubs, setup: model),
+                                               onRemoved: {
                             Task { await athletes.refresh(owner: ownerID) }
                         })
                             // C7.2: opening the detail marks the athlete seen, from Today or the roster.
@@ -66,6 +70,12 @@ struct CoachTabView: View {
                     openPendingFilter()
                 }
             }
+            .onChange(of: clubs.state) { _, _ in
+                if CoachAthleteGate.navigationReady(clubs: clubs, setup: model) {
+                    openPendingPush()
+                    openPendingFilter()
+                }
+            }
             .onChange(of: router.pendingCoachDestination) { _, _ in openPendingPush() }
             .onChange(of: router.coachPlanResolved) { _, _ in openPendingPush() }
             .onChange(of: router.pendingCoachTodayFilter) { _, _ in openPendingFilter() }
@@ -75,12 +85,16 @@ struct CoachTabView: View {
     /// Empty until setup has loaded, so a restored athlete does not open with the wrong plan mode.
     private var stackPath: Binding<NavigationPath> {
         Binding(
-            get: { model.didLoad ? navigation.path : NavigationPath() },
+            get: {
+                CoachAthleteGate.navigationReady(clubs: clubs, setup: model) ? navigation.path : NavigationPath()
+            },
             set: { newValue in
-                if model.didLoad { navigation.path = newValue }
+                if CoachAthleteGate.navigationReady(clubs: clubs, setup: model) { navigation.path = newValue }
             }
         )
     }
+
+    private var showsRoster: Bool { CoachAthleteGate.showsRoster(clubs: clubs, setup: model) }
 
     /// C7.10 AC8: a tapped coach push opens that athlete (day detail when the push names a day).
     /// Waits until the shell knows whether the list lives on Coach or Plan (P4.1).
@@ -119,33 +133,52 @@ struct CoachTabView: View {
                     }
                 }
 
-                if model.loadFailed {
+                switch CoachAthleteGate.surface(clubs: clubs, setup: model) {
+                case .loading:
+                    ProgressView()
+                        .tint(Color.accentPrimary)
+                        .frame(maxWidth: .infinity, minHeight: 96)
+                        .accessibilityLabel("Loading athletes")
+                case .roster:
+                    CoachAthleteList(model: athletes, ownerID: ownerID, clubFilter: clubFilter) {
+                        await athletes.refresh(owner: ownerID)
+                    }
+                    if !clubs.isAvailable {
+                        CoachInviteSection().id("coach-invite")
+                    }
+                case .setupPrompt:
+                    // P4.2: the plan-setup question (and Group Plan settings) moved to Profile.
+                    // C8.14: an empty club list uses the same prompt; Profile's club create is the path.
+                    CoachSetupPromptCard(onOpenProfile: { router.selectedTab = .profile })
+                case .setupFailed:
                     loadFailure
                     if athletes.ownerID == ownerID, athletes.updatedAt != nil {
                         CoachAthleteList(model: athletes, ownerID: ownerID, planSetupUnavailable: true) {
                             await athletes.refresh(owner: ownerID)
                         }
                     }
-                } else if !model.didLoad {
-                    ProgressView()
-                        .tint(Color.accentPrimary)
-                        .frame(maxWidth: .infinity, minHeight: 96)
-                        .accessibilityLabel("Loading Plan Mode")
-                } else if model.showsInvite {
-                    CoachAthleteList(model: athletes, ownerID: ownerID) {
-                        await athletes.refresh(owner: ownerID)
+                case .clubsFailed:
+                    ContentCard {
+                        VStack(alignment: .leading, spacing: 12) {
+                            Text(CoachClubCopy.loadFailed)
+                                .font(.bodyLGScaled)
+                                .foregroundStyle(Color.textPrimary)
+                            Button("Retry") { Task { await clubs.load(includingNames: false) } }
+                                .buttonStyle(NeonButtonStyle())
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    CoachInviteSection().id("coach-invite")
-                } else {
-                    // P4.2: the plan-setup question (and Group Plan settings) moved to Profile.
-                    CoachSetupPromptCard(onOpenProfile: { router.selectedTab = .profile })
                 }
             }
             .padding(.horizontal, 18)
             .padding(.top, 14)
             .padding(.bottom, 140)
         }
-        .task { await model.load() }
+        .task {
+            async let setup: Void = model.load()
+            async let clubList: Void = clubs.load(includingNames: false)
+            _ = await (setup, clubList)
+        }
         .task {
             if let settings = try? await welcomeService.settings(athleteID: nil), !Task.isCancelled {
                 coachName = CoachDisplayName.resolved(settings.coachName) ?? ""
@@ -164,16 +197,17 @@ struct CoachTabView: View {
         .sheet(isPresented: $showsNameEditor) {
             CoachDisplayNameSheet(currentName: coachName) { saved in coachName = saved }
         }
-        .task(id: model.showsInvite) {
-            if model.showsInvite { await athletes.refresh(owner: ownerID) }
+        .task(id: showsRoster) {
+            if showsRoster { await athletes.refresh(owner: ownerID) }
         }
         .refreshable {
-            if model.showsInvite { await athletes.refresh(owner: ownerID) }
+            await clubs.load(includingNames: false)
+            if showsRoster { await athletes.refresh(owner: ownerID) }
         }
         // P4.2: the 5 minute check and the Today analytics moved to `CoachTodayHost` with Coach Today.
         .onChange(of: scenePhase) { _, phase in
             // Back from the background: refresh and show it. Flag-off keeps the 1.2.6 behavior.
-            if phase == .active, athletes.coachV2 == .on, model.showsInvite {
+            if phase == .active, athletes.coachV2 == .on, showsRoster {
                 Task { await athletes.refresh(owner: ownerID) }
             }
         }
@@ -183,7 +217,7 @@ struct CoachTabView: View {
         HStack(spacing: 12) {
             RunSmartTopBar(title: "Athletes")
             Menu {
-                if model.showsGroupMenu {
+                if model.showsGroupMenu || (clubs.isAvailable && CoachAthleteGate.isGroupPlan(clubs: clubs, setup: model)) {
                     // P4.2: the settings form lives in Profile, under Coaching.
                     Button("Group plan settings") { router.selectedTab = .profile }
                 }
@@ -205,6 +239,14 @@ struct CoachTabView: View {
             .accessibilityLabel("Coach menu")
             .accessibilityIdentifier("coach-tab-menu")
         }
+    }
+
+    private var clubFilter: CoachClubFilterState? {
+        guard clubs.isAvailable else { return nil }
+        return CoachClubFilterState(
+            clubs: clubs.clubs, memberships: clubs.memberships, selected: clubs.filter,
+            select: { clubs.filter = $0 }
+        )
     }
 
     private func openWelcomeEditor() {

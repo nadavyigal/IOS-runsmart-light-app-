@@ -18,8 +18,6 @@ enum GroupPlanRules {
         "marathon": 12
     ]
 
-    static let pilotNotice = "Plan Mode is set for the pilot."
-    static let lockedCaption = "Set for the pilot"
     static let choiceFailedMessage = "Couldn't save your choice. Try again."
     static let savedMessage = "Saved. New athletes who join will get this plan."
     static let settingsFailedMessage = "Couldn't save these settings."

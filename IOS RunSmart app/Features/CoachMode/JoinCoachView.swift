@@ -140,6 +140,15 @@ struct JoinCoachView: View {
 
     private func consent(_ coach: CoachLookup) -> some View {
         VStack(alignment: .leading, spacing: 16) {
+            // C8.14 AC2: which of the coach's clubs this code joins.
+            if let group = coach.groupName {
+                Text(CoachConsentCopy.groupTitle(coach: coach.displayName, group: group))
+                    .font(.headingMDScaled)
+                    .foregroundStyle(Color.accentPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilityIdentifier("join-coach-group-title")
+            }
             Text(CoachConsentCopy.title(coach: coach.displayName))
                 .font(.displayMDScaled)
             // C7.8: the v2 copy (P8) only when the server said it applies to this coach.

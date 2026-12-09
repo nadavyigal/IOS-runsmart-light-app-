@@ -65,13 +65,15 @@ final class CoachPlanSetupTests: XCTestCase {
         await setup.load()
 
         XCTAssertTrue(setup.loadFailed)
-        XCTAssertNil(CoachTodayHost.pathOpeningAthlete(cachedAthlete, from: path, setup: setup))
+        let clubs = CoachClubsModel()
+        clubs.loadPreviewUnavailable()
+        XCTAssertNil(CoachTodayHost.pathOpeningAthlete(cachedAthlete, from: path, setup: setup, clubs: clubs))
 
         repository.loadError = nil
         await setup.load()
 
         XCTAssertEqual(setup.mode, .group)
-        XCTAssertEqual(CoachTodayHost.pathOpeningAthlete(cachedAthlete, from: path, setup: setup)?.count, 1)
+        XCTAssertEqual(CoachTodayHost.pathOpeningAthlete(cachedAthlete, from: path, setup: setup, clubs: clubs)?.count, 1)
     }
 
     func testInviteStaysHiddenUntilAModeIsSaved() async {
@@ -89,7 +91,6 @@ final class CoachPlanSetupTests: XCTestCase {
         XCTAssertEqual(model.mode, .individual)
         XCTAssertTrue(model.showsInvite)
         XCTAssertFalse(model.canChangeMode)
-        XCTAssertEqual(model.lockedCaption, "Set for the pilot")
         XCTAssertEqual(repository.setModes, [.individual])
     }
 

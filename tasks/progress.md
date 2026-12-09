@@ -1,3 +1,11 @@
+# 2026-12-09: C8.14 clubs and Plan Mode
+
+Current Phase: Phase 5. C8.14 clubs, migration M11 written and not applied.
+Active Story: PR [#310](https://github.com/nadavyigal/IOS-runsmart-light-app-/pull/310). Today and Athletes show when a club exists. A server without clubs, or with a clubs column still missing (`PGRST204` / `42703`), keeps the Story 1.7 Plan Mode gate instead of "Couldn't load your clubs".
+Next Recommended Story: Review/merge PR #310 after founder yes on M11. **M11 needs founder yes.** Do not apply it from this PR.
+Blockers: M11 is not applied. Local SQL suite did not run (no Docker or Postgres).
+Last Validation: iPhone 17 simulator, 2026-12-09: CoachClubTests 8 passed, 0 failed, 0 skipped; CoachPlanSetupTests 10 passed, 0 failed, 0 skipped. Earlier full unit suite 1747 passed, 0 failed, 44 skipped. `scripts/check_migrations.py --base origin/main`: 0 errors. Club screenshots in `docs/qa/phase5`.
+
 # 2026-12-09: C8.10 templates and M8 written (draft PR)
 
 Current Phase: Phase 5, lane A (Claude Code): C8.3, then C8.10 and C8.11.
