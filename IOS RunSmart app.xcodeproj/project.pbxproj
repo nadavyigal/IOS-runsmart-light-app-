@@ -627,7 +627,7 @@
 				DEVELOPMENT_TEAM = 8VC4R5M425;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = RunSmartRunLiveActivityExtension-Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = "CoachRunner Run";
+				INFOPLIST_KEY_CFBundleDisplayName = "Run from CoachRunner";
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -654,7 +654,7 @@
 				DEVELOPMENT_TEAM = 8VC4R5M425;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = RunSmartRunLiveActivityExtension-Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = "CoachRunner Run";
+				INFOPLIST_KEY_CFBundleDisplayName = "Run from CoachRunner";
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
