@@ -148,6 +148,26 @@ final class AddSheetTests: XCTestCase {
         XCTAssertTrue(draft.hasChanges)
     }
 
+    func testSavedRunLogCannotBeSavedAgainUntilEdited() {
+        let run = RecordedRun(id: UUID(), source: .runSmart, startedAt: today, endedAt: today.addingTimeInterval(1800),
+                              distanceMeters: 5000, movingTimeSeconds: 1800, averagePaceSecondsPerKm: 360, routePoints: [])
+        let draft = AddRunLogDraft(date: today)
+        XCTAssertTrue(draft.canSave)
+        draft.isSaving = true
+        XCTAssertFalse(draft.canSave, "no second save while one is running")
+        draft.finishSave(run, revision: draft.revision)
+        XCTAssertFalse(draft.canSave, "a second tap after saving would log a duplicate run")
+        draft.durationMinutes = 35
+        XCTAssertTrue(draft.canSave, "an edit after saving is a new run")
+    }
+
+    func testFailedRunLogSaveCanBeRetried() {
+        let draft = AddRunLogDraft(date: today)
+        draft.isSaving = true
+        draft.finishSave(nil, revision: draft.revision)
+        XCTAssertTrue(draft.canSave)
+    }
+
     func testEditDuringRunLogSaveStaysUnsaved() {
         let run = RecordedRun(id: UUID(), source: .runSmart, startedAt: today, endedAt: today.addingTimeInterval(1800),
                               distanceMeters: 8000, movingTimeSeconds: 1800, averagePaceSecondsPerKm: 225, routePoints: [])

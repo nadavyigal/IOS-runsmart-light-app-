@@ -975,13 +975,15 @@ struct AddRunLogForm: View {
                 HStack {
                     if draft.isSaving {
                         ButtonSpinner()
+                    } else if draft.savedRun != nil {
+                        Label("Saved", systemImage: "checkmark.seal.fill")
                     } else {
                         Label("Save run", systemImage: "checkmark")
                     }
                 }
             }
                 .buttonStyle(NeonButtonStyle())
-                .disabled(draft.isSaving)
+                .disabled(!draft.canSave)
         }
     }
 
@@ -992,6 +994,7 @@ struct AddRunLogForm: View {
     }
 
     private func saveRun() async {
+        guard draft.canSave else { return }
         draft.isSaving = true
         let revision = draft.revision
         let hr = Int(draft.heartRateText.trimmingCharacters(in: .whitespacesAndNewlines))

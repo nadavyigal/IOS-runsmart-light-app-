@@ -94,6 +94,9 @@ final class AddRunLogDraft {
 
     nonisolated deinit {}
 
+    /// A saved run stays saved: Save turns back on only after a field changes, so a second tap never logs a duplicate.
+    var canSave: Bool { !isSaving && savedRun == nil }
+
     var hasChanges: Bool {
         guard savedRun == nil else { return false }
         return kind != .easy || date != startDate || distanceKm != 5.0 || durationMinutes != 30

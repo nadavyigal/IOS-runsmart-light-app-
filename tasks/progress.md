@@ -1,10 +1,10 @@
 # 2026-12-09: Build 54 device QA checks 0–9 completed
 
 Current Phase: Phase 4 TestFlight re-test on 1.2.8 (54).
-Active Story: Build 54 QA done: all checks Pass except Log a run duplicate on second Save tap.
-Next Recommended Story: Fix PR: disable Log a run Save after success until a field changes, with unit test.
-Blockers: None. Phase 4 ships after the duplicate-save fix lands.
-Last Validation: Founder iPhone 13 by hand: Plan save, day-taken, For picker Pass; runs 1443/1444 duplicate.
+Active Story: Fix Log a run duplicate save (build 54 check 5); PR open.
+Next Recommended Story: Merge the duplicate-save fix, ship phase 4 build, then start phase 5 with C8.9.
+Blockers: None.
+Last Validation: AddSheetTests 17/17 pass on iPhone 17 Pro sim, including 2 new duplicate-save tests.
 Last Updated: 2026-12-09
 
 # 2026-12-09: Build 54 athlete sign-in still fails in XCUITest
