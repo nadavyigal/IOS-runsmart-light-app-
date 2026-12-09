@@ -143,7 +143,15 @@ struct CoachAthleteCalendar: View {
         if editable, let workout {
             let movable = button
                 .contextMenu {
-                    Button("Move to…", systemImage: "calendar") { picker = workout }
+                    Button("Move to…", systemImage: "calendar") {
+                        // The context menu is still dismissing when its action runs.
+                        Task { @MainActor in
+                            try? await Task.sleep(for: .milliseconds(350))
+                            guard !Task.isCancelled else { return }
+                            picker = workout
+                        }
+                    }
+                    .accessibilityIdentifier("coachCalendar.moveTo")
                     Button("Workout details", systemImage: "info.circle") { onOpen(day) }
                 }
                 .accessibilityAction(named: Text("Move to…")) { picker = workout }

@@ -51,13 +51,16 @@ final class CoachCalendarScreenshotTests: XCTestCase {
         .environment(\.locale, locale)
         .environment(\.dynamicTypeSize, .large))
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let previousWindow = scene.keyWindow
         let window = UIWindow(windowScene: scene)
         window.rootViewController = host
-        window.windowLevel = .alert
         window.makeKeyAndVisible()
-        defer { window.isHidden = true }
+        defer {
+            window.isHidden = true
+            previousWindow?.makeKey()
+        }
         record("Calendar ready")
-        let deadline = Date().addingTimeInterval(115)
+        let deadline = Date().addingTimeInterval(180)
         while Date() < deadline && !FileManager.default.fileExists(atPath: directory.appendingPathComponent("finish").path) {
             RunLoop.current.run(until: Date().addingTimeInterval(0.25))
         }
