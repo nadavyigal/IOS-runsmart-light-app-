@@ -225,14 +225,20 @@ enum CoachAthleteGate {
     }
 }
 
-/// M11 is applied separately. Before it, `coach_groups` and the club RPCs are missing, and the
-/// app keeps the Story 1.7 setup (Plan Mode and Group Plan settings) instead of clubs.
+/// M11 is applied separately. Before it, `coach_groups`, a clubs column, or the club RPCs are
+/// missing, and the app keeps the Story 1.7 setup (Plan Mode and Group Plan settings) instead of clubs.
+/// A partly migrated server (table present, column not) is the same case: fall back, don't fail the load.
 enum CoachClubAvailability {
     static func isMissing(_ error: Error) -> Bool {
         if let postgrest = error as? PostgrestError {
-            if ["PGRST205", "PGRST202", "42P01", "42883"].contains(postgrest.code ?? "") { return true }
+            if ["PGRST205", "PGRST202", "PGRST204", "42P01", "42703", "42883"].contains(postgrest.code ?? "") {
+                return true
+            }
             let message = postgrest.message.lowercased()
-            return message.contains("could not find the table") || message.contains("could not find the function")
+            return message.contains("could not find the table")
+                || message.contains("could not find the function")
+                || (message.contains("could not find the") && message.contains("column"))
+                || (message.contains("column") && message.contains("does not exist"))
                 || (message.contains("coach_groups") && message.contains("does not exist"))
         }
         return false

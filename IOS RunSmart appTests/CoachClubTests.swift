@@ -1,3 +1,4 @@
+import Supabase
 import XCTest
 @testable import IOS_RunSmart_app
 
@@ -118,6 +119,24 @@ final class CoachClubTests: XCTestCase {
         XCTAssertFalse(CoachAthleteGate.showsRoster(clubs: clubs, setup: bare))
         clubs.loadPreviewFailed()
         XCTAssertEqual(CoachAthleteGate.surface(clubs: clubs, setup: ready), .roster)
+    }
+
+    func testMissingColumnCountsAsClubsUnavailable() {
+        XCTAssertTrue(CoachClubAvailability.isMissing(PostgrestError(
+            code: "PGRST204",
+            message: "Could not find the 'plan_mode' column of 'coach_groups' in the schema cache"
+        )))
+        XCTAssertTrue(CoachClubAvailability.isMissing(PostgrestError(
+            code: "42703",
+            message: "column \"plan_mode\" of relation \"coach_groups\" does not exist"
+        )))
+        XCTAssertTrue(CoachClubAvailability.isMissing(PostgrestError(
+            message: "column coach_groups.group_settings does not exist"
+        )))
+        XCTAssertFalse(CoachClubAvailability.isMissing(PostgrestError(
+            code: "42501",
+            message: "permission denied for table coach_groups"
+        )))
     }
 
     func testConsentGroupTitle() {
