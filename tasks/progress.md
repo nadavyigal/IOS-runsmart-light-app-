@@ -4,7 +4,7 @@ Current Phase: Phase 5, lane A (Claude Code): C8.3, then C8.10 and C8.11.
 Active Story: C8.10 templates; M8 written, not applied; draft PR on feat/c8.10-templates (stacked on C8.3 #309).
 Next Recommended Story: Founder yes to apply M8; rebase C8.10 on main after #309 merges; then C8.11 assign.
 Blockers: M8 needs its own founder yes. C8.10 must rebase after #309 merges.
-Last Validation: 500-cap test added (7f3057c): M8 SQL suite PASS; 23 template unit tests pass on iPhone 17.
+Last Validation: M8 hardened per Cursor review (66cc52a): SQL suite PASS locally; web mirror #217 updated.
 Last Updated: 2026-12-09
 
 # 2026-12-09: Build 54 device QA checks 0–9 completed
