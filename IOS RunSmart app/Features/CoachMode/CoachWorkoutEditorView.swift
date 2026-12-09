@@ -213,8 +213,10 @@ final class CoachWorkoutEditorModel {
         edited()
     }
 
+    /// Also drops the structure kept from the loaded row, so Save sends no steps (Codex P2 on #309).
     func removeSteps() {
         draft.steps = nil
+        draft.keptStructure = nil
         undoSteps = nil
         edited()
     }

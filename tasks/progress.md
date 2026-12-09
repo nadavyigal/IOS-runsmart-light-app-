@@ -1,10 +1,10 @@
 # 2026-12-09: Build 54 device QA checks 0–9 completed
 
 Current Phase: Phase 5, lane A (Claude Code): C8.3, then C8.10 and C8.11.
-Active Story: C8.3 structured steps and repeats; PR open, CI pending.
+Active Story: C8.3 structured steps and repeats; PR #309, two Codex P2 findings fixed, CI rerunning.
 Next Recommended Story: C8.10 templates (needs M8 founder yes); C8.6 can start for Codex once C8.3 merges.
 Blockers: None for C8.3. M8 migration needs a separate founder yes.
-Last Validation: 73 editor tests pass incl. 25 new C8.3 tests; review fixes in; B3/B4 shots; launch smoke.
+Last Validation: 108 coach workout tests pass (steps, edit, service, add sheet) after Codex fixes; iPhone 17 sim.
 Last Updated: 2026-12-09
 
 # 2026-12-09: Build 54 athlete sign-in still fails in XCUITest

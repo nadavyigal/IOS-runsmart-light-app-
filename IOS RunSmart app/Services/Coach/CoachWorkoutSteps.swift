@@ -602,6 +602,7 @@ nonisolated enum CoachStepsCopy {
     static let stepDistanceRange = "Enter a distance between 50 m and 50 km"
     static let stepTimeRange = "Enter a time between 10 seconds and 5 hours"
     static let tooManySteps = "Keep the workout under 100 steps"
+    static let summaryTooLong = "Too many steps to save. Put steps that repeat into a repeat"
     static let addStep = "Add step"
     static let addSteps = "Add steps"
     static let removeSteps = "Remove steps"

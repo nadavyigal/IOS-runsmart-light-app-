@@ -232,6 +232,8 @@ nonisolated enum CoachWorkoutCopy {
 nonisolated struct CoachWorkoutDraft: Equatable, Codable, Sendable {
     static let noteLimit = 500
     static let noteCounterFrom = 450
+    /// `coach_workout_fields_check` rejects notes over 2,000 characters (`char_length`, so scalars).
+    static let notesLimit = 2_000
     static let distanceRange: ClosedRange<Double> = 0.5...50
     static let minutesRange: ClosedRange<Int> = 5...300
     /// The date picker's reach: today through today + 27 (§B.4).
@@ -368,6 +370,10 @@ nonisolated struct CoachWorkoutDraft: Equatable, Codable, Sendable {
         }
         if note.count > Self.noteLimit {
             result[.note] = CoachWorkoutCopy.noteTooLong
+        } else if result[.steps] == nil, steps != nil, showsTarget,
+                  notesText.unicodeScalars.count > Self.notesLimit {
+            // Long step lists make a summary the server rejects; say so before Save, not after.
+            result[.steps] = CoachStepsCopy.summaryTooLong
         }
         return result
     }

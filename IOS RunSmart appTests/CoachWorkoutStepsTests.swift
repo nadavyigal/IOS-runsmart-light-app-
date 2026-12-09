@@ -331,6 +331,33 @@ final class CoachWorkoutStepsTests: XCTestCase {
         XCTAssertNil(params.p_workout_structure, "an edited target no longer matches the old steps")
     }
 
+    func testRemovingLoadedStepsSendsNoStructure() {
+        let row = CoachWorkoutSummary(id: UUID(), athleteID: UUID(), planID: UUID(), scheduledDate: "2026-12-05",
+                                      type: "tempo", plannedDistance: 8, notes: "Tempo", source: "coach",
+                                      coachRevision: 1, workoutStructure: CoachWorkoutSteps.starter(.tempo).wireJSON)
+        let model = CoachWorkoutEditorModel(athleteID: UUID(), athleteName: "Yoni",
+                                            edit: CoachWorkoutEditTarget(workout: row, reload: { nil }),
+                                            today: today, calendar: calendar, service: MockCoachWorkoutService(),
+                                            coachID: { UUID() }, stepsEnabled: true)
+        XCTAssertTrue(model.showsSteps)
+        model.removeSteps()
+        XCTAssertTrue(model.hasChanges)
+        XCTAssertFalse(model.showsUnreadableSteps)
+        XCTAssertNil(model.draft.updateParams(workoutID: row.id, revision: 1, calendar: calendar).p_workout_structure,
+                     "removed steps must not come back from the loaded row")
+    }
+
+    func testSummaryOverTheServerNotesLimitBlocksSave() {
+        let model = editor(stepsEnabled: true)
+        model.draft.kind = .intervals
+        model.draft.steps = CoachWorkoutSteps(items: (0..<80).map { _ in
+            .step(CoachStep(kind: .run, amount: .time(seconds: 60), paceFrom: 300, paceTo: 315))
+        })
+        XCTAssertGreaterThan(model.draft.notesText.unicodeScalars.count, CoachWorkoutDraft.notesLimit)
+        XCTAssertEqual(model.errors[.steps], CoachStepsCopy.summaryTooLong)
+        XCTAssertFalse(model.canSave)
+    }
+
     func testOldOutboxEntryWithoutStepsStillDecodes() throws {
         var draft = CoachWorkoutDraft(date: today)
         draft.kind = .easy
