@@ -1,3 +1,11 @@
-We have a new name: CoachRunner. Same app, same account, same plan and run history. Nothing changes on your side.
+We have a new name: CoachRunner. Same app, same account. Your plan and run history stay as they are.
 
-This update also includes the latest coaching and reliability fixes.
+New for coaches:
+- Build workouts with steps and repeats.
+- See each athlete's next four weeks on one calendar.
+- Save a workout as a template and use it again.
+- Create clubs. Each club has its own invite code and plan setup.
+
+New for runners with a coach: add your own workout to your plan.
+
+Plus smaller fixes.

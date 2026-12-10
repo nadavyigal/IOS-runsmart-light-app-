@@ -1,3 +1,12 @@
+# 2026-12-10: CoachRunner 1.3.0 (56) archived, upload waits on Xcode sign-in
+
+Current Phase: Phase 5; first release under the CoachRunner name (Apple notice APP289953).
+Active Story: Release 1.3.0 (56), PR on release/1.3.0-56; signed IPA ready, TestFlight upload not done.
+Next Recommended Story: Founder uploads from Organizer, coach TestFlight pass, then ASC name, listing and Submit for Review.
+Blockers: Xcode has no App Store Connect account session for team 8VC4R5M425; founder must sign in and upload.
+Last Validation: 1856 tests, 1808 pass, 0 fail, 48 skipped; SE smoke; archive and backend check passed.
+Last Updated: 2026-12-10
+
 # 2026-12-10: M8 and M11 applied to production
 
 Current Phase: Phase 5. M8 (templates) and M11 (clubs) applied to production 2026-12-10 on founder yes.
@@ -14,6 +23,16 @@ Active Story: C8.6 AI draft plan + M7 on `cursor/c8-6-ai-draft` (worktree `wt-c8
 Next Recommended Story: Founder review of #314; M7 needs its own founder yes before any apply. C8.7 publish UI next after M7.
 Last Validation: Review blockers fixed (SQL total_weeks/end_date tests; `coach_reserve_ai_draft_attempt` before OpenAI; header after M11/M9). Deno coach_plan_draft 68 pass. SQL suite not re-run here (no Docker). Main merged after M8/M11 production apply.
 Last Updated: 2026-12-10
+
+# 2026-12-09: 1.2.8 (55) uploaded to TestFlight
+
+Current Phase: Phase 4 shipping on 1.2.8 (55); phase 5 next.
+Active Story: Build 55 uploaded to TestFlight with the duplicate-save fix.
+Next Recommended Story: Phase 5 C8.9 builder, per docs/plans phase 5 plan (#296).
+Blockers: None.
+Last Validation: Archive 1.2.8 (55), release backend check passed, upload succeeded 2026-12-09.
+Last Updated: 2026-12-09
+
 
 # 2026-12-09: C8.14 clubs and Plan Mode
 
