@@ -62,7 +62,7 @@ struct ActivityRow: View {
     private var metadataLine: String {
         let date = run.startedAt.formatted(date: .abbreviated, time: .shortened)
         let rpeText = run.rpe.map { "RPE \($0)/10" }
-        return [date, RunSmartAttribution.sourceLabel(for: run, fallbackGarminDeviceName: fallbackGarminDeviceName), rpeText]
+        return [date, RunSmartAttribution.displaySourceLabel(for: run, fallbackGarminDeviceName: fallbackGarminDeviceName), rpeText]
             .compactMap { $0 }
             .joined(separator: " · ")
     }

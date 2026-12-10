@@ -47,6 +47,11 @@ Deno.test("chat prompt: solo is unchanged and linked defers to the coach", () =>
   assertSoloUnchanged(SYSTEM_PROMPT);
   assertLinkedDefers(SYSTEM_PROMPT);
   assertEquals(SYSTEM_PROMPT.startsWith(COACH_CHAT_CORE), true);
+  assertEquals(SYSTEM_PROMPT.includes("RunSmart"), false);
+  assertEquals(COACH_CHAT_CORE.startsWith("You are CoachRunner Coach"), true);
+  assertEquals(instructionsFor(SYSTEM_PROMPT, dana).includes("RunSmart"), false);
+  assertEquals(WEEKLY_SUMMARY_SYSTEM_PROMPT.includes("RunSmart"), false);
+  assertEquals(FLEX_WEEK_SYSTEM_PROMPT.includes("RunSmart"), false);
   assertEquals(SYSTEM_PROMPT.includes("mostly beginner and intermediate"), true);
   assertEquals(COACH_CHAT_CORE.includes("beginner"), false);
 });
@@ -70,7 +75,8 @@ Deno.test("chat safety core keeps every safety line", () => {
 Deno.test("run debrief prompt: solo is unchanged and linked defers to the coach", () => {
   assertSoloUnchanged(RUN_DEBRIEF_SYSTEM_PROMPT);
   assertLinkedDefers(RUN_DEBRIEF_SYSTEM_PROMPT);
-  assertEquals(RUN_DEBRIEF_SYSTEM_PROMPT.startsWith("You are RunSmart Coach writing a short debrief right after a run."), true);
+  assertEquals(RUN_DEBRIEF_SYSTEM_PROMPT.startsWith("You are CoachRunner Coach writing a short debrief right after a run."), true);
+  assertEquals(RUN_DEBRIEF_SYSTEM_PROMPT.includes("RunSmart"), false);
   assertEquals(RUN_DEBRIEF_SYSTEM_PROMPT.includes("This is not medical advice; do not diagnose."), true);
   assertEquals(RUN_DEBRIEF_SYSTEM_PROMPT.includes("suggest a qualified professional"), true);
   assertEquals(RUN_DEBRIEF_SYSTEM_PROMPT.includes("only if it is in metrics"), true);
@@ -81,7 +87,7 @@ Deno.test("weekly summary prompt: solo is unchanged and linked defers to the coa
   assertSoloUnchanged(WEEKLY_SUMMARY_SYSTEM_PROMPT);
   assertLinkedDefers(WEEKLY_SUMMARY_SYSTEM_PROMPT);
   assertEquals(
-    WEEKLY_SUMMARY_SYSTEM_PROMPT.startsWith("You are RunSmart Coach writing a short end-of-week summary"),
+    WEEKLY_SUMMARY_SYSTEM_PROMPT.startsWith("You are CoachRunner Coach writing a short end-of-week summary"),
     true,
   );
 });
@@ -90,7 +96,7 @@ Deno.test("flex week prompt: solo is unchanged and linked defers to the coach", 
   assertSoloUnchanged(FLEX_WEEK_SYSTEM_PROMPT);
   assertLinkedDefers(FLEX_WEEK_SYSTEM_PROMPT);
   assertEquals(
-    FLEX_WEEK_SYSTEM_PROMPT.startsWith("You are RunSmart Coach. The runner hit a life disruption"),
+    FLEX_WEEK_SYSTEM_PROMPT.startsWith("You are CoachRunner Coach. The runner hit a life disruption"),
     true,
   );
   for (const rule of [
@@ -116,7 +122,7 @@ Deno.test("flex week prompt: solo is unchanged and linked defers to the coach", 
   assertEquals(carefulPathWarning(null), SOLO_CAREFUL_PATH);
   assertEquals(
     carefulPathWarning(dana),
-    "RunSmart is taking a careful path — here's a safe adjustment based on standard recovery rules.",
+    "CoachRunner is taking a careful path — here's a safe adjustment based on standard recovery rules.",
   );
 });
 

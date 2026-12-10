@@ -151,9 +151,9 @@ Deno.test("JWT: a key that does not import is not cached as a failure forever", 
 // Payload -------------------------------------------------------------------------------
 
 Deno.test("payload: alert plus rs { v, kind, ids }, ids lowercased", () => {
-  const payload = JSON.parse(buildApnsPayload({ ...message, title: "RunSmart" }));
+  const payload = JSON.parse(buildApnsPayload({ ...message, title: "CoachRunner Coach" }));
   assertEquals(payload, {
-    aps: { alert: { body: "Dana finished a 5 km run", title: "RunSmart" }, sound: "default", "thread-id": "coachRunFinished" },
+    aps: { alert: { body: "Dana finished a 5 km run", title: "CoachRunner Coach" }, sound: "default", "thread-id": "coachRunFinished" },
     rs: { v: 1, kind: "coachRunFinished", athlete_id: "bbbbbbbb-0000-4000-8000-00000000000b", day: "2026-11-23", run_id: "42" },
   });
 });

@@ -1429,7 +1429,7 @@ private struct RunReportDetailScaffold: View {
             GlassCard(glow: Color.lime) {
                 VStack(alignment: .leading, spacing: 12) {
                     SectionLabel(title: "Run Summary", trailing: report.dateLabel)
-                    Text(report.title)
+                    Text(report.displayTitle)
                         .font(.title2.bold())
                     LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
                         MetricBadge(title: "Distance", value: report.distance)
@@ -1440,7 +1440,7 @@ private struct RunReportDetailScaffold: View {
                             MetricBadge(title: "RPE", value: rpeLabel)
                         }
                     }
-                    Text(report.source)
+                    Text(report.displaySource)
                         .font(.caption.bold())
                         .foregroundStyle(Color.lime)
                         .padding(.horizontal, 12)

@@ -4,6 +4,7 @@ import SwiftUI
 /// settings and invite code. A server without clubs (M11 not applied) keeps the Story 1.7 setup: the
 /// plan-setup question (C2) and the Group Plan settings (C3).
 struct CoachingSetupSection: View {
+    @EnvironmentObject private var coachV2Gate: CoachV2Gate
     @StateObject private var model: CoachPlanSetupModel
     @StateObject private var clubs: CoachClubsModel
 
@@ -17,30 +18,39 @@ struct CoachingSetupSection: View {
         VStack(alignment: .leading, spacing: 12) {
             SectionLabel(title: "Coaching")
                 .accessibilityAddTraits(.isHeader)
-            switch clubs.state {
-            case .loading:
-                ProgressView()
-                    .tint(Color.accentPrimary)
-                    .frame(maxWidth: .infinity, minHeight: 96)
-                    .accessibilityLabel("Loading your clubs")
-            case .failed:
-                ContentCard {
-                    VStack(alignment: .leading, spacing: 12) {
-                        Text(CoachClubCopy.loadFailed)
-                            .font(.bodyLGScaled)
-                            .foregroundStyle(Color.textPrimary)
-                        Button("Retry") { Task { await clubs.load() } }
-                            .buttonStyle(NeonButtonStyle())
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                }
-            case .loaded:
-                CoachClubListView(model: clubs)
-            case .unavailable:
+            // C8.14 clubs stay behind the same Coach v2 gate as the editor and templates.
+            if !coachV2Gate.isEnabled {
                 planSetup
+            } else {
+                switch clubs.state {
+                case .loading:
+                    ProgressView()
+                        .tint(Color.accentPrimary)
+                        .frame(maxWidth: .infinity, minHeight: 96)
+                        .accessibilityLabel("Loading your clubs")
+                case .failed:
+                    ContentCard {
+                        VStack(alignment: .leading, spacing: 12) {
+                            Text(CoachClubCopy.loadFailed)
+                                .font(.bodyLGScaled)
+                                .foregroundStyle(Color.textPrimary)
+                            Button("Retry") { Task { await clubs.load() } }
+                                .buttonStyle(NeonButtonStyle())
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                case .loaded:
+                    CoachClubListView(model: clubs)
+                case .unavailable:
+                    planSetup
+                }
             }
         }
         .task {
+            guard coachV2Gate.isEnabled else {
+                await model.load()
+                return
+            }
             await clubs.load()
             if clubs.state == .unavailable { await model.load() }
         }

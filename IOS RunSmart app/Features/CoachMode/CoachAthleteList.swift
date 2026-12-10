@@ -683,7 +683,7 @@ struct CoachAthleteList: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
         } else {
-            let filter = clubFilter.flatMap { CoachClubFilter.showsFilter(clubs: $0.clubs) ? $0 : nil }
+            let filter = model.coachV2 == .on ? clubFilter.flatMap { CoachClubFilter.showsFilter(clubs: $0.clubs) ? $0 : nil } : nil
             let visible = CoachClubFilter.rows(
                 model.rows, club: filter?.selected, clubs: filter?.clubs ?? [], memberships: filter?.memberships ?? [:]
             )

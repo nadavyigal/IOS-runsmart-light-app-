@@ -1263,7 +1263,7 @@ private struct LatestRunPreviewRow: View {
                             .font(.system(size: 11, weight: .bold))
                             .tracking(1.5)
                             .foregroundStyle(Color.accentPrimary)
-                        Text(report.title)
+                        Text(report.displayTitle)
                             .font(.headingMD.weight(.bold))
                             .foregroundStyle(Color.textPrimary)
                             .lineLimit(2)
@@ -1285,7 +1285,7 @@ private struct LatestRunPreviewRow: View {
             }
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("Latest run, \(report.title), \(report.dateLabel), \(report.distance), \(report.pace)")
+        .accessibilityLabel("Latest run, \(report.displayTitle), \(report.dateLabel), \(report.distance), \(report.pace)")
     }
 }
 
@@ -1302,7 +1302,7 @@ struct RecentRunReportsCard: View {
                         HStack(spacing: 12) {
                             RunSmartIconMark(size: 32, tint: .accentPrimary)
                             VStack(alignment: .leading, spacing: 3) {
-                                Text(report.title)
+                                Text(report.displayTitle)
                                     .font(.bodyMD.weight(.semibold))
                                     .foregroundStyle(Color.textPrimary)
                                 Text("\(report.dateLabel) - \(report.distance) - \(report.pace)")
@@ -1341,9 +1341,9 @@ extension RunReportSummary {
         return RunReportDetail(
             id: id,
             runID: runID,
-            title: title,
+            title: displayTitle,
             dateLabel: dateLabel,
-            source: source.isEmpty ? "CoachRunner" : source,
+            source: source.isEmpty ? "CoachRunner" : RunSmartAttribution.displaySourceLabel(source),
             distance: distance,
             duration: duration,
             averagePace: pace,

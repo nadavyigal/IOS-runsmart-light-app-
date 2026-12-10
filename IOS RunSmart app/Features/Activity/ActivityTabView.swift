@@ -187,7 +187,7 @@ struct ReportTabView: View {
                                 HStack(spacing: 12) {
                                     RunSmartIconMark(size: 32, tint: .accentPrimary)
                                     VStack(alignment: .leading, spacing: 3) {
-                                        Text(report.title)
+                                        Text(report.displayTitle)
                                             .font(.bodyMD.weight(.semibold))
                                             .foregroundStyle(Color.textPrimary)
                                         Text("\(report.dateLabel) · \(report.distance) · \(report.pace)")

@@ -121,7 +121,7 @@ struct PostRunLearningCardModel: Hashable {
             return "CoachRunner saved the activity draft, but no final run data was available."
         }
 
-        let source = run.source.rawValue
+        let source = run.source.displayName
         if isShort {
             return "\(source) saved a short \(String(format: "%.1f", distanceKm)) km activity."
         }

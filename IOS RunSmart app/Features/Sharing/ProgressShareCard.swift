@@ -34,7 +34,7 @@ struct ProgressSharePayload: Hashable {
     static func runReport(_ report: RunReportDetail) -> ProgressSharePayload {
         ProgressSharePayload(
             kind: .runReport,
-            title: report.title,
+            title: report.displayTitle,
             subtitle: report.dateLabel,
             metrics: [
                 ProgressShareMetric(title: "Distance", value: report.distance),
