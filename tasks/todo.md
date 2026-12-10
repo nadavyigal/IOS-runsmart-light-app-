@@ -1,3 +1,24 @@
+# C8.11 Assign one workout to several athletes, 2026-12-10
+
+Branch `feat/c8.11-multi-assign` from `origin/main` `83052c8`. Spec: plan row C8.11, v1.3 C8.11 ACs 1-6, UX spec §B.7 (B9, B10), §B.8 B9/B10 row, G9.
+Server: `coach_assign_workout` in M8 (`20261209130000`), applied in production. No new migration. All-or-nothing: an `edit_conflict` on one athlete aborts the whole call.
+
+Flow (B9, one sheet, NavigationStack-free steps): 1 Workout (template list, or "New workout" through the B2 editor in a pick mode that does not save), 2 Date (today to today + 27, like the editor), 3 Athletes (Select all, club chips when there is more than one club, rows with eligibility), 4 Review ("Add '{name}' on {date} for {n} athletes", replaces line, can't-add list, one-pace warning), then "Add for {n}". B10 result: "Added for {n}. Skipped {k}." with reasons, or "Couldn't add the workout. Nothing changed for anyone. Try again."
+
+Eligibility before submit is a client estimate from reads the coach already has: `coach_list_athletes` (has plan), `coach_v2_roster_status` (needs latest app), workouts and runs on the date. The server re-checks and its skips are what B10 shows. Labels: no plan yet / needs the latest CoachRunner / already has your workout that day / already ran that day / has more than one workout that day / "Replaces: {workout}" / "Replaces: Rest". Result-only reasons: link_inactive, past_day, too_far.
+
+Files:
+- [ ] NEW `Services/Coach/CoachAssign.swift`: copy, `CoachAssignParams` (all keys sent), result decode, `CoachAssignSkipReason`, eligibility (pure), review summary (pure), pace warning, error map, `CoachAssignServing` + Supabase + mock, `CoachAssignModel` (`@Observable @MainActor`).
+- [ ] NEW `Features/CoachMode/CoachAssignView.swift`: B9 steps, review, B10 result, offline block.
+- [ ] EDIT `Features/CoachMode/CoachWorkoutEditorView.swift`: pick mode for "New workout" (no date, no save, "Use this workout").
+- [ ] EDIT `Services/Coach/CoachWorkoutTemplates.swift` + `Features/CoachMode/CoachTemplatesView.swift`: turn on the B8 "Assign" swipe, open B9 with that template.
+- [ ] EDIT `Features/CoachMode/CoachTabView.swift`: menu item "Workout for several athletes" (v2 only).
+- [ ] EDIT `Services/Analytics/CoachV2Analytics.swift`: `coach_assign_done(added, skipped)` (v1.3 §3.8).
+- [ ] EDIT `docs/coach-v2-writers.md`: row for `coach_assign_workout`.
+- [ ] NEW tests `CoachAssignTests.swift` (eligibility, skip reasons, review summary, pace warning, params, result decode, model submit/offline/conflict) and `CoachAssignScreenshotTests.swift` (default + AX5).
+
+Verify: build, full unit suite, screenshots default + AX5, simulator smoke. Reviews: `code-reviewer` + Cursor. Draft PR, `<!-- pr-precheck -->` comment. No merge.
+
 # C8.3 Structured intervals (steps and repeats), 2026-12-09
 
 Lane A of phase 5 (Claude Code). Spec: v1.3 C8.3 ACs 1-6, UX spec §B.5. No migration (uses `workouts.workout_structure`, server check from M6a).
