@@ -2,8 +2,8 @@ import Network
 import Observation
 import SwiftUI
 
-// C8.6: D1 setup sheet, D2 progress card, the in-app "draft is ready" banner, and a read-only
-// draft view that C8.7's D3 review replaces (UX spec §C.4, §C.6). No publish here.
+// C8.6: D1 setup sheet, D2 progress card, the in-app "draft is ready" banner.
+// C8.7 D3–D5 review/publish/versions live in CoachPlanReviewViews.swift.
 
 // MARK: D1 model
 
@@ -630,7 +630,8 @@ struct CoachDraftReadyBannerHost: View {
             if let job = center.banner, case .ready(let versionID) = job.phase {
                 CoachDraftReadyBanner(athleteName: job.athleteName, onReview: {
                     center.dismissBanner(job.athleteID)
-                    reviewing = CoachPlanDraftReviewRequest(versionID: versionID, athleteName: job.athleteName)
+                    reviewing = CoachPlanDraftReviewRequest(versionID: versionID, athleteName: job.athleteName,
+                                                           athleteID: job.athleteID)
                 }, onDismiss: { center.dismissBanner(job.athleteID) })
                 .padding(.horizontal, 16)
                 .padding(.top, 8)
@@ -642,17 +643,20 @@ struct CoachDraftReadyBannerHost: View {
         }
         .animation(.easeOut(duration: 0.25), value: center.banner?.athleteID)
         .sheet(item: $reviewing) { request in
-            CoachPlanDraftReviewView(model: CoachPlanDraftReviewModel(versionID: request.versionID, athleteName: request.athleteName))
+            CoachPlanDraftReviewView(model: CoachPlanDraftReviewModel(
+                versionID: request.versionID, athleteName: request.athleteName, athleteID: request.athleteID
+            ))
         }
     }
 }
 
-// MARK: Read-only draft (C8.7 replaces this with D3)
+// MARK: Shared draft request + week cards (C8.6/C8.7)
 
 struct CoachPlanDraftReviewRequest: Identifiable, Equatable {
     var id: UUID { versionID }
     let versionID: UUID
     let athleteName: String
+    var athleteID: UUID? = nil
 }
 
 /// One week card: "Week {n} · {dates} · {runs} runs · {km} km", with the phase when the AI set one.
@@ -664,12 +668,25 @@ struct CoachPlanDraftWeek: Equatable, Identifiable {
     let runs: Int
     let km: Double
     let phase: String?
+    let coachChanges: Int
 
     func line(calendar: Calendar) -> String {
         let style = Date.FormatStyle(calendar: calendar, timeZone: calendar.timeZone).day().month(.abbreviated)
         let dates = "\(start.formatted(style)) – \(end.formatted(style))"
         let runWord = runs == 1 ? "run" : "runs"
         return "Week \(number) · \(dates) · \(runs) \(runWord) · \(CoachWorkoutFormat.distance((km * 10).rounded() / 10)) km"
+    }
+
+    func accessibilityLabel(calendar: Calendar) -> String {
+        let style = Date.FormatStyle(calendar: calendar, timeZone: calendar.timeZone).day().month(.wide)
+        var parts = ["Week \(number)", "\(start.formatted(style)) to \(end.formatted(style))"]
+        if let phase { parts.append("\(phase) phase") }
+        parts.append("\(runs) \(runs == 1 ? "run" : "runs")")
+        parts.append("\(CoachWorkoutFormat.distance((km * 10).rounded() / 10)) kilometers")
+        if coachChanges > 0 {
+            parts.append("\(coachChanges) of \(CoachPlanDraftCopy.yourChangesWord)")
+        }
+        return parts.joined(separator: ", ")
     }
 
     /// Weeks counted from the first workout's day.
@@ -687,122 +704,9 @@ struct CoachPlanDraftWeek: Equatable, Identifiable {
             return CoachPlanDraftWeek(
                 number: number, start: start, end: calendar.date(byAdding: .day, value: 6, to: start) ?? start,
                 runs: items.count, km: items.reduce(0) { $0 + $1.workout.distance },
-                phase: items.compactMap(\.workout.trainingPhase).first?.capitalized
+                phase: items.compactMap(\.workout.trainingPhase).first?.capitalized,
+                coachChanges: items.filter(\.workout.coachChanged).count
             )
         }
-    }
-}
-
-@MainActor
-@Observable
-final class CoachPlanDraftReviewModel {
-    let versionID: UUID
-    let athleteName: String
-    let calendar: Calendar
-    private(set) var weeks: [CoachPlanDraftWeek] = []
-    private(set) var didLoad = false
-    private(set) var failed = false
-    @ObservationIgnored private let service: any CoachPlanDraftServing
-
-    init(versionID: UUID, athleteName: String, calendar: Calendar = .current,
-         service: any CoachPlanDraftServing = SupabaseCoachPlanDraftService()) {
-        self.versionID = versionID
-        self.athleteName = athleteName
-        self.calendar = calendar
-        self.service = service
-    }
-
-    nonisolated deinit {}
-
-    func load() async {
-        failed = false
-        do {
-            let version = try await service.version(id: versionID)
-            weeks = CoachPlanDraftWeek.weeks(from: version.workouts, calendar: calendar)
-            didLoad = true
-        } catch is CancellationError {
-            return
-        } catch {
-            failed = true
-        }
-    }
-}
-
-struct CoachPlanDraftReviewView: View {
-    @State var model: CoachPlanDraftReviewModel
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        NavigationStack {
-            CoachPlanDraftReviewContent(model: model)
-                .navigationTitle(Text(verbatim: CoachPlanDraftCopy.setupTitle(athlete: model.athleteName)))
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button("Done") { dismiss() }
-                    }
-                }
-        }
-        .task { await model.load() }
-    }
-}
-
-struct CoachPlanDraftReviewContent: View {
-    let model: CoachPlanDraftReviewModel
-
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                // §C.4 D3: persistent, not color-only, with the eye-slash glyph.
-                Label { Text(verbatim: CoachPlanDraftCopy.draftStrip(athlete: model.athleteName)) } icon: {
-                    Image(systemName: "eye.slash")
-                }
-                .font(.bodyMDScaled.weight(.semibold))
-                .foregroundStyle(Color.textPrimary)
-                .padding(12)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Color.surfaceElevated, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(BidiText.fill("Draft. {Athlete} can't see this.", ["Athlete": model.athleteName]))
-                .accessibilityIdentifier("planDraft.strip")
-
-                if model.failed {
-                    ContentCard {
-                        VStack(alignment: .leading, spacing: 10) {
-                            Text(verbatim: CoachPlanDraftCopy.loadFailed).foregroundStyle(Color.textPrimary)
-                            Button(CoachPlanDraftCopy.retry) { Task { await model.load() } }
-                                .buttonStyle(NeonButtonStyle())
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                } else if !model.didLoad {
-                    ProgressView().frame(maxWidth: .infinity)
-                } else {
-                    ForEach(model.weeks) { week in
-                        ContentCard {
-                            VStack(alignment: .leading, spacing: 4) {
-                                if let phase = week.phase {
-                                    Text(verbatim: phase)
-                                        .font(.labelLGScaled.weight(.semibold))
-                                        .foregroundStyle(Color.textSecondary)
-                                }
-                                Text(verbatim: week.line(calendar: model.calendar))
-                                    .font(.bodyMDScaled)
-                                    .foregroundStyle(Color.textPrimary)
-                                    .fixedSize(horizontal: false, vertical: true)
-                            }
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                        }
-                        .accessibilityElement(children: .combine)
-                    }
-                    Text(verbatim: CoachPlanDraftCopy.reviewComingSoon)
-                        .font(.bodyMDScaled)
-                        .foregroundStyle(Color.textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
-            .padding()
-        }
-        .background(Color.surfaceBase.ignoresSafeArea())
     }
 }

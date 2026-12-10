@@ -288,7 +288,8 @@ Warning carried from v1.3 §3.7: once athletes have coach-published workouts, dr
 
 | File | Story | Rollback file | Status |
 |---|---|---|---|
-| `20261209150000_coach_plan_versions.sql` (M7) | C8.6 (and the C8.7 publish contract) | `supabase/rollback/20261209150000_coach_plan_versions.sql` | written, not applied |
+| `20261209150000_coach_plan_versions.sql` (M7) | C8.6 (and the C8.7 publish contract) | `supabase/rollback/20261209150000_coach_plan_versions.sql` | applied 2026-12-10 (prod 20261210111522) |
+| `20261209160000_coach_plan_review_publish.sql` (M7b) | C8.7 | `supabase/rollback/20261209160000_coach_plan_review_publish.sql` | written, not applied |
 
 #### `20261209150000_coach_plan_versions.sql`
 
@@ -305,7 +306,7 @@ Warning carried from v1.3 §3.7: once athletes have coach-published workouts, dr
 | File | Story | Rollback file | Status |
 |---|---|---|---|
 | `20261209140000_coach_groups.sql` (M11) | C8.14 | `supabase/rollback/20261209140000_coach_groups.sql` | written (C8.14 PR); not applied |
-| `20261209155000_coach_broadcasts.sql` (M9) | C8.12 | `supabase/rollback/20261209155000_coach_broadcasts.sql` | written, not applied. **M9 needs founder yes.** |
+| `20261209155000_coach_broadcasts.sql` (M9) | C8.12 | `supabase/rollback/20261209155000_coach_broadcasts.sql` | applied 2026-12-10 (prod 20261210121317) |
 
 #### M11: `20261209140000_coach_groups.sql`
 

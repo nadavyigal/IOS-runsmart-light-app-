@@ -151,7 +151,7 @@ final class CoachPlanDraftScreenshotTests: XCTestCase {
         try render(banner, name: "15-banner-default", height: 120, to: out)
         try render(banner, name: "15-banner-ax5", height: 420, size: .accessibility5, to: out)
 
-        // The read-only draft with the "Draft · Yoni can't see this" strip.
+        // Draft review strip + weeks (C8.7 owns richer D3–D5 shots under docs/qa/phase5/c8.7).
         let service = MockCoachPlanDraftService()
         let start = day(1)
         let workouts = (0..<12).flatMap { week -> [CoachPlanVersionWorkout] in
@@ -162,7 +162,9 @@ final class CoachPlanDraftScreenshotTests: XCTestCase {
                                                trainingPhase: week < 4 ? "base" : week < 10 ? "build" : "taper")
             }
         }
-        service.storedVersion = CoachPlanVersion(id: UUID(), athleteID: UUID(), status: "draft", origin: "ai", workouts: workouts)
+        service.storedVersion = CoachPlanVersion(
+            id: UUID(), athleteID: UUID(), status: "draft", origin: "ai", revision: 1, basePlanID: nil,
+            startDateISO: CoachReadDay.iso(start, calendar: calendar), totalWeeksValue: 12, workouts: workouts)
         let review = CoachPlanDraftReviewModel(versionID: UUID(), athleteName: "Yoni", calendar: calendar, service: service)
         await review.load()
         try render(CoachPlanDraftReviewContent(model: review), name: "16-draft-readonly-default", height: 1700, to: out)

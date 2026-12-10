@@ -229,11 +229,15 @@ struct CoachAthleteDetailView: View {
     /// P4.4: this athlete's pain and "something off" flags, shown on top. Coach v2 only.
     @ObservedObject private var flagStore = CoachFlagStore.shared
     @State private var flags: [CoachRunFlag] = []
-    /// C8.6: D1, the running draft (it outlives this screen), and the read-only draft.
+    /// C8.6 / C8.7: D1, the running draft, D3 review, Edit plan clone, D5 versions.
     @State private var showsDraftSetup = false
     @State private var reviewingDraft: CoachPlanDraftReviewRequest?
     @State private var pendingDraftReview: CoachPlanDraftReviewRequest?
+    @State private var showsVersions = false
+    @State private var editPlanMessage: String?
+    @State private var isCloningPlan = false
     private let drafts = CoachPlanDraftCenter.shared
+    private let draftService: any CoachPlanDraftServing = SupabaseCoachPlanDraftService()
 
     init(destination: CoachAthleteDestination, service: any CoachReadServing = CoachReadService(),
          feedbackService: any CoachFeedbackServing = SupabaseCoachFeedbackService(),
@@ -278,6 +282,11 @@ struct CoachAthleteDetailView: View {
                     Menu {
                         Button("Welcome note for \(destination.name)") { showsWelcomeEditor = true }
                         if destination.coachV2 {
+                            Button(CoachPlanDraftCopy.editPlan) {
+                                Task { await cloneLivePlan() }
+                            }
+                            .disabled(isCloningPlan || destination.needsLatestApp)
+                            Button(CoachPlanDraftCopy.versions) { showsVersions = true }
                             Button(role: .destructive) {
                                 removeModel.cancel()
                                 showsRemoveSheet = true
@@ -340,13 +349,31 @@ struct CoachAthleteDetailView: View {
             CoachPlanDraftSetupView(
                 model: CoachPlanDraftSetupModel(athleteID: destination.athleteID, athleteName: destination.name,
                                                 calendar: model.calendar),
-                onOpenDraft: { pendingDraftReview = CoachPlanDraftReviewRequest(versionID: $0, athleteName: destination.name) }
+                onOpenDraft: {
+                    pendingDraftReview = CoachPlanDraftReviewRequest(
+                        versionID: $0, athleteName: destination.name, athleteID: destination.athleteID)
+                }
             )
         }
         .sheet(item: $reviewingDraft) { request in
             CoachPlanDraftReviewView(model: CoachPlanDraftReviewModel(
-                versionID: request.versionID, athleteName: request.athleteName, calendar: model.calendar
+                versionID: request.versionID, athleteName: request.athleteName,
+                athleteID: request.athleteID ?? destination.athleteID, calendar: model.calendar,
+                loadLive: { await Self.liveDraftWorkouts(athleteID: destination.athleteID, calendar: model.calendar) }
+            ), onFinished: { Task { await model.load() } })
+        }
+        .sheet(isPresented: $showsVersions) {
+            CoachPlanVersionsView(model: CoachPlanVersionsModel(
+                athleteID: destination.athleteID, athleteName: destination.name, calendar: model.calendar
             ))
+        }
+        .alert("Edit plan", isPresented: Binding(
+            get: { editPlanMessage != nil },
+            set: { if !$0 { editPlanMessage = nil } }
+        )) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(verbatim: editPlanMessage ?? "")
         }
         .sheet(item: $composer) { request in
             CoachFeedbackComposer(request: request, store: feedback,
@@ -642,8 +669,54 @@ struct CoachAthleteDetailView: View {
             athleteName: destination.name, hasPlan: model.hasPlan, needsLatestApp: destination.needsLatestApp,
             job: drafts.job(for: destination.athleteID),
             onDraft: { showsDraftSetup = true },
-            onReview: { reviewingDraft = CoachPlanDraftReviewRequest(versionID: $0, athleteName: destination.name) }
+            onReview: {
+                reviewingDraft = CoachPlanDraftReviewRequest(
+                    versionID: $0, athleteName: destination.name, athleteID: destination.athleteID)
+            }
         )
+    }
+
+    private func cloneLivePlan() async {
+        guard !isCloningPlan else { return }
+        isCloningPlan = true
+        defer { isCloningPlan = false }
+        do {
+            if let open = try await draftService.openDraft(athleteID: destination.athleteID) {
+                reviewingDraft = CoachPlanDraftReviewRequest(
+                    versionID: open, athleteName: destination.name, athleteID: destination.athleteID)
+                return
+            }
+            let cloned = try await draftService.cloneLivePlan(athleteID: destination.athleteID)
+            reviewingDraft = CoachPlanDraftReviewRequest(
+                versionID: cloned.versionID, athleteName: destination.name, athleteID: destination.athleteID)
+        } catch {
+            let message = String(describing: error)
+            if message.contains("open_draft_exists") {
+                editPlanMessage = CoachPlanDraftCopy.openDraftExists(athlete: destination.name)
+            } else if message.contains("nothing_to_clone") {
+                editPlanMessage = CoachPlanDraftCopy.noPlan(athlete: destination.name)
+            } else if CoachPlanDraftCenter.isConnectionLoss(error) {
+                editPlanMessage = CoachPlanDraftCopy.offlineEdit
+            } else {
+                editPlanMessage = CoachPlanDraftCopy.cloneFailed()
+            }
+        }
+    }
+
+    private static func liveDraftWorkouts(athleteID: UUID, calendar: Calendar) async -> [CoachPlanVersionWorkout] {
+        let start = calendar.startOfDay(for: .now)
+        guard let end = calendar.date(byAdding: .day, value: 120, to: start) else { return [] }
+        let rows = (try? await CoachReadService().workouts(
+            from: start, to: end, athleteIDs: [athleteID], calendar: calendar
+        )) ?? []
+        return rows.map {
+            CoachPlanVersionWorkout(
+                scheduledDate: $0.scheduledDate, type: $0.type, distance: $0.plannedDistance,
+                duration: $0.plannedDurationMinutes, notes: $0.notes, trainingPhase: nil,
+                coachChanged: false, source: $0.source, athleteChange: $0.athleteChange,
+                completed: $0.completed
+            )
+        }
     }
 
     // Recorded runs stay visible without a plan: they show as extra runs.

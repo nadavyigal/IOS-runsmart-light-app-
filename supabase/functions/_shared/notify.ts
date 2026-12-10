@@ -58,6 +58,8 @@ export type DigestKind = "coachDigest" | "athleteNotesDigest" | "athleteCoachNot
 export type SummaryKind = "coachEveningSummary";
 /** C8.16: the bundled push for a batch of coach plan changes (D3). */
 export type PlanUpdateKind = "athletePlanUpdated";
+/** C8.7: one push after a plan publish. Queued on deferred_pushes by coach_publish_plan_version. */
+export type PlanPublishedKind = "athletePlanPublished";
 
 export type PrefKey =
   | "coach_run_finished"
@@ -116,7 +118,7 @@ export interface DeferInput {
 export interface DeferredRow {
   id: string;
   recipient_id: string;
-  kind: EventKind | SummaryKind;
+  kind: EventKind | SummaryKind | PlanPublishedKind;
   payload: Record<string, unknown>;
   created_at: string;
   athlete_id: string;
@@ -130,7 +132,7 @@ export interface DeferredRow {
 export interface LogInput {
   recipientId: string;
   athleteId: string | null;
-  kind: EventKind | DigestKind | SummaryKind | PlanUpdateKind;
+  kind: EventKind | DigestKind | SummaryKind | PlanUpdateKind | PlanPublishedKind;
   refId: string | null;
   itemCount: number;
 }
@@ -353,6 +355,10 @@ export const copy = {
     const count = Math.max(1, Math.floor(n));
     const changes = count === 1 ? "1 change" : `${count} changes`;
     return `${fill("{Coach} updated your plan", { Coach: name(coach, "Your coach") })} · ${changes}`;
+  },
+  /** C8.7: one push when a coach publishes a plan. */
+  planPublished(coach: string): string {
+    return fill("{Coach} published your plan", { Coach: name(coach, "Your coach") });
   },
 };
 
@@ -601,8 +607,63 @@ export async function flushDeferred(deps: NotifyDeps): Promise<FlushSummary> {
     }
   }
 
+  await flushPlanPublished(deps, summary, now, log);
+
   log({ event: "flush_done", ...summary });
   return summary;
+}
+
+/**
+ * C8.7 sender. Publish queues one athletePlanPublished row. This flush checks the
+ * athlete's quiet hours, sends only when the link is still the same and still v2
+ * and athlete_plan_updates is on, then deletes the deferred row.
+ */
+async function flushPlanPublished(
+  deps: NotifyDeps,
+  summary: FlushSummary,
+  now: Date,
+  log: NotifyLogger,
+): Promise<void> {
+  const rows = await deps.store.pendingDeferred(["athletePlanPublished"], FLUSH_BATCH);
+  for (const row of rows) {
+    summary.recipients += 1;
+    const prefs = await deps.store.prefs(row.recipient_id);
+    if (prefs && isQuietTime(prefs, now)) {
+      summary.kept += 1;
+      continue;
+    }
+    const state = await deps.store.linkState(row.athlete_id);
+    const allowed = prefs !== null && prefs.athlete_plan_updates !== false &&
+      state !== null && state.link_id === row.link_id && state.coach_id === row.coach_id &&
+      gatePasses(state, "link_v2");
+    const deleted = await deps.store.deleteDeferred([row.id]);
+    if (deleted.length === 0) continue;
+    if (!allowed || !state) {
+      summary.dropped += 1;
+      log({ event: "flush", kind: "athletePlanPublished", items: 1, decision: "dropped" });
+      continue;
+    }
+    const logId = await deps.store.insertLog({
+      recipientId: row.recipient_id,
+      athleteId: row.athlete_id,
+      kind: "athletePlanPublished",
+      refId: row.ref_id,
+      itemCount: 1,
+    });
+    if (!logId) continue;
+    const outcome = await deliverPush(
+      row.recipient_id,
+      {
+        kind: "athletePlanPublished",
+        body: copy.planPublished(state.coach_name),
+        target: stringTarget(row.payload),
+      },
+      logId,
+      deps,
+    );
+    summary.pushes += 1;
+    log({ event: "flush", kind: "athletePlanPublished", items: 1, decision: outcome });
+  }
 }
 
 // Delivery ------------------------------------------------------------------------------
