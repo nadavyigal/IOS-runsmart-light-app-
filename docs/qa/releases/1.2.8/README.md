@@ -36,3 +36,11 @@ Also on main since the 53 bump and already listed historically: phase 4 P4.1 to 
 - [ ] `scripts/verify-release-backend.py` against the archived app
 - [ ] Upload to TestFlight succeeded
 - [ ] App Store Connect shows build 54 processed (when visible)
+
+## Build 55 (2026-12-09)
+
+Source: `origin/main` `b51db0c` (merge of #306). `CURRENT_PROJECT_VERSION` 54 to 55 in all six configurations; `MARKETING_VERSION` stays 1.2.8.
+
+- **Adds since 54:** #306, Log a run Save stays off after a successful save until a field changes, so a second tap no longer logs a duplicate run (build 54 QA check 5). #304 is docs only.
+- **Validation:** Release archive reads 1.2.8 (55); `scripts/verify-release-backend.py` passed (production host, auth settings 200, Apple and email sign-in on); `xcodebuild -exportArchive` upload succeeded 2026-12-09 11:53. App Store Connect warns that from April 2027 uploads need the iOS 27 SDK (Xcode 27).
+- **QA:** build 54 passed every phase 4 check except the duplicate save, now fixed and covered by `AddSheetTests`. No new device pass needed for 55 beyond a launch smoke.
