@@ -5,6 +5,21 @@ Active Story: Rebrand leftovers on `cursor/1.3.1-rebrand` (PR #320). Step 5 bloc
 Next Recommended Story: Merge #313 (M9) then re-merge `origin/main` into #317/#318/#320 (ledger: keep main M9 `20261209155000`); coach demo account for App Review; What's New and review notes once Coach v2 opens to real coaches.
 Blockers: Edge functions need a deploy by the founder. Domain switch waits for the lawyer. #317/#318/#320 main merges blocked until #313 lands on main.
 Last Validation: `CoachRunnerRebrandTests` + `CoachRunnerRebrandScreenshotTests` on iPhone 17 sim (focused xcodebuild): all passed. Prior full suite: 1860 executed, 1812 passed, 0 failed, 48 skipped. Deno tests 205 passed, 0 failed.
+
+# 2026-12-10: C8.7 Review/Edit/Publish draft PR
+
+Current Phase: Phase 5 coach builder.
+Active Story: C8.7 review/edit/publish on `cursor/c8-7-review-publish` (worktree `wt-c87-review-publish`), base `cursor/c8-6-ai-draft` (334762e). Migration M7b `20261209160000_coach_plan_review_publish.sql` written, not applied (clone/update/list + publish push queue + coach_changed). D3–D5 UI replaces the C8.6 placeholder.
+Next Recommended Story: Founder review of this draft PR and of M7 (#314); do not apply M7b until M7 is applied. C8.8 athlete published view after merge.
+Blockers: M7 and M7b not applied; web mirror not in this PR (do not touch web).
+Last Validation: Tier 2 blockers on #318 fixed. Deno coach_notify/ _shared/ 83 passed, 0 failed, type check on. SQL coach_plan_review_publish PASS after consent_v2 prerequisite. CoachPlanDraftTests 34 pass. Full IOS RunSmart appTests 1842 passed, 50 skipped, 0 failed on iPhone 17. Stale publish screenshots regenerated with Load latest. M7b remains written, not applied.
+# 2026-12-10: C8.11 assign one workout to several athletes
+
+Current Phase: Phase 5, lane A. C8.11 assign, no migration (uses M8, applied).
+Active Story: C8.11 draft PR #317; code-reviewer approved; Cursor review waits on `agent login`.
+Next Recommended Story: Founder review and yes on #317; then C8.7 publish after C8.6 lands.
+Blockers: Cursor CLI not signed in. Simulator smoke not run (needs a signed-in v2 coach).
+Last Validation: 2026-12-10 full suite 1847 passed, 2 failed (both fixed or infra), 49 skipped; affected classes 64/64 after fix.
 Last Updated: 2026-12-10
 
 # 2026-12-10: C8.12 Deno blocker fixed

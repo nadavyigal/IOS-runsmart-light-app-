@@ -15,6 +15,8 @@ struct CoachTabView: View {
     @State private var showsNotifications = false
     /// C8.10: B8 templates. v2 only.
     @State private var showsTemplates = false
+    /// C8.11: B9 assign to several athletes. v2 only.
+    @State private var showsAssign = false
     /// The coach's own name (`coach_profiles.display_name`), read with the welcome settings.
     /// nil until loaded; "" when the coach has no real name yet.
     @State private var coachName: String?
@@ -191,6 +193,9 @@ struct CoachTabView: View {
         .sheet(isPresented: $showsNotifications) {
             CoachNotificationSettingsView()
         }
+        .sheet(isPresented: $showsAssign) {
+            CoachAssignView(model: CoachAssignModel())
+        }
         .sheet(isPresented: $showsTemplates) {
             CoachTemplatesView(model: CoachTemplatesModel())
         }
@@ -229,6 +234,13 @@ struct CoachTabView: View {
                     // C8.10 (B8): templates are a v2 coach tool.
                     Button(CoachTemplateCopy.title) { showsTemplates = true }
                         .accessibilityIdentifier("coach-tab-templates")
+                    // C8.11 (B9): "+ Workout for several athletes".
+                    Button {
+                        showsAssign = true
+                    } label: {
+                        Label(CoachAssignCopy.menuItem, systemImage: "plus")
+                    }
+                    .accessibilityIdentifier("coach-tab-assign")
                 }
             } label: {
                 Image(systemName: "ellipsis.circle")

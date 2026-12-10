@@ -331,6 +331,6 @@ final class CoachWorkoutTemplatesTests: XCTestCase {
                        "Changes apply to workouts you add from now on. Workouts already given to athletes don't change.")
         XCTAssertEqual(CoachTemplateCopy.deleteTitle("Easy 5 km"),
                        "Delete '\u{2068}Easy 5 km\u{2069}'? Workouts you already added stay as they are.")
-        XCTAssertFalse(CoachTemplateFeatures.assignEnabled, "Assign waits for C8.11")
+        XCTAssertTrue(CoachTemplateFeatures.assignEnabled, "C8.11: the B8 Assign swipe opens B9")
     }
 }
