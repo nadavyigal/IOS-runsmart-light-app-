@@ -705,14 +705,16 @@ struct CoachAthleteDetailView: View {
 
     private static func liveDraftWorkouts(athleteID: UUID, calendar: Calendar) async -> [CoachPlanVersionWorkout] {
         let start = calendar.startOfDay(for: .now)
-        guard let end = calendar.date(byAdding: .day, value: 28, to: start) else { return [] }
+        guard let end = calendar.date(byAdding: .day, value: 120, to: start) else { return [] }
         let rows = (try? await CoachReadService().workouts(
             from: start, to: end, athleteIDs: [athleteID], calendar: calendar
         )) ?? []
         return rows.map {
             CoachPlanVersionWorkout(
                 scheduledDate: $0.scheduledDate, type: $0.type, distance: $0.plannedDistance,
-                duration: nil, notes: nil, trainingPhase: nil, coachChanged: false
+                duration: $0.plannedDurationMinutes, notes: $0.notes, trainingPhase: nil,
+                coachChanged: false, source: $0.source, athleteChange: $0.athleteChange,
+                completed: $0.completed
             )
         }
     }

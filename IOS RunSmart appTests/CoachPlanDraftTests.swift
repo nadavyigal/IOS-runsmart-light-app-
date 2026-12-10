@@ -403,6 +403,42 @@ final class CoachPlanDraftTests: XCTestCase {
         XCTAssertTrue(CoachPlanDraftCopy.publishFailed(athlete: "Yoni").contains("Yoni"))
         XCTAssertTrue(CoachPlanDraftCopy.notesLabel().contains(RunSmartBrand.appName))
         XCTAssertFalse(CoachPlanDraftCopy.notesLabel().contains("RunSmart"))
+        XCTAssertTrue(CoachPlanDraftCopy.athleteChangedReplaced(count: 2, athlete: "Yoni")
+            .contains("changed will be replaced."))
+        XCTAssertEqual(CoachPlanDraftCopy.offlineEdit, "Editing a draft needs a connection.")
+        XCTAssertEqual(CoachPlanDraftCopy.offlinePublish, "Publishing needs a connection.")
+    }
+
+    func testPublishSummaryCountsCoachSetAndAthleteChanges() async {
+        let service = MockCoachPlanDraftService()
+        let id = UUID()
+        service.storedVersion = CoachPlanVersion(
+            id: id, athleteID: athleteID, status: "draft", origin: "ai", revision: 1, basePlanID: nil,
+            startDateISO: "2026-12-10", totalWeeksValue: 2,
+            workouts: [
+                CoachPlanVersionWorkout(scheduledDate: "2026-12-10", type: "easy", distance: 4, duration: nil,
+                                        notes: nil, trainingPhase: nil),
+            ]
+        )
+        let live = [
+            CoachPlanVersionWorkout(scheduledDate: "2026-12-10", type: "easy", distance: 5, duration: nil,
+                                    notes: nil, trainingPhase: nil, source: "coach", athleteChange: nil),
+            CoachPlanVersionWorkout(scheduledDate: "2026-12-11", type: "tempo", distance: 6, duration: nil,
+                                    notes: nil, trainingPhase: nil, source: "ai", athleteChange: "moved"),
+            CoachPlanVersionWorkout(scheduledDate: "2026-12-12", type: "easy", distance: 8, duration: nil,
+                                    notes: nil, trainingPhase: nil, source: "ai", completed: true),
+        ]
+        let model = CoachPlanDraftReviewModel(
+            versionID: id, athleteName: "Yoni", athleteID: athleteID, today: today, calendar: calendar,
+            service: service, center: CoachPlanDraftCenter(service: service, tracker: SpyAnalytics()),
+            loadLive: { live }
+        )
+        await model.load()
+        let lines = model.publishSummaryLines
+        XCTAssertTrue(lines.contains("Replaces 2 upcoming workouts."))
+        XCTAssertTrue(lines.contains("Including 1 you set before."))
+        XCTAssertTrue(lines.contains { $0.contains("changed will be replaced") })
+        XCTAssertTrue(lines.contains(CoachPlanDraftCopy.completedStay))
     }
 
     func testPublishFailureMapping() {

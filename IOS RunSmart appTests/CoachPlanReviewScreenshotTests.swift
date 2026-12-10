@@ -39,6 +39,24 @@ final class CoachPlanReviewScreenshotTests: XCTestCase {
 
     private static let pageHeight: CGFloat = 2000
 
+    /// Drop a trailing page that is only the surface background.
+    private static func isBlankContinuation(_ image: UIImage) -> Bool {
+        guard let cg = image.cgImage, let data = cg.dataProvider?.data, let ptr = CFDataGetBytePtr(data) else {
+            return false
+        }
+        let count = CFDataGetLength(data)
+        let bpp = max(1, cg.bitsPerPixel / 8)
+        var ink = 0
+        var i = 0
+        while i + 2 < count {
+            let r = ptr[i], g = ptr[i + 1], b = ptr[i + 2]
+            if !(r > 230 && g > 220 && b > 210) { ink += 1 }
+            if ink > 40 { return false }
+            i += bpp * 12
+        }
+        return true
+    }
+
     private func render<V: View>(_ view: V, name: String, height: CGFloat, size: DynamicTypeSize = .large,
                                  to folder: URL) throws {
         let pages = max(1, Int(ceil(height / Self.pageHeight)))
@@ -71,6 +89,7 @@ final class CoachPlanReviewScreenshotTests: XCTestCase {
             let image = UIGraphicsImageRenderer(size: window.bounds.size, format: format).image { _ in
                 host.view.drawHierarchy(in: host.view.bounds, afterScreenUpdates: true)
             }
+            if page > 0, Self.isBlankContinuation(image) { continue }
             try XCTUnwrap(image.pngData()).write(to: folder.appendingPathComponent("\(name)\(suffix).png"))
         }
     }
@@ -104,9 +123,11 @@ final class CoachPlanReviewScreenshotTests: XCTestCase {
             loadLive: {
                 [
                     CoachPlanVersionWorkout(scheduledDate: liveStart, type: "easy",
-                                            distance: 5, duration: nil, notes: nil, trainingPhase: nil),
+                                            distance: 5, duration: nil, notes: nil, trainingPhase: nil,
+                                            source: "coach"),
                     CoachPlanVersionWorkout(scheduledDate: liveNext, type: "tempo",
-                                            distance: 6, duration: nil, notes: nil, trainingPhase: nil),
+                                            distance: 6, duration: nil, notes: nil, trainingPhase: nil,
+                                            source: "ai", athleteChange: "moved"),
                 ]
             }
         )
@@ -125,19 +146,25 @@ final class CoachPlanReviewScreenshotTests: XCTestCase {
 
         review.isOnline = false
         try render(CoachPlanDraftReviewContent(model: review), name: "2-review-offline-default", height: 1400, to: out)
+        try render(CoachPlanDraftReviewContent(model: review), name: "2-review-offline-ax5", height: 3600,
+                   size: .accessibility5, to: out)
         review.isOnline = true
 
-        try render(CoachPlanPublishSheet(model: review, onPublished: {}), name: "3-publish-summary-default",
-                   height: 1000, to: out)
-        try render(CoachPlanPublishSheet(model: review, onPublished: {}), name: "3-publish-summary-ax5",
-                   height: 2400, size: .accessibility5, to: out)
+        try render(CoachPlanPublishSummaryContent(model: review), name: "3-publish-summary-default",
+                   height: 1100, to: out)
+        try render(CoachPlanPublishSummaryContent(model: review), name: "3-publish-summary-ax5",
+                   height: 2800, size: .accessibility5, to: out)
 
         review.publishError = CoachPlanDraftCopy.staleRevision
-        try render(CoachPlanPublishSheet(model: review, onPublished: {}), name: "4-publish-stale-default",
-                   height: 1000, to: out)
+        try render(CoachPlanPublishSummaryContent(model: review), name: "4-publish-stale-default",
+                   height: 1100, to: out)
+        try render(CoachPlanPublishSummaryContent(model: review), name: "4-publish-stale-ax5",
+                   height: 2800, size: .accessibility5, to: out)
         review.publishError = CoachPlanDraftCopy.linkGone(athlete: "Yoni")
-        try render(CoachPlanPublishSheet(model: review, onPublished: {}), name: "5-publish-link-gone-default",
-                   height: 1000, to: out)
+        try render(CoachPlanPublishSummaryContent(model: review), name: "5-publish-link-gone-default",
+                   height: 1100, to: out)
+        try render(CoachPlanPublishSummaryContent(model: review), name: "5-publish-link-gone-ax5",
+                   height: 2800, size: .accessibility5, to: out)
         review.publishError = nil
 
         let service = MockCoachPlanDraftService()
@@ -149,15 +176,8 @@ final class CoachPlanReviewScreenshotTests: XCTestCase {
         ]
         let versions = CoachPlanVersionsModel(athleteID: UUID(), athleteName: "Yoni", calendar: calendar, service: service)
         await versions.load()
-        try render(List {
-            ForEach(versions.rows) { row in
-                Text(verbatim: versions.line(for: row))
-            }
-        }.frame(width: 390), name: "6-versions-default", height: 280, to: out)
-        try render(List {
-            ForEach(versions.rows) { row in
-                Text(verbatim: versions.line(for: row))
-            }
-        }.frame(width: 390), name: "6-versions-ax5", height: 700, size: .accessibility5, to: out)
+        try render(CoachPlanVersionsContent(model: versions), name: "6-versions-default", height: 280, to: out)
+        try render(CoachPlanVersionsContent(model: versions), name: "6-versions-ax5", height: 700,
+                   size: .accessibility5, to: out)
     }
 }

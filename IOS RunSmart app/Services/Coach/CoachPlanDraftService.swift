@@ -385,16 +385,24 @@ nonisolated struct CoachPlanVersionWorkout: Codable, Equatable, Identifiable, Se
     let trainingPhase: String?
     /// C8.7: coach edited this day inside the draft ("Your change").
     let coachChanged: Bool
+    /// Live-plan fields used by the D4 summary. Absent on draft rows.
+    let source: String?
+    let athleteChange: String?
+    let completed: Bool
 
     enum CodingKeys: String, CodingKey {
         case scheduledDate = "scheduled_date"
         case type, distance, duration, notes
         case trainingPhase = "training_phase"
         case coachChanged = "coach_changed"
+        case source
+        case athleteChange = "athlete_change"
+        case completed
     }
 
     init(scheduledDate: String, type: String, distance: Double, duration: Int?, notes: String?,
-         trainingPhase: String?, coachChanged: Bool = false) {
+         trainingPhase: String?, coachChanged: Bool = false, source: String? = nil,
+         athleteChange: String? = nil, completed: Bool = false) {
         self.scheduledDate = scheduledDate
         self.type = type
         self.distance = distance
@@ -402,6 +410,9 @@ nonisolated struct CoachPlanVersionWorkout: Codable, Equatable, Identifiable, Se
         self.notes = notes
         self.trainingPhase = trainingPhase
         self.coachChanged = coachChanged
+        self.source = source
+        self.athleteChange = athleteChange
+        self.completed = completed
     }
 
     init(from decoder: Decoder) throws {
@@ -419,6 +430,9 @@ nonisolated struct CoachPlanVersionWorkout: Codable, Equatable, Identifiable, Se
         notes = try c.decodeIfPresent(String.self, forKey: .notes)
         trainingPhase = try c.decodeIfPresent(String.self, forKey: .trainingPhase)
         coachChanged = try c.decodeIfPresent(Bool.self, forKey: .coachChanged) ?? false
+        source = try c.decodeIfPresent(String.self, forKey: .source)
+        athleteChange = try c.decodeIfPresent(String.self, forKey: .athleteChange)
+        completed = try c.decodeIfPresent(Bool.self, forKey: .completed) ?? false
     }
 }
 

@@ -47,8 +47,8 @@ nonisolated enum CoachPlanPublishSummaryBuilder {
         calendar: Calendar
     ) -> [CoachPlanDayDiff] {
         let start = calendar.startOfDay(for: today)
-        let draftBy = Dictionary(uniqueKeysWithValues: draft.map { ($0.scheduledDate, $0) })
-        let liveBy = Dictionary(uniqueKeysWithValues: live.map { ($0.scheduledDate, $0) })
+        let draftBy = Dictionary(draft.map { ($0.scheduledDate, $0) }, uniquingKeysWith: { _, last in last })
+        let liveBy = Dictionary(live.map { ($0.scheduledDate, $0) }, uniquingKeysWith: { _, last in last })
         var rows: [CoachPlanDayDiff] = []
         for offset in 0..<7 {
             guard let day = calendar.date(byAdding: .day, value: offset, to: start) else { continue }
@@ -66,6 +66,18 @@ nonisolated enum CoachPlanPublishSummaryBuilder {
         let kind = CoachWorkoutKind(dbType: workout.type)?.label ?? workout.type.capitalized
         let km = CoachWorkoutFormat.distance((workout.distance * 10).rounded() / 10)
         return "\(kind) \(km) km"
+    }
+
+    /// Upcoming live rows publish will replace: not completed, dated today or later.
+    static func upcomingLive(
+        _ live: [CoachPlanVersionWorkout], from today: Date, calendar: Calendar
+    ) -> [CoachPlanVersionWorkout] {
+        let start = calendar.startOfDay(for: today)
+        return live.filter { workout in
+            guard !workout.completed,
+                  let date = CoachWorkoutDraft.date(workout.scheduledDate, calendar: calendar) else { return false }
+            return date >= start
+        }
     }
 
     static func startsLabel(iso: String?, calendar: Calendar) -> String {
@@ -159,16 +171,15 @@ final class CoachPlanDraftReviewModel {
         let starts = CoachPlanPublishSummaryBuilder.startsLabel(iso: version.startDateISO
             ?? version.workouts.map(\.scheduledDate).sorted().first, calendar: calendar)
         var lines = [CoachPlanDraftCopy.scopeLine(weeks: weeks, workouts: workouts, starts: starts)]
-        let upcoming = liveWorkouts.filter {
-            guard let d = CoachWorkoutDraft.date($0.scheduledDate, calendar: calendar) else { return false }
-            return d >= calendar.startOfDay(for: today)
-        }
+        let upcoming = CoachPlanPublishSummaryBuilder.upcomingLive(liveWorkouts, from: today, calendar: calendar)
         let replaced = lastPublishPreview?.replaced ?? upcoming.count
         lines.append(CoachPlanDraftCopy.replaces(replaced))
-        let coachSet = lastPublishPreview?.replacedCoachSet ?? 0
+        let coachSet = lastPublishPreview?.replacedCoachSet
+            ?? upcoming.filter { $0.source == "coach" }.count
         if coachSet > 0 { lines.append(CoachPlanDraftCopy.includingCoachSet(coachSet)) }
         lines.append(CoachPlanDraftCopy.completedStay)
-        let athleteChanged = lastPublishPreview?.replacedAthleteChanged ?? 0
+        let athleteChanged = lastPublishPreview?.replacedAthleteChanged
+            ?? upcoming.filter { $0.athleteChange != nil }.count
         if athleteChanged > 0 {
             lines.append(CoachPlanDraftCopy.athleteChangedReplaced(count: athleteChanged, athlete: athleteName))
         }
@@ -414,6 +425,13 @@ struct CoachPlanDraftReviewContent: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 draftStrip
+                if let notice = model.offlineNotice {
+                    Text(verbatim: notice)
+                        .font(.bodyMDScaled)
+                        .foregroundStyle(Color.accentEnergyText)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("planDraft.offline")
+                }
                 if model.stalePlan {
                     Text(verbatim: CoachPlanDraftCopy.stalePlanBanner(athlete: model.athleteName))
                         .font(.bodyMDScaled.weight(.semibold))
@@ -479,7 +497,9 @@ struct CoachPlanDraftReviewContent: View {
                     .foregroundStyle(Color.textPrimary)
                     .fixedSize(horizontal: false, vertical: true)
                 if week.coachChanges > 0 {
-                    Text(verbatim: "\(week.coachChanges) · \(CoachPlanDraftCopy.yourChange)")
+                    Text(verbatim: week.coachChanges == 1
+                         ? CoachPlanDraftCopy.yourChange
+                         : "\(week.coachChanges) \(CoachPlanDraftCopy.yourChangesWord)")
                         .font(.labelSMScaled.weight(.semibold))
                         .foregroundStyle(Color.accentPrimary)
                 }
@@ -630,64 +650,75 @@ struct CoachPlanPublishSheet: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    Text(verbatim: CoachPlanDraftCopy.publishTitle(athlete: model.athleteName))
-                        .font(.headingMDScaled)
-                        .foregroundStyle(Color.textPrimary)
-                        .accessibilityAddTraits(.isHeader)
-                    ForEach(Array(model.publishSummaryLines.enumerated()), id: \.offset) { _, line in
-                        Text(verbatim: line)
-                            .font(.bodyMDScaled)
-                            .foregroundStyle(Color.textPrimary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    diffSection
-                    if let error = model.publishError {
-                        Text(verbatim: error)
-                            .font(.bodyMDScaled)
-                            .foregroundStyle(Color.accentHeartText)
-                            .accessibilityIdentifier("planDraft.publishError")
+            CoachPlanPublishSummaryContent(model: model, onPublished: onPublished, onKeepEditing: { dismiss() })
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Close") { dismiss() }
                     }
                 }
-                .padding()
-            }
-            .safeAreaInset(edge: .bottom) {
-                VStack(spacing: 10) {
-                    Button {
-                        Task {
-                            if await model.publish() {
-                                UINotificationFeedbackGenerator().notificationOccurred(.success)
-                                onPublished()
-                            }
-                        }
-                    } label: {
-                        Group {
-                            if model.isPublishing {
-                                ProgressView().tint(.white)
-                            } else {
-                                Text(verbatim: CoachPlanDraftCopy.publishButton(athlete: model.athleteName))
-                            }
-                        }
-                        .frame(maxWidth: .infinity, minHeight: 20)
-                    }
-                    .buttonStyle(NeonButtonStyle())
-                    .disabled(!model.canPublish || model.isPublishing)
-                    .accessibilityIdentifier("planDraft.publish")
-                    Button(CoachPlanDraftCopy.keepEditing) { dismiss() }
-                        .frame(maxWidth: .infinity, minHeight: 44)
-                }
-                .padding()
-                .background(Color.surfaceBase.opacity(0.96))
-            }
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Close") { dismiss() }
-                }
-            }
         }
         .presentationDetents(typeSize.isAccessibilitySize ? [.large] : [.medium, .large])
+    }
+}
+
+/// D4 body, also used by screenshot tests (NavigationStack sheets render blank off-screen).
+struct CoachPlanPublishSummaryContent: View {
+    @Bindable var model: CoachPlanDraftReviewModel
+    var onPublished: () -> Void = {}
+    var onKeepEditing: () -> Void = {}
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                Text(verbatim: CoachPlanDraftCopy.publishTitle(athlete: model.athleteName))
+                    .font(.headingMDScaled)
+                    .foregroundStyle(Color.textPrimary)
+                    .accessibilityAddTraits(.isHeader)
+                ForEach(Array(model.publishSummaryLines.enumerated()), id: \.offset) { _, line in
+                    Text(verbatim: line)
+                        .font(.bodyMDScaled)
+                        .foregroundStyle(Color.textPrimary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                diffSection
+                if !model.isOnline {
+                    Text(verbatim: CoachPlanDraftCopy.offlinePublish)
+                        .font(.bodyMDScaled)
+                        .foregroundStyle(Color.accentEnergyText)
+                }
+                if let error = model.publishError {
+                    Text(verbatim: error)
+                        .font(.bodyMDScaled)
+                        .foregroundStyle(Color.accentHeartText)
+                        .accessibilityIdentifier("planDraft.publishError")
+                }
+                Button {
+                    Task {
+                        if await model.publish() {
+                            UINotificationFeedbackGenerator().notificationOccurred(.success)
+                            onPublished()
+                        }
+                    }
+                } label: {
+                    Group {
+                        if model.isPublishing {
+                            ProgressView().tint(.white)
+                        } else {
+                            Text(verbatim: CoachPlanDraftCopy.publishButton(athlete: model.athleteName))
+                        }
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 20)
+                }
+                .buttonStyle(NeonButtonStyle())
+                .disabled(!model.canPublish || model.isPublishing)
+                .accessibilityIdentifier("planDraft.publish")
+                Button(CoachPlanDraftCopy.keepEditing, action: onKeepEditing)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+            }
+            .padding()
+        }
+        .background(Color.surfaceBase)
     }
 
     @ViewBuilder
@@ -762,40 +793,52 @@ struct CoachPlanVersionsView: View {
 
     var body: some View {
         NavigationStack {
-            Group {
-                if model.failed {
-                    ContentCard {
-                        VStack(alignment: .leading, spacing: 10) {
-                            Text(CoachPlanDraftCopy.loadFailed)
-                            Button(CoachPlanDraftCopy.retry) { Task { await model.load() } }
-                                .buttonStyle(NeonButtonStyle())
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding()
+            CoachPlanVersionsContent(model: model)
+                .navigationTitle(CoachPlanDraftCopy.versions)
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } }
+                }
+        }
+        .task { await model.load() }
+    }
+}
+
+struct CoachPlanVersionsContent: View {
+    let model: CoachPlanVersionsModel
+
+    var body: some View {
+        Group {
+            if model.failed {
+                ContentCard {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text(CoachPlanDraftCopy.loadFailed)
+                        Button(CoachPlanDraftCopy.retry) { Task { await model.load() } }
+                            .buttonStyle(NeonButtonStyle())
                     }
-                } else if !model.didLoad {
-                    ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
-                } else if model.rows.isEmpty {
-                    Text("No published versions yet.")
-                        .foregroundStyle(Color.textSecondary)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                } else {
-                    List(model.rows) { row in
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding()
+                }
+            } else if !model.didLoad {
+                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if model.rows.isEmpty {
+                Text("No published versions yet.")
+                    .foregroundStyle(Color.textSecondary)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                VStack(alignment: .leading, spacing: 12) {
+                    ForEach(model.rows) { row in
                         Text(verbatim: model.line(for: row))
                             .font(.bodyMDScaled)
                             .foregroundStyle(Color.textPrimary)
+                            .fixedSize(horizontal: false, vertical: true)
                             .accessibilityIdentifier("planDraft.version.\(row.id.uuidString)")
                     }
-                    .listStyle(.plain)
                 }
-            }
-            .background(Color.surfaceBase.ignoresSafeArea())
-            .navigationTitle(CoachPlanDraftCopy.versions)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } }
+                .padding()
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
-        .task { await model.load() }
+        .background(Color.surfaceBase.ignoresSafeArea())
     }
 }

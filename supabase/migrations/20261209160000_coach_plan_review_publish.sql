@@ -160,19 +160,13 @@ begin
 
   select * into v_plan
   from public.plans p
-  where p.is_active and p.coach_published
+  where p.is_active
     and (p.auth_user_id = p_athlete or (p.auth_user_id is null and p.profile_id = p_athlete))
   order by p.start_date desc
   limit 1;
 
-  if v_live.id is not null then
+  if v_plan.id is not null then
     v_cloned_from := v_live.id;
-    v_base := v_live.base_plan_id;
-    v_fields := v_live.plan_fields;
-    select count(*) into v_count
-    from public.coach_plan_version_workouts w where w.version_id = v_live.id;
-  elsif v_plan.id is not null then
-    v_cloned_from := null;
     v_base := v_plan.id;
     v_fields := jsonb_strip_nulls(jsonb_build_object(
       'title', v_plan.title,
@@ -189,6 +183,12 @@ begin
     select count(*) into v_count
     from public.workouts w
     where w.plan_id = v_plan.id and not w.completed;
+  elsif v_live.id is not null then
+    v_cloned_from := v_live.id;
+    v_base := v_live.base_plan_id;
+    v_fields := v_live.plan_fields;
+    select count(*) into v_count
+    from public.coach_plan_version_workouts w where w.version_id = v_live.id;
   else
     raise exception 'nothing_to_clone' using errcode = 'P0002';
   end if;
@@ -204,16 +204,8 @@ begin
   )
   returning id into v_version;
 
-  if v_live.id is not null then
-    insert into public.coach_plan_version_workouts (
-      version_id, week, day, scheduled_date, type, distance, duration, pace, notes,
-      workout_structure, intensity, training_phase, coach_changed
-    )
-    select v_version, w.week, w.day, w.scheduled_date, w.type, w.distance, w.duration, w.pace, w.notes,
-           w.workout_structure, w.intensity, w.training_phase, false
-    from public.coach_plan_version_workouts w
-    where w.version_id = v_live.id;
-  else
+  -- Prefer the live plan so later single edits (C8.4) survive a re-publish (G10).
+  if v_plan.id is not null then
     insert into public.coach_plan_version_workouts (
       version_id, week, day, scheduled_date, type, distance, duration, pace, notes,
       workout_structure, intensity, training_phase, coach_changed
@@ -225,6 +217,15 @@ begin
            w.workout_structure, w.intensity, w.training_phase, false
     from public.workouts w
     where w.plan_id = v_plan.id and not w.completed;
+  else
+    insert into public.coach_plan_version_workouts (
+      version_id, week, day, scheduled_date, type, distance, duration, pace, notes,
+      workout_structure, intensity, training_phase, coach_changed
+    )
+    select v_version, w.week, w.day, w.scheduled_date, w.type, w.distance, w.duration, w.pace, w.notes,
+           w.workout_structure, w.intensity, w.training_phase, false
+    from public.coach_plan_version_workouts w
+    where w.version_id = v_live.id;
   end if;
 
   get diagnostics v_count = row_count;

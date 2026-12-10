@@ -147,14 +147,23 @@ begin
   end loop;
 end $$;
 
--- Clone with nothing to clone -------------------------------------------------------------
+-- Edit plan clones the live plan even before the first publish ----------------------
 
 set local role authenticated;
 select pg_temp.act_as('aaaaaaaa-0000-4000-8000-00000000000a');
-select pg_temp.expect_error_msg(
-  $q$select public.coach_clone_live_plan('bbbbbbbb-0000-4000-8000-00000000000b')$q$,
-  'P0002', 'nothing_to_clone', 'clone without published version');
+select set_config('test.clone0', public.coach_clone_live_plan(
+  'bbbbbbbb-0000-4000-8000-00000000000b')::text, true);
+select public.coach_discard_plan_version((current_setting('test.clone0')::jsonb ->> 'version_id')::uuid);
 reset role;
+
+do $$
+declare
+  r jsonb := current_setting('test.clone0')::jsonb;
+begin
+  if r ->> 'origin' is distinct from 'coach' or (r ->> 'workouts')::int < 1 then
+    raise exception 'FAIL: clone of the live AI plan %', r;
+  end if;
+end $$;
 
 -- Publish once so there is a live version to clone ----------------------------------------
 
