@@ -150,7 +150,7 @@ final class CoachAssignScreenshotTests: XCTestCase {
         await picking.next()
         picking.selectClub(track.id)
         try render(screen(picking), name: "3-athletes", height: 1100, to: out)
-        try render(screen(picking), name: "3-athletes-ax5", height: 3200, size: .accessibility5, to: out)
+        try render(screen(picking), name: "3-athletes-ax5", height: 2400, size: .accessibility5, to: out)
 
         // Step 4: review after Select all, with the one-pace warning and who can't get it.
         let reviewing = try model(template: template)
@@ -158,7 +158,7 @@ final class CoachAssignScreenshotTests: XCTestCase {
         reviewing.toggleAll()
         await reviewing.next()
         try render(screen(reviewing), name: "4-review", to: out)
-        try render(screen(reviewing), name: "4-review-ax5", height: 2600, size: .accessibility5, to: out)
+        try render(screen(reviewing), name: "4-review-ax5", height: 2400, size: .accessibility5, to: out)
         try render(screen(reviewing, online: false), name: "5-review-offline", to: out)
 
         // Failure: nothing changed for anyone.

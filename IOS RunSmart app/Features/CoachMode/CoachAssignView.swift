@@ -338,8 +338,7 @@ struct CoachAssignView: View {
     private func athleteRow(_ athlete: CoachAssignAthlete) -> some View {
         let eligibility = model.eligibility[athlete.id] ?? .blocked(.other)
         let isSelected = model.selected.contains(athlete.id)
-        return Button { model.toggle(athlete.id) } label: {
-            HStack(alignment: .top, spacing: 12) {
+        let card = HStack(alignment: .top, spacing: 12) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(verbatim: athlete.name)
                         .font(.bodyLGScaled.weight(.semibold))
@@ -350,7 +349,7 @@ struct CoachAssignView: View {
                     // Ineligible rows show the reason as text at full contrast, not dimmed (§B.7).
                     Text(verbatim: eligibility.label)
                         .font(.bodyMDScaled)
-                        .foregroundStyle(eligibility.isEligible ? Color.textSecondary : Color.accentEnergyText)
+                        .foregroundStyle(eligibility.isEligible ? Color.textSecondary : Color.textBody)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 if eligibility.isEligible {
@@ -365,12 +364,17 @@ struct CoachAssignView: View {
                     .stroke(isSelected ? Color.accentPrimary : Color.border, lineWidth: isSelected ? 2 : 1)
             )
             .contentShape(Rectangle())
+        // An ineligible row is plain text at full contrast, not a dimmed disabled button (§B.7).
+        return Group {
+            if eligibility.isEligible {
+                Button { model.toggle(athlete.id) } label: { card }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(isSelected ? .isSelected : [])
+            } else {
+                card
+            }
         }
-        .buttonStyle(.plain)
-        .disabled(!eligibility.isEligible)
         .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
-        .accessibilityHint(eligibility.isEligible ? "Double tap to select" : "")
         .accessibilityIdentifier("coachAssign.athlete")
     }
 
