@@ -7,13 +7,41 @@ Blockers: Cursor CLI not signed in. Simulator smoke not run (needs a signed-in v
 Last Validation: 2026-12-10 full suite 1847 passed, 2 failed (both fixed or infra), 49 skipped; affected classes 64/64 after fix.
 Last Updated: 2026-12-10
 
+# 2026-12-10: CoachRunner 1.3.0 (56) archived, upload waits on Xcode sign-in
+
+Current Phase: Phase 5; first release under the CoachRunner name (Apple notice APP289953).
+Active Story: Release 1.3.0 (56), PR on release/1.3.0-56; signed IPA ready, TestFlight upload not done.
+Next Recommended Story: Founder uploads from Organizer, coach TestFlight pass, then ASC name, listing and Submit for Review.
+Blockers: Xcode has no App Store Connect account session for team 8VC4R5M425; founder must sign in and upload.
+Last Validation: 1856 tests, 1808 pass, 0 fail, 48 skipped; SE smoke; archive and backend check passed.
+Last Updated: 2026-12-10
+
+# 2026-12-10: M8 and M11 applied to production
+
+Current Phase: Phase 5. M8 (templates) and M11 (clubs) applied to production 2026-12-10 on founder yes.
+Active Story: Ledger PR for M8 (prod 20261210045330) and M11 (prod 20261210045517).
+Next Recommended Story: C8.11 assign UI on M8; web mirrors: Running-coach #217 (M8) and a new M11 mirror.
+Blockers: Web repo mirrors not merged. M9 (#313) and M7 (#314) not approved.
+Last Validation: Stored SQL md5 equals both files; RLS, search_path, anon grants verified; advisors show no new risk.
+Last Updated: 2026-12-10
+
+# 2026-12-09: 1.2.8 (55) uploaded to TestFlight
+
+Current Phase: Phase 4 shipping on 1.2.8 (55); phase 5 next.
+Active Story: Build 55 uploaded to TestFlight with the duplicate-save fix.
+Next Recommended Story: Phase 5 C8.9 builder, per docs/plans phase 5 plan (#296).
+Blockers: None.
+Last Validation: Archive 1.2.8 (55), release backend check passed, upload succeeded 2026-12-09.
+Last Updated: 2026-12-09
+
 # 2026-12-09: C8.14 clubs and Plan Mode
 
-Current Phase: Phase 5. C8.14 clubs, migration M11 written and not applied.
-Active Story: PR [#310](https://github.com/nadavyigal/IOS-runsmart-light-app-/pull/310). Today and Athletes show when a club exists. A server without clubs, or with a clubs column still missing (`PGRST204` / `42703`), keeps the Story 1.7 Plan Mode gate instead of "Couldn't load your clubs".
-Next Recommended Story: Review/merge PR #310 after founder yes on M11. **M11 needs founder yes.** Do not apply it from this PR.
-Blockers: M11 is not applied. Local SQL suite did not run (no Docker or Postgres).
-Last Validation: iPhone 17 simulator, 2026-12-09: CoachClubTests 8 passed, 0 failed, 0 skipped; CoachPlanSetupTests 10 passed, 0 failed, 0 skipped. Earlier full unit suite 1747 passed, 0 failed, 44 skipped. `scripts/check_migrations.py --base origin/main`: 0 errors. Club screenshots in `docs/qa/phase5`.
+Current Phase: Phase 5. C8.3, C8.9, C8.10, C8.14 and the CoachRunner rename merged 2026-12-09.
+Active Story: Apply M8 (templates), then M11 (clubs, renamed to 20261209140000); review Cursor #313 (C8.12, M9) and #314 (C8.6, M7).
+Next Recommended Story: Merge #307, TestFlight build with CoachRunner name; then C8.11 assign.
+Blockers: M8 and M11 not applied; each needs a founder yes. App Store Connect name change is a founder step.
+Last Validation: 2026-12-09 CI green on #310 after merging main with M8; all Supabase migration jobs passed, iOS build and unit tests passed.
+Last Updated: 2026-12-09
 
 # 2026-12-09: C8.10 templates and M8 written (draft PR)
 
