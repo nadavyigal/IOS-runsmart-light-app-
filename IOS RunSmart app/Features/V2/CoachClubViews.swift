@@ -7,6 +7,7 @@ import UIKit
 struct CoachClubListView: View {
     @ObservedObject var model: CoachClubsModel
     @State private var route: CoachClubRoute?
+    @State private var showsAllAthletesMessage = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -24,6 +25,12 @@ struct CoachClubListView: View {
                         Button(CoachClubCopy.newClub) { route = .create }
                             .buttonStyle(NeonButtonStyle())
                             .accessibilityIdentifier("coach-club-new")
+                        Button(CoachBroadcastCopy.messageAll) { showsAllAthletesMessage = true }
+                            .font(.bodyMDScaled.weight(.semibold))
+                            .foregroundStyle(Color.accentPrimary)
+                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                            .buttonStyle(.plain)
+                            .accessibilityIdentifier("coach-broadcast-all")
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
@@ -62,7 +69,16 @@ struct CoachClubListView: View {
                 .buttonStyle(.plain)
                 .foregroundStyle(Color.accentPrimary)
                 .accessibilityIdentifier("coach-club-new")
+                Button(CoachBroadcastCopy.messageAll) { showsAllAthletesMessage = true }
+                    .font(.bodyMDScaled.weight(.semibold))
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    .buttonStyle(.plain)
+                    .foregroundStyle(Color.accentPrimary)
+                    .accessibilityIdentifier("coach-broadcast-all")
             }
+        }
+        .sheet(isPresented: $showsAllAthletesMessage) {
+            CoachBroadcastScreen(groupID: nil)
         }
         .sheet(item: $route) { route in
             CoachClubPageView(model: model, clubID: route.clubID, onDone: { self.route = nil })
@@ -98,6 +114,7 @@ struct CoachClubPageView: View {
     @State private var confirmsJoinerChange = false
     @State private var confirmsDelete = false
     @State private var copied = false
+    @State private var showsMessage = false
 
     init(model: CoachClubsModel, clubID: UUID?, onDone: @escaping () -> Void) {
         self.model = model
@@ -119,6 +136,7 @@ struct CoachClubPageView: View {
                     form
                     if let club {
                         invite(club)
+                        messageClub(club)
                         members(club)
                         deleteSection(club)
                     }
@@ -155,9 +173,21 @@ struct CoachClubPageView: View {
         } message: {
             Text(CoachClubCopy.deleteConfirmBody)
         }
+        .sheet(isPresented: $showsMessage) {
+            if let clubID {
+                CoachBroadcastScreen(groupID: clubID)
+            }
+        }
         .task {
             if let clubID { await model.loadInvite(clubID) }
         }
+    }
+
+    private func messageClub(_ club: CoachClub) -> some View {
+        Button(CoachBroadcastCopy.messageClub) { showsMessage = true }
+            .accessibilityLabel("\(CoachBroadcastCopy.messageClub), \(club.name)")
+            .buttonStyle(NeonButtonStyle())
+            .accessibilityIdentifier("coach-broadcast-club")
     }
 
     private var form: some View {

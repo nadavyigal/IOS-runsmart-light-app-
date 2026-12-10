@@ -2,7 +2,7 @@
 // service-role supabase-js client. The NotifyStore half lives in
 // _shared/notify_store.ts (shared with coach_evening_summary, C7.6).
 
-import type { FeedbackRow, FlagRow, ReplyRow, RunRow, SourceReader } from "./handler.ts";
+import type { BroadcastRow, FeedbackRow, FlagRow, ReplyRow, RunRow, SourceReader } from "./handler.ts";
 
 export { supabaseNotifyStore } from "../_shared/notify_store.ts";
 
@@ -43,6 +43,17 @@ export function supabaseSourceReader(admin: Client): SourceReader {
         .eq("id", id).maybeSingle();
       if (error) throw new Error(`reply_read_failed: ${error.message}`);
       return (data as ReplyRow | null) ?? null;
+    },
+    async broadcast(id) {
+      if (!isUuid(id)) return null;
+      const { data, error } = await admin.from("coach_broadcasts").select("id, coach_id, text").eq("id", id)
+        .maybeSingle();
+      if (error) throw new Error(`broadcast_read_failed: ${error.message}`);
+      if (!data) return null;
+      const targets = await admin.rpc("coach_broadcast_push_targets", { p_broadcast: id });
+      if (targets.error) throw new Error(`broadcast_targets_failed: ${targets.error.message}`);
+      const recipients = (Array.isArray(targets.data) ? targets.data : []) as BroadcastRow["recipients"];
+      return { ...(data as { id: string; coach_id: string; text: string }), recipients };
     },
   };
 }

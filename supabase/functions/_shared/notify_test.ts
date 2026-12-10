@@ -199,6 +199,31 @@ Deno.test("DST at flush: the spring-forward morning releases at 07:00 EDT", asyn
   assertEquals(sent.length, 1);
 });
 
+Deno.test("C8.12: a deleted broadcast is not flushed after quiet hours", async () => {
+  const id = "b0000000-0000-4000-8000-000000000001";
+  const { store, sent, deps, setNow } = harness("2026-11-23T22:00:00Z");
+  store.prefsRows.set(ATHLETE, defaultPrefs(ATHLETE, "UTC"));
+  store.broadcasts.set(id, "Meet at the park at 07:00");
+  assertEquals(
+    await notifyOne({
+      kind: "athleteBroadcast",
+      recipientId: ATHLETE,
+      athleteId: ATHLETE,
+      linkId: LINK,
+      refId: id,
+      body: copy.broadcast("Meet at the park at 07:00", "Dana"),
+      target: { coach_id: COACH },
+    }, deps),
+    "deferred_quiet",
+  );
+  store.broadcasts.delete(id); // coach deleted within 15 minutes
+  setNow("2026-11-24T07:05:00Z");
+  const summary = await flushDeferred(deps);
+  assertEquals(sent.length, 0);
+  assertEquals(summary.dropped, 1);
+  assertEquals(summary.pushes, 0);
+});
+
 // Copy ----------------------------------------------------------------------------------------
 
 Deno.test("copy: names are isolated, no health words, no free text", () => {
