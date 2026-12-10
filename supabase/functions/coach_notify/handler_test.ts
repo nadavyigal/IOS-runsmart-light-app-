@@ -609,6 +609,7 @@ Deno.test("C8.12: a broadcast push is the first 80 characters, skips a non-v2 at
   assertEquals(held.body.result, "deferred_quiet");
   assertEquals(w.sent, []);
   w.setNow("2026-11-24T12:00:00Z");
+  w.store.broadcasts.set(id, text);
   await w.call(flush);
   assertEquals(w.sent.length, 1);
   assertEquals(w.sent[0].message.kind, "athleteBroadcast");

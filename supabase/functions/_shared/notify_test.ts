@@ -212,7 +212,7 @@ Deno.test("C8.12: a deleted broadcast is not flushed after quiet hours", async (
       linkId: LINK,
       refId: id,
       body: copy.broadcast("Meet at the park at 07:00", "Dana"),
-      target: { coach_id: COACH, broadcast_id: id },
+      target: { coach_id: COACH },
     }, deps),
     "deferred_quiet",
   );

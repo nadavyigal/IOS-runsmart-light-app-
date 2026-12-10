@@ -1,3 +1,12 @@
+# 2026-12-10: C8.12 Deno blocker fixed
+
+Current Phase: Phase 5. C8.12 club messages on `cursor/c8-12-broadcasts` (worktree `wt-c812-broadcasts`), PR #313.
+Active Story: Deno re-review blocker: drop `broadcast_id` from the notify target, and seed `w.store.broadcasts` before the quiet-hours flush.
+Next Recommended Story: Founder review of #313. M9 stays written, not applied.
+Blockers: M9 not applied.
+Last Validation: `deno test coach_notify/ _shared/` 84 passed, 0 failed, type check green.
+Last Updated: 2026-12-10
+
 # 2026-12-10: M8 and M11 applied to production
 
 Current Phase: Phase 5. M8 (templates) and M11 (clubs) applied to production 2026-12-10 on founder yes.
