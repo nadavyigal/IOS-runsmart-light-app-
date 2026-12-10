@@ -1,11 +1,8 @@
-We have a new name: CoachRunner. Same app, same account. Your plan and run history stay as they are.
-
 New for coaches:
-- Build workouts with steps and repeats.
-- See each athlete's next four weeks on one calendar.
-- Save a workout as a template and use it again.
-- Create clubs. Each club has its own invite code and plan setup.
+- Get an AI draft of an athlete's plan, then review it, edit it and publish it. Your athlete gets one notification when the plan is published.
+- Send a message to all your athletes or to one club.
+- Add one workout to several athletes at once.
 
-New for runners with a coach: add your own workout to your plan.
+New for runners with a coach: read your coach's messages on Today and in My coach.
 
-Plus smaller fixes.
+The CoachRunner name now shows everywhere, including run reports. Plus smaller fixes.
