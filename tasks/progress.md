@@ -32,6 +32,13 @@ Active Story: Club messages on `cursor/c8-12-broadcasts` (worktree `wt-c812-broa
 Next Recommended Story: Founder review of #313. **M9 needs founder yes.** Do not apply it.
 Blockers: M9 is not applied. Local SQL suite did not run (no Docker or Postgres).
 Last Validation: Review blockers fixed (ids grant, revoked_at timing, notify trigger, deferred flush re-read, coach_v2 kill switch, rename to 145000). Deno coach_notify + _shared 83 pass. `scripts/check_migrations.py --base origin/main`: 0 errors.
+
+# 2026-12-09: C8.6 AI draft + M7 draft PR
+
+Current Phase: Phase 5 coach builder.
+Active Story: C8.6 AI draft plan + M7 on `cursor/c8-6-ai-draft` (worktree `wt-c86-ai-draft`), draft PR #314. M7 is `20261209150000_coach_plan_versions.sql` (after M9 145000). Migration written, not applied. Not merged.
+Next Recommended Story: Founder review of #314; M7 needs its own founder yes before any apply. C8.7 publish UI next after M7.
+Last Validation: Review blockers fixed (SQL total_weeks/end_date tests; `coach_reserve_ai_draft_attempt` before OpenAI; header after M11/M9). Deno coach_plan_draft 68 pass. SQL suite not re-run here (no Docker). Main merged after M8/M11 production apply.
 Last Updated: 2026-12-10
 
 # 2026-12-09: 1.2.8 (55) uploaded to TestFlight

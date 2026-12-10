@@ -229,6 +229,11 @@ struct CoachAthleteDetailView: View {
     /// P4.4: this athlete's pain and "something off" flags, shown on top. Coach v2 only.
     @ObservedObject private var flagStore = CoachFlagStore.shared
     @State private var flags: [CoachRunFlag] = []
+    /// C8.6: D1, the running draft (it outlives this screen), and the read-only draft.
+    @State private var showsDraftSetup = false
+    @State private var reviewingDraft: CoachPlanDraftReviewRequest?
+    @State private var pendingDraftReview: CoachPlanDraftReviewRequest?
+    private let drafts = CoachPlanDraftCenter.shared
 
     init(destination: CoachAthleteDestination, service: any CoachReadServing = CoachReadService(),
          feedbackService: any CoachFeedbackServing = SupabaseCoachFeedbackService(),
@@ -320,8 +325,29 @@ struct CoachAthleteDetailView: View {
             await feedback.loadReplies()
             await loadFlags()
         }
-        .onAppear { feedback.startReachability() }
-        .onDisappear { feedback.stopReachability() }
+        .onAppear {
+            feedback.startReachability()
+            drafts.visibleAthleteID = destination.athleteID
+        }
+        .onDisappear {
+            feedback.stopReachability()
+            if drafts.visibleAthleteID == destination.athleteID { drafts.visibleAthleteID = nil }
+        }
+        .sheet(isPresented: $showsDraftSetup, onDismiss: {
+            reviewingDraft = pendingDraftReview
+            pendingDraftReview = nil
+        }) {
+            CoachPlanDraftSetupView(
+                model: CoachPlanDraftSetupModel(athleteID: destination.athleteID, athleteName: destination.name,
+                                                calendar: model.calendar),
+                onOpenDraft: { pendingDraftReview = CoachPlanDraftReviewRequest(versionID: $0, athleteName: destination.name) }
+            )
+        }
+        .sheet(item: $reviewingDraft) { request in
+            CoachPlanDraftReviewView(model: CoachPlanDraftReviewModel(
+                versionID: request.versionID, athleteName: request.athleteName, calendar: model.calendar
+            ))
+        }
         .sheet(item: $composer) { request in
             CoachFeedbackComposer(request: request, store: feedback,
                                   onSaved: { feedback.upsert($0) }, onRevoked: { feedback.markRevoked() })
@@ -591,14 +617,33 @@ struct CoachAthleteDetailView: View {
                 skeleton
             } else {
                 if !model.hasPlan {
-                    ContentCard {
-                        Text("No plan yet").foregroundStyle(Color.textPrimary)
-                            .frame(maxWidth: .infinity, alignment: .leading)
+                    if showsPlanDraft {
+                        planDraftEntry
+                    } else {
+                        ContentCard {
+                            Text("No plan yet").foregroundStyle(Color.textPrimary)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
                     }
                 }
                 weeks
+                if model.hasPlan, showsPlanDraft { planDraftEntry }
             }
         }
+    }
+
+    /// C8.6: AI drafts are a v2 coach tool for a live link with a loaded page.
+    private var showsPlanDraft: Bool {
+        destination.coachV2 && !model.revoked && !feedback.revoked && model.updatedAt != nil
+    }
+
+    private var planDraftEntry: some View {
+        CoachPlanDraftEntry(
+            athleteName: destination.name, hasPlan: model.hasPlan, needsLatestApp: destination.needsLatestApp,
+            job: drafts.job(for: destination.athleteID),
+            onDraft: { showsDraftSetup = true },
+            onReview: { reviewingDraft = CoachPlanDraftReviewRequest(versionID: $0, athleteName: destination.name) }
+        )
     }
 
     // Recorded runs stay visible without a plan: they show as extra runs.
