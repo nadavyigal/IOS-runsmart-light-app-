@@ -16,6 +16,14 @@ Blockers: Web repo mirrors not merged. M9 (#313) and M7 (#314) not approved.
 Last Validation: Stored SQL md5 equals both files; RLS, search_path, anon grants verified; advisors show no new risk.
 Last Updated: 2026-12-10
 
+# 2026-12-09: C8.6 AI draft + M7 draft PR
+
+Current Phase: Phase 5 coach builder.
+Active Story: C8.6 AI draft plan + M7 on `cursor/c8-6-ai-draft` (worktree `wt-c86-ai-draft`), draft PR #314. M7 is `20261209150000_coach_plan_versions.sql` (after M9 145000). Migration written, not applied. Not merged.
+Next Recommended Story: Founder review of #314; M7 needs its own founder yes before any apply. C8.7 publish UI next after M7.
+Last Validation: Review blockers fixed (SQL total_weeks/end_date tests; `coach_reserve_ai_draft_attempt` before OpenAI; header after M11/M9). Deno coach_plan_draft 68 pass. SQL suite not re-run here (no Docker). Main merged after M8/M11 production apply.
+Last Updated: 2026-12-10
+
 # 2026-12-09: 1.2.8 (55) uploaded to TestFlight
 
 Current Phase: Phase 4 shipping on 1.2.8 (55); phase 5 next.
@@ -24,6 +32,7 @@ Next Recommended Story: Phase 5 C8.9 builder, per docs/plans phase 5 plan (#296)
 Blockers: None.
 Last Validation: Archive 1.2.8 (55), release backend check passed, upload succeeded 2026-12-09.
 Last Updated: 2026-12-09
+
 
 # 2026-12-09: C8.14 clubs and Plan Mode
 

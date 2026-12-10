@@ -753,6 +753,8 @@ struct RunSmartLiteAppShell: View {
                 }
             }
             .animation(.spring(response: 0.34, dampingFraction: 0.86), value: router.isTabBarHidden)
+            // C8.6 AC6: "{Athlete}'s draft is ready · Review" wherever the coach is. No push.
+            .overlay(alignment: .top) { CoachDraftReadyBannerHost() }
     }
 
     /// P4.2: Coach Today sits on Today for a coach with Coach v2 on.
