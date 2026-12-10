@@ -31,7 +31,7 @@ Current Phase: Phase 5. C8.12 broadcasts, migration M9 written and not applied.
 Active Story: Club messages on `cursor/c8-12-broadcasts` (worktree `wt-c812-broadcasts`), draft PR #313. M9 is `20261209145000_coach_broadcasts.sql` (after applied M11). Review blockers fixed; main merged in after M8/M11 apply.
 Next Recommended Story: Founder review of #313. **M9 needs founder yes.** Do not apply it.
 Blockers: M9 is not applied. Local SQL suite did not run (no Docker or Postgres).
-Last Validation: Review blockers fixed (ids grant, revoked_at timing, notify trigger, deferred flush re-read, coach_v2 kill switch, rename to 145000). Deno coach_notify + _shared 83 pass. `scripts/check_migrations.py --base origin/main`: 0 errors.
+Last Validation: Merged `origin/main` (analytics, ledger, progress). CoachBroadcast + CoachPlanDraft iOS pass; Deno coach_notify + _shared 84 pass. `PARALLEL_SORT_BEFORE_BASE` for M9 vs merged M7 so `check_migrations.py --base origin/main` passes without renaming either file.
 
 # 2026-12-09: C8.6 AI draft + M7 draft PR
 
