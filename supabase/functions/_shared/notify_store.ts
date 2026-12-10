@@ -102,5 +102,13 @@ export function supabaseNotifyStore(admin: Client): NotifyStore {
     liveTokens(userId: string): Promise<ApnsTarget[]> {
       return liveTokensFor(admin as PushTokenStore, userId);
     },
+
+    async broadcastText(id: string): Promise<string | null> {
+      const { data, error } = await admin.from("coach_broadcasts").select("text").eq("id", id)
+        .maybeSingle();
+      if (error) throw new Error(`broadcast_read_failed: ${error.message}`);
+      const text = (data as { text?: unknown } | null)?.text;
+      return typeof text === "string" ? text : null;
+    },
   };
 }

@@ -95,6 +95,8 @@ nonisolated enum CoachV2Analytics {
         case planPublished(weeks: Int, workouts: Int, editsInDraft: Int)
         /// C8.7: the coach discarded an open draft. No properties.
         case planDraftDiscarded
+        /// C8.12: a club message was sent. `recipients` is the confirmed active v2 count. Never the text.
+        case broadcastSent(recipients: Int)
 
         var name: String {
             switch self {
@@ -127,6 +129,7 @@ nonisolated enum CoachV2Analytics {
             case .planDraftResult: "plan_draft_result"
             case .planPublished: "plan_published"
             case .planDraftDiscarded: "plan_draft_discarded"
+            case .broadcastSent: "broadcast_sent"
             }
         }
 
@@ -176,6 +179,8 @@ nonisolated enum CoachV2Analytics {
                 ["ok": .flag(ok), "seconds": .seconds(seconds)]
             case .planPublished(let weeks, let workouts, let editsInDraft):
                 ["weeks": .count(weeks), "workouts": .count(workouts), "edits_in_draft": .count(editsInDraft)]
+            case .broadcastSent(let recipients):
+                ["recipients": .count(recipients)]
             }
         }
     }
