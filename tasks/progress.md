@@ -1,10 +1,11 @@
 # 2026-12-09: C8.14 clubs and Plan Mode
 
-Current Phase: Phase 5. C8.14 clubs, migration M11 written and not applied.
-Active Story: PR [#310](https://github.com/nadavyigal/IOS-runsmart-light-app-/pull/310). Today and Athletes show when a club exists. A server without clubs, or with a clubs column still missing (`PGRST204` / `42703`), keeps the Story 1.7 Plan Mode gate instead of "Couldn't load your clubs".
-Next Recommended Story: Review/merge PR #310 after founder yes on M11. **M11 needs founder yes.** Do not apply it from this PR.
-Blockers: M11 is not applied. Local SQL suite did not run (no Docker or Postgres).
-Last Validation: iPhone 17 simulator, 2026-12-09: CoachClubTests 8 passed, 0 failed, 0 skipped; CoachPlanSetupTests 10 passed, 0 failed, 0 skipped. Earlier full unit suite 1747 passed, 0 failed, 44 skipped. `scripts/check_migrations.py --base origin/main`: 0 errors. Club screenshots in `docs/qa/phase5`.
+Current Phase: Phase 5. C8.3, C8.9, C8.10, C8.14 and the CoachRunner rename merged 2026-12-09.
+Active Story: Apply M8 (templates), then M11 (clubs, renamed to 20261209140000); review Cursor #313 (C8.12, M9) and #314 (C8.6, M7).
+Next Recommended Story: Merge #307, TestFlight build with CoachRunner name; then C8.11 assign.
+Blockers: M8 and M11 not applied; each needs a founder yes. App Store Connect name change is a founder step.
+Last Validation: 2026-12-09 CI green on #310 after merging main with M8; all Supabase migration jobs passed, iOS build and unit tests passed.
+Last Updated: 2026-12-09
 
 # 2026-12-09: C8.10 templates and M8 written (draft PR)
 
