@@ -1,3 +1,12 @@
+# 2026-12-10: CoachRunner 1.3.1 (57) release bump
+
+Current Phase: 1.3.0 (56) in App Review. 1.3.1 (57) bump on `release/1.3.1-57` from main 43424e4.
+Active Story: Release PR: MARKETING_VERSION 1.3.1, CURRENT_PROJECT_VERSION 57 in all six configs; What's New draft for founder review.
+Next Recommended Story: Founder merge yes, archive build 57, real-device coach QA, then founder uploads and submits.
+Blockers: Founder review of What's New. coach_v2_ai prod value unverified (AI draft line depends on it).
+Last Validation: Simulator build of 1.3.1 (57) on this branch; CI on the release PR.
+Last Updated: 2026-12-10
+
 # 1.3.1
 
 Current Phase: 1.3.0 (56) is in App Review. Next build is 1.3.1.
