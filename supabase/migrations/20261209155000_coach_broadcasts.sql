@@ -38,7 +38,7 @@
 -- Idempotent: tables are create if not exists, policies are dropped and recreated,
 -- functions are create or replace. Applying it twice changes nothing.
 --
--- Rollback: supabase/rollback/20261209145000_coach_broadcasts.sql (restores C7.7's
+-- Rollback: supabase/rollback/20261209155000_coach_broadcasts.sql (restores C7.7's
 -- purge, drops the new functions, keeps both tables and their rows).
 -- Runbook: docs/coach-v2-rollback.md.
 

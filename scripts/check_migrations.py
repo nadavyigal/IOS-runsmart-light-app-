@@ -38,14 +38,6 @@ BACKFILLED_APPLIED = {
     "20261122180000_pause_garmin_worker_drain.sql",
 }
 
-# Unapplied files whose timestamp sorts before a newer file already on the base branch because
-# another PR merged first (parallel lanes). Apply order is still by filename timestamp; each
-# entry must be documented in docs/migration-ledger.md section 3.1b.
-PARALLEL_SORT_BEFORE_BASE = {
-    # M9 (C8.12) applies before M7 20261209150000; M7 merged on main first (#314).
-    "20261209145000_coach_broadcasts.sql",
-}
-
 errors: list[str] = []
 warnings: list[str] = []
 
@@ -133,12 +125,6 @@ def check_against_base(directory: str, base: str, allow_edit: bool) -> None:
         m = TS14.match(f)
         if f in BACKFILLED_APPLIED:
             print(f"note: {f} is a backfill of a migration production already has")
-            continue
-        if f in PARALLEL_SORT_BEFORE_BASE:
-            print(
-                f"note: {f} sorts before a newer file on {base}; "
-                "listed in PARALLEL_SORT_BEFORE_BASE (ledger 3.1b)"
-            )
             continue
         if m and latest and m.group(1) <= latest:
             err(

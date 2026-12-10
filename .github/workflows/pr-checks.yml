@@ -282,7 +282,7 @@ jobs:
             fixture: coach_read_fixture
             prerequisite: 20261114210000_coach_role_and_invites 20261115091000_coach_athlete_links 20261115194500_leave_coach 20261117130000_coach_plan_mode_group_settings 20261117160000_lookup_invite_group_plan 20261118160000_get_my_coach 20261121100000_coach_v2_gate 20261121110000_coach_consent_v2
           - suite: coach_broadcasts
-            migration: 20261209145000_coach_broadcasts
+            migration: 20261209155000_coach_broadcasts
             fixture: coach_read_fixture
             prerequisite: 20261114210000_coach_role_and_invites 20261115091000_coach_athlete_links 20261115194500_leave_coach 20261117130000_coach_plan_mode_group_settings 20261117160000_lookup_invite_group_plan 20261118160000_get_my_coach 20261120100000_athlete_display_name_placeholder 20261121100000_coach_v2_gate 20261121110000_coach_consent_v2 20261209140000_coach_groups
     steps:

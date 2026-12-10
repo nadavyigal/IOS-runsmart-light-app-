@@ -28,15 +28,15 @@ Last Updated: 2026-12-10
 # 2026-12-09: C8.12 club messages
 
 Current Phase: Phase 5. C8.12 broadcasts, migration M9 written and not applied.
-Active Story: Club messages on `cursor/c8-12-broadcasts` (worktree `wt-c812-broadcasts`), draft PR #313. M9 is `20261209145000_coach_broadcasts.sql` (after applied M11). Review blockers fixed; main merged in after M8/M11 apply.
+Active Story: Club messages on `cursor/c8-12-broadcasts` (worktree `wt-c812-broadcasts`), draft PR #313. M9 is `20261209155000_coach_broadcasts.sql` (after applied M11). Review blockers fixed; main merged in after M8/M11 apply.
 Next Recommended Story: Founder review of #313. **M9 needs founder yes.** Do not apply it.
 Blockers: M9 is not applied. Local SQL suite did not run (no Docker or Postgres).
-Last Validation: Merged `origin/main` (analytics, ledger, progress). CoachBroadcast + CoachPlanDraft iOS pass; Deno coach_notify + _shared 84 pass. `PARALLEL_SORT_BEFORE_BASE` for M9 vs merged M7 so `check_migrations.py --base origin/main` passes without renaming either file.
+Last Validation: Merged `origin/main` (analytics, ledger, progress). CoachBroadcast + CoachPlanDraft iOS pass; Deno coach_notify + _shared 84 pass. M9 renamed to `20261209155000` so it sorts after merged M7; `check_migrations.py --base origin/main` passes with no exception.
 
 # 2026-12-09: C8.6 AI draft + M7 draft PR
 
 Current Phase: Phase 5 coach builder.
-Active Story: C8.6 AI draft plan + M7 on `cursor/c8-6-ai-draft` (worktree `wt-c86-ai-draft`), draft PR #314. M7 is `20261209150000_coach_plan_versions.sql` (after M9 145000). Migration written, not applied. Not merged.
+Active Story: C8.6 AI draft plan + M7 on `cursor/c8-6-ai-draft` (worktree `wt-c86-ai-draft`), draft PR #314. M7 is `20261209150000_coach_plan_versions.sql` (M9 is now 155000, after M7). Migration written, not applied. Not merged.
 Next Recommended Story: Founder review of #314; M7 needs its own founder yes before any apply. C8.7 publish UI next after M7.
 Last Validation: Review blockers fixed (SQL total_weeks/end_date tests; `coach_reserve_ai_draft_attempt` before OpenAI; header after M11/M9). Deno coach_plan_draft 68 pass. SQL suite not re-run here (no Docker). Main merged after M8/M11 production apply.
 Last Updated: 2026-12-10
