@@ -7,6 +7,14 @@ Blockers: Cursor CLI not signed in. Simulator smoke not run (needs a signed-in v
 Last Validation: 2026-12-10 full suite 1847 passed, 2 failed (both fixed or infra), 49 skipped; affected classes 64/64 after fix.
 Last Updated: 2026-12-10
 
+# 2026-12-10: C8.12 Deno blocker fixed
+
+Current Phase: Phase 5. C8.12 club messages on `cursor/c8-12-broadcasts` (worktree `wt-c812-broadcasts`), PR #313.
+Active Story: Deno re-review blocker: drop `broadcast_id` from the notify target, and seed `w.store.broadcasts` before the quiet-hours flush.
+Next Recommended Story: Founder review of #313. M9 stays written, not applied.
+Blockers: M9 not applied.
+Last Validation: `deno test coach_notify/ _shared/` 84 passed, 0 failed, type check green.
+
 # 2026-12-10: CoachRunner 1.3.0 (56) archived, upload waits on Xcode sign-in
 
 Current Phase: Phase 5; first release under the CoachRunner name (Apple notice APP289953).
@@ -14,6 +22,7 @@ Active Story: Release 1.3.0 (56), PR on release/1.3.0-56; signed IPA ready, Test
 Next Recommended Story: Founder uploads from Organizer, coach TestFlight pass, then ASC name, listing and Submit for Review.
 Blockers: Xcode has no App Store Connect account session for team 8VC4R5M425; founder must sign in and upload.
 Last Validation: 1856 tests, 1808 pass, 0 fail, 48 skipped; SE smoke; archive and backend check passed.
+
 Last Updated: 2026-12-10
 
 # 2026-12-10: M8 and M11 applied to production
@@ -25,10 +34,18 @@ Blockers: Web repo mirrors not merged. M9 (#313) and M7 (#314) not approved.
 Last Validation: Stored SQL md5 equals both files; RLS, search_path, anon grants verified; advisors show no new risk.
 Last Updated: 2026-12-10
 
+# 2026-12-09: C8.12 club messages
+
+Current Phase: Phase 5. C8.12 broadcasts, migration M9 written and not applied.
+Active Story: Club messages on `cursor/c8-12-broadcasts` (worktree `wt-c812-broadcasts`), draft PR #313. M9 is `20261209155000_coach_broadcasts.sql` (after applied M11). Review blockers fixed; main merged in after M8/M11 apply.
+Next Recommended Story: Founder review of #313. **M9 needs founder yes.** Do not apply it.
+Blockers: M9 is not applied. Local SQL suite did not run (no Docker or Postgres).
+Last Validation: Merged `origin/main` (analytics, ledger, progress). CoachBroadcast + CoachPlanDraft iOS pass; Deno coach_notify + _shared 84 pass. M9 renamed to `20261209155000` so it sorts after merged M7; `check_migrations.py --base origin/main` passes with no exception.
+
 # 2026-12-09: C8.6 AI draft + M7 draft PR
 
 Current Phase: Phase 5 coach builder.
-Active Story: C8.6 AI draft plan + M7 on `cursor/c8-6-ai-draft` (worktree `wt-c86-ai-draft`), draft PR #314. M7 is `20261209150000_coach_plan_versions.sql` (after M9 145000). Migration written, not applied. Not merged.
+Active Story: C8.6 AI draft plan + M7 on `cursor/c8-6-ai-draft` (worktree `wt-c86-ai-draft`), draft PR #314. M7 is `20261209150000_coach_plan_versions.sql` (M9 is now 155000, after M7). Migration written, not applied. Not merged.
 Next Recommended Story: Founder review of #314; M7 needs its own founder yes before any apply. C8.7 publish UI next after M7.
 Last Validation: Review blockers fixed (SQL total_weeks/end_date tests; `coach_reserve_ai_draft_attempt` before OpenAI; header after M11/M9). Deno coach_plan_draft 68 pass. SQL suite not re-run here (no Docker). Main merged after M8/M11 production apply.
 Last Updated: 2026-12-10

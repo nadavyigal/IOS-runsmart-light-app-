@@ -35,6 +35,8 @@ export class FakeNotifyStore implements NotifyStore {
   links = new Map<string, LinkState>();
   prefsRows = new Map<string, NotificationPrefs>();
   tokens = new Map<string, ApnsTarget[]>();
+  /** Live broadcast text by id. Missing id → deleted (flush drops). */
+  broadcasts = new Map<string, string>();
   log: FakeLogRow[] = [];
   deferred: DeferredRow[] = [];
   private seq = 0;
@@ -194,6 +196,10 @@ export class FakeNotifyStore implements NotifyStore {
 
   liveTokens(userId: string): Promise<ApnsTarget[]> {
     return Promise.resolve(this.tokens.get(userId) ?? []);
+  }
+
+  broadcastText(id: string): Promise<string | null> {
+    return Promise.resolve(this.broadcasts.has(id) ? this.broadcasts.get(id)! : null);
   }
 }
 

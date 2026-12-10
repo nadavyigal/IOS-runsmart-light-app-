@@ -93,6 +93,8 @@ nonisolated enum CoachV2Analytics {
         case planDraftResult(ok: Bool, seconds: Int)
         /// C8.11: one assign call finished. Counts only; never the athletes, date or workout.
         case coachAssignDone(added: Int, skipped: Int)
+        /// C8.12: a club message was sent. `recipients` is the confirmed active v2 count. Never the text.
+        case broadcastSent(recipients: Int)
 
         var name: String {
             switch self {
@@ -124,6 +126,7 @@ nonisolated enum CoachV2Analytics {
             case .planDraftRequested: "plan_draft_requested"
             case .planDraftResult: "plan_draft_result"
             case .coachAssignDone: "coach_assign_done"
+            case .broadcastSent: "broadcast_sent"
             }
         }
 
@@ -173,6 +176,8 @@ nonisolated enum CoachV2Analytics {
                 ["ok": .flag(ok), "seconds": .seconds(seconds)]
             case .coachAssignDone(let added, let skipped):
                 ["added": .count(added), "skipped": .count(skipped)]
+            case .broadcastSent(let recipients):
+                ["recipients": .count(recipients)]
             }
         }
     }
