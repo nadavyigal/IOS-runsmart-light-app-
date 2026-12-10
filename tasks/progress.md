@@ -16,6 +16,15 @@ Blockers: Web repo mirrors not merged. M9 (#313) and M7 (#314) not approved.
 Last Validation: Stored SQL md5 equals both files; RLS, search_path, anon grants verified; advisors show no new risk.
 Last Updated: 2026-12-10
 
+# 2026-12-09: 1.2.8 (55) uploaded to TestFlight
+
+Current Phase: Phase 4 shipping on 1.2.8 (55); phase 5 next.
+Active Story: Build 55 uploaded to TestFlight with the duplicate-save fix.
+Next Recommended Story: Phase 5 C8.9 builder, per docs/plans phase 5 plan (#296).
+Blockers: None.
+Last Validation: Archive 1.2.8 (55), release backend check passed, upload succeeded 2026-12-09.
+Last Updated: 2026-12-09
+
 # 2026-12-09: C8.14 clubs and Plan Mode
 
 Current Phase: Phase 5. C8.3, C8.9, C8.10, C8.14 and the CoachRunner rename merged 2026-12-09.
