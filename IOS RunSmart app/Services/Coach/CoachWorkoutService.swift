@@ -232,6 +232,8 @@ nonisolated enum CoachWorkoutCopy {
 nonisolated struct CoachWorkoutDraft: Equatable, Codable, Sendable {
     static let noteLimit = 500
     static let noteCounterFrom = 450
+    /// `coach_workout_fields_check` rejects notes over 2,000 characters (`char_length`, so scalars).
+    static let notesLimit = 2_000
     static let distanceRange: ClosedRange<Double> = 0.5...50
     static let minutesRange: ClosedRange<Int> = 5...300
     /// The date picker's reach: today through today + 27 (§B.4).
@@ -255,6 +257,9 @@ nonisolated struct CoachWorkoutDraft: Equatable, Codable, Sendable {
     var keptIntensity: String?
     /// The planned fields as loaded, to tell whether `keptStructure` still describes the workout.
     var loadedPlan: CoachWorkoutPlanKey?
+    /// C8.3: the B3 steps. When set they define the workout: the target and pace fields are hidden,
+    /// and Save writes `workout_structure` plus the text summary.
+    var steps: CoachWorkoutSteps?
 
     init(date: Date) {
         self.date = date
@@ -288,7 +293,17 @@ nonisolated struct CoachWorkoutDraft: Equatable, Codable, Sendable {
         }
         keptStructure = workout.workoutStructure
         keptIntensity = workout.intensity
+        steps = workout.workoutStructure.flatMap(CoachWorkoutSteps.init(wireJSON:))
+        if steps != nil, head == summary {
+            note = paragraphs.dropFirst().joined(separator: "\n\n")
+        }
         loadedPlan = planKey
+    }
+
+    /// C8.3: a structure this editor can't read (an AI or older shape). B3 shows its text read-only
+    /// with "Rebuild as steps".
+    var hasUnreadableStructure: Bool {
+        steps == nil && !(keptStructure ?? "").isEmpty && loadedPlan != nil && loadedPlan == planKey
     }
 
     /// What decides whether the loaded steps still fit: type, target and pace.
@@ -336,7 +351,9 @@ nonisolated struct CoachWorkoutDraft: Equatable, Codable, Sendable {
         if calendar.startOfDay(for: date) < calendar.startOfDay(for: today) {
             result[.date] = CoachWorkoutCopy.pickLaterDay
         }
-        if showsTarget {
+        if let steps, showsTarget {
+            if let first = steps.errors.first { result[.steps] = first }
+        } else if showsTarget {
             switch target {
             case .distance:
                 if distanceKm.map({ !Self.distanceRange.contains($0) }) ?? true {
@@ -353,6 +370,10 @@ nonisolated struct CoachWorkoutDraft: Equatable, Codable, Sendable {
         }
         if note.count > Self.noteLimit {
             result[.note] = CoachWorkoutCopy.noteTooLong
+        } else if result[.steps] == nil, steps != nil, showsTarget,
+                  notesText.unicodeScalars.count > Self.notesLimit {
+            // Long step lists make a summary the server rejects; say so before Save, not after.
+            result[.steps] = CoachStepsCopy.summaryTooLong
         }
         return result
     }
@@ -360,6 +381,7 @@ nonisolated struct CoachWorkoutDraft: Equatable, Codable, Sendable {
     /// Text summary written first in `notes`, so 1.2.6 and text-parsing paths can read the workout (G4).
     var summary: String {
         guard showsTarget else { return kind.title }
+        if let steps, !steps.items.isEmpty { return "\(kind.title) · \(steps.summary)" }
         var parts = [kind.title]
         switch target {
         case .distance: parts.append("\(CoachWorkoutFormat.distance(distanceKm ?? 0)) km")
@@ -383,7 +405,15 @@ nonisolated struct CoachWorkoutDraft: Equatable, Codable, Sendable {
         var distance = 0.0
         var duration: Int?
         var pace: Int?
-        if showsTarget {
+        var structure: String?
+        if showsTarget, let steps {
+            // The table keeps one distance and one duration: the step estimate, or the set distance
+            // alone when a time step has no pace (the server allows 0–200 km and no duration).
+            let estimate = steps.estimate()
+            distance = (estimate.km ?? estimate.knownKm).rounded(toPlaces: 2)
+            duration = estimate.minutes
+            structure = steps.wireJSON
+        } else if showsTarget {
             switch target {
             case .distance: distance = (distanceKm ?? 0).rounded(toPlaces: 2)
             case .time: duration = minutes
@@ -393,7 +423,7 @@ nonisolated struct CoachWorkoutDraft: Equatable, Codable, Sendable {
         return CoachCreateWorkoutParams(
             p_athlete: athleteID, p_id: workoutID, p_date: CoachReadDay.iso(date, calendar: calendar),
             p_type: kind.dbType, p_distance: distance, p_duration: duration, p_pace: pace,
-            p_notes: notesText, p_workout_structure: nil, p_intensity: nil
+            p_notes: notesText, p_workout_structure: structure, p_intensity: nil
         )
     }
 }
@@ -406,7 +436,8 @@ nonisolated extension CoachWorkoutDraft {
         return CoachUpdateWorkoutParams(
             p_id: workoutID, p_revision: revision, p_type: create.p_type, p_distance: create.p_distance,
             p_duration: create.p_duration, p_pace: create.p_pace, p_notes: create.p_notes,
-            p_workout_structure: keeps ? keptStructure : nil, p_intensity: keeps ? keptIntensity : nil
+            p_workout_structure: create.p_workout_structure ?? (keeps ? keptStructure : nil),
+            p_intensity: keeps ? keptIntensity : nil
         )
     }
 }
@@ -420,7 +451,7 @@ nonisolated struct CoachWorkoutPlanKey: Equatable, Codable, Sendable {
 }
 
 nonisolated enum CoachWorkoutField: String, Hashable, Sendable {
-    case date, target, pace, note
+    case date, target, pace, note, steps, name
 }
 
 nonisolated enum CoachWorkoutFormat {
@@ -469,12 +500,48 @@ nonisolated struct CoachCreateWorkoutParams: Codable, Equatable, Sendable {
     let p_duration: Int?
     let p_pace: Int?
     let p_notes: String
-    /// Always nil in C8.2 (sent as JSON null). C8.3 replaces this with the step structure.
+    /// C8.3: the steps as JSON text, sent as a JSON object. Nil for a simple workout (JSON null).
     let p_workout_structure: String?
     let p_intensity: String?
 
     enum CodingKeys: String, CodingKey {
         case p_athlete, p_id, p_date, p_type, p_distance, p_duration, p_pace, p_notes, p_workout_structure, p_intensity
+    }
+
+    init(p_athlete: UUID, p_id: UUID, p_date: String, p_type: String, p_distance: Double, p_duration: Int?,
+         p_pace: Int?, p_notes: String, p_workout_structure: String?, p_intensity: String?) {
+        self.p_athlete = p_athlete
+        self.p_id = p_id
+        self.p_date = p_date
+        self.p_type = p_type
+        self.p_distance = p_distance
+        self.p_duration = p_duration
+        self.p_pace = p_pace
+        self.p_notes = p_notes
+        self.p_workout_structure = p_workout_structure
+        self.p_intensity = p_intensity
+    }
+
+    /// The outbox stores these with `encode(to:)`, which writes steps as a JSON object; a queue saved
+    /// before C8.3 has null there. Both read back, so a queued workout is never dropped.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        p_athlete = try c.decode(UUID.self, forKey: .p_athlete)
+        p_id = try c.decode(UUID.self, forKey: .p_id)
+        p_date = try c.decode(String.self, forKey: .p_date)
+        p_type = try c.decode(String.self, forKey: .p_type)
+        p_distance = try c.decode(Double.self, forKey: .p_distance)
+        p_duration = try c.decodeIfPresent(Int.self, forKey: .p_duration)
+        p_pace = try c.decodeIfPresent(Int.self, forKey: .p_pace)
+        p_notes = try c.decode(String.self, forKey: .p_notes)
+        if let text = try? c.decodeIfPresent(String.self, forKey: .p_workout_structure) {
+            p_workout_structure = text
+        } else if let json = try? c.decodeIfPresent(AnyJSON.self, forKey: .p_workout_structure), json != .null {
+            p_workout_structure = String(decoding: try JSONEncoder().encode(json), as: UTF8.self)
+        } else {
+            p_workout_structure = nil
+        }
+        p_intensity = try c.decodeIfPresent(String.self, forKey: .p_intensity)
     }
 
     func encode(to encoder: Encoder) throws {
@@ -487,8 +554,13 @@ nonisolated struct CoachCreateWorkoutParams: Codable, Equatable, Sendable {
         try c.encode(p_duration, forKey: .p_duration)
         try c.encode(p_pace, forKey: .p_pace)
         try c.encode(p_notes, forKey: .p_notes)
-        // C8.3 adds steps. A simple workout sends JSON null, never a string.
-        try c.encodeNil(forKey: .p_workout_structure)
+        // A simple workout sends JSON null, never a string; steps go as a JSON object.
+        if let raw = p_workout_structure?.data(using: .utf8),
+           let json = try? JSONDecoder().decode(AnyJSON.self, from: raw), json != .null {
+            try c.encode(json, forKey: .p_workout_structure)
+        } else {
+            try c.encodeNil(forKey: .p_workout_structure)
+        }
         try c.encode(p_intensity, forKey: .p_intensity)
     }
 }

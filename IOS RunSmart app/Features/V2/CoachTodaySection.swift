@@ -11,24 +11,29 @@ struct CoachTodayHost: View {
     let showsOwnRun: Bool
 
     @StateObject private var setup: CoachPlanSetupModel
+    @StateObject private var clubs: CoachClubsModel
     @State private var path = NavigationPath()
     @Environment(\.scenePhase) private var scenePhase
     @EnvironmentObject private var router: AppRouter
 
     init(ownerID: UUID, athletes: CoachAthleteListModel, showsOwnRun: Bool,
-         repository: any CoachPlanRepository = SupabaseCoachPlanRepository()) {
+         repository: any CoachPlanRepository = SupabaseCoachPlanRepository(),
+         clubRepository: any CoachClubRepository = SupabaseCoachClubRepository()) {
         self.ownerID = ownerID
         self.athletes = athletes
         self.showsOwnRun = showsOwnRun
         _setup = StateObject(wrappedValue: CoachPlanSetupModel(repository: repository))
+        _clubs = StateObject(wrappedValue: CoachClubsModel(repository: clubRepository))
     }
+
+    private var showsRoster: Bool { CoachAthleteGate.showsRoster(clubs: clubs, setup: setup) }
 
     var body: some View {
         NavigationStack(path: $path) {
             TodayTabView(
                 coachSection: AnyView(
                     CoachTodayAthletesSection(
-                        ownerID: ownerID, setup: setup, athletes: athletes, open: open,
+                        ownerID: ownerID, setup: setup, clubs: clubs, athletes: athletes, open: open,
                         onOpenProfile: { router.selectedTab = .profile },
                         onShareInvite: { router.showAthletes() }
                     )
@@ -36,10 +41,13 @@ struct CoachTodayHost: View {
                 showsOwnRun: showsOwnRun
             )
             .refreshable {
-                if setup.showsInvite { await athletes.refresh(owner: ownerID) }
+                await clubs.load(includingNames: false)
+                if showsRoster { await athletes.refresh(owner: ownerID) }
             }
             .navigationDestination(for: CoachAthleteDestination.self) { athlete in
-                CoachAthleteDetailView(destination: athlete, isGroupPlan: setup.mode == .group, onRemoved: {
+                CoachAthleteDetailView(
+                    destination: athlete, isGroupPlan: CoachAthleteGate.isGroupPlan(clubs: clubs, setup: setup),
+                    onRemoved: {
                     Task { await athletes.refresh(owner: ownerID) }
                 })
                 // C7.2: opening the detail marks the athlete seen.
@@ -48,12 +56,16 @@ struct CoachTodayHost: View {
             .toolbar(.hidden, for: .navigationBar)
         }
         // Profile may have saved the plan-setup answer since this was last on screen.
-        .task { await setup.load() }
-        .task(id: setup.showsInvite) {
-            if setup.showsInvite { await athletes.refresh(owner: ownerID) }
+        .task {
+            async let plan: Void = setup.load()
+            async let clubList: Void = clubs.load(includingNames: false)
+            _ = await (plan, clubList)
+        }
+        .task(id: showsRoster) {
+            if showsRoster { await athletes.refresh(owner: ownerID) }
         }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active, athletes.coachV2 == .on, setup.showsInvite {
+            if phase == .active, athletes.coachV2 == .on, showsRoster {
                 Task { await athletes.refresh(owner: ownerID) }
             }
         }
@@ -63,7 +75,7 @@ struct CoachTodayHost: View {
             guard athletes.coachV2 == .on else { return }
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(300))
-                guard !Task.isCancelled, setup.showsInvite else { continue }
+                guard !Task.isCancelled, showsRoster else { continue }
                 await athletes.refresh(owner: ownerID, style: .quiet)
             }
         }
@@ -73,12 +85,13 @@ struct CoachTodayHost: View {
         .onAppear(perform: openPendingPush)
         .onChange(of: router.pendingCoachDestination) { _, _ in openPendingPush() }
         .onChange(of: setup.didLoad) { _, _ in openPendingPush() }
+        .onChange(of: clubs.state) { _, _ in openPendingPush() }
         .onAppear(perform: openPendingFilter)
         .onChange(of: router.pendingCoachTodayFilter) { _, _ in openPendingFilter() }
     }
 
     private func open(_ destination: CoachAthleteDestination, _ row: CoachTodayRow) {
-        guard let nextPath = Self.pathOpeningAthlete(destination, from: path, setup: setup) else { return }
+        guard let nextPath = Self.pathOpeningAthlete(destination, from: path, setup: setup, clubs: clubs) else { return }
         athletes.trackRowOpened(row)
         path = nextPath
     }
@@ -86,16 +99,17 @@ struct CoachTodayHost: View {
     /// C7.10 AC8: a tapped coach push opens that athlete (day detail when the push names a day).
     private func openPendingPush() {
         guard let destination = router.pendingCoachDestination,
-              let nextPath = Self.pathOpeningAthlete(destination, from: NavigationPath(), setup: setup) else { return }
+              let nextPath = Self.pathOpeningAthlete(destination, from: NavigationPath(), setup: setup, clubs: clubs)
+        else { return }
         router.pendingCoachDestination = nil
         path = nextPath
     }
 
     static func pathOpeningAthlete(
-        _ destination: CoachAthleteDestination, from path: NavigationPath, setup: CoachPlanSetupModel
+        _ destination: CoachAthleteDestination, from path: NavigationPath, setup: CoachPlanSetupModel,
+        clubs: CoachClubsModel
     ) -> NavigationPath? {
-        // Wait until delete confirmation can use the resolved plan mode.
-        guard setup.didLoad else { return nil }
+        guard CoachAthleteGate.navigationReady(clubs: clubs, setup: setup) else { return nil }
         var nextPath = path
         nextPath.append(destination)
         return nextPath
@@ -114,39 +128,61 @@ struct CoachTodayHost: View {
 private struct CoachTodayAthletesSection: View {
     let ownerID: UUID
     @ObservedObject var setup: CoachPlanSetupModel
+    @ObservedObject var clubs: CoachClubsModel
     @ObservedObject var athletes: CoachAthleteListModel
     let open: (CoachAthleteDestination, CoachTodayRow) -> Void
     let onOpenProfile: () -> Void
     let onShareInvite: () -> Void
 
     var body: some View {
-        if setup.loadFailed {
+        switch CoachAthleteGate.surface(clubs: clubs, setup: setup) {
+        case .loading:
+            loadingAthletes
+        case .roster:
+            if athletes.ownerID == ownerID {
+                today
+            } else {
+                loadingAthletes
+            }
+        case .setupPrompt:
+            CoachSetupPromptCard(onOpenProfile: onOpenProfile)
+        case .setupFailed:
+            VStack(alignment: .leading, spacing: 14) {
+                setupFailure
+                // Keep cached rows only when the plan mode was already resolved.
+                if setup.didLoad, athletes.ownerID == ownerID, athletes.updatedAt != nil { today }
+            }
+        case .clubsFailed:
             ContentCard {
                 VStack(alignment: .leading, spacing: 12) {
-                    Text("Couldn't load your coaching setup.")
+                    Text(CoachClubCopy.loadFailed)
                         .font(.bodyLGScaled)
                         .foregroundStyle(Color.textPrimary)
-                    Button("Retry") { Task { await setup.load() } }
+                    Button("Retry") { Task { await clubs.load(includingNames: false) } }
                         .buttonStyle(NeonButtonStyle())
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
-            // Keep cached rows only when the plan mode was already resolved.
-            if setup.didLoad, athletes.ownerID == ownerID, athletes.updatedAt != nil { today }
-        } else if !setup.didLoad {
-            ProgressView()
-                .tint(Color.accentPrimary)
-                .frame(maxWidth: .infinity, minHeight: 96)
-                .accessibilityLabel("Loading athletes")
-        } else if !setup.showsInvite {
-            CoachSetupPromptCard(onOpenProfile: onOpenProfile)
-        } else if athletes.ownerID == ownerID {
-            today
-        } else {
-            ProgressView()
-                .tint(Color.accentPrimary)
-                .frame(maxWidth: .infinity, minHeight: 96)
-                .accessibilityLabel("Loading athletes")
+        }
+    }
+
+    private var loadingAthletes: some View {
+        ProgressView()
+            .tint(Color.accentPrimary)
+            .frame(maxWidth: .infinity, minHeight: 96)
+            .accessibilityLabel("Loading athletes")
+    }
+
+    private var setupFailure: some View {
+        ContentCard {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Couldn't load your coaching setup.")
+                    .font(.bodyLGScaled)
+                    .foregroundStyle(Color.textPrimary)
+                Button("Retry") { Task { await setup.load() } }
+                    .buttonStyle(NeonButtonStyle())
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 

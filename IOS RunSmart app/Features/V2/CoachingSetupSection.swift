@@ -1,19 +1,55 @@
 import SwiftUI
 
-/// P4.2: Profile's "Coaching" section. The plan-setup question ("How do you want to coach?", C2) and the
-/// Group Plan settings (C3) moved here from the coach's athlete screen. The rules are unchanged: the
-/// answer locks once saved, and athletes can join only after it (and, for a Group Plan, its settings).
+/// P4.2: Profile's "Coaching" section. C8.14: the coach's clubs, each with its own name, Plan Mode,
+/// settings and invite code. A server without clubs (M11 not applied) keeps the Story 1.7 setup: the
+/// plan-setup question (C2) and the Group Plan settings (C3).
 struct CoachingSetupSection: View {
     @StateObject private var model: CoachPlanSetupModel
+    @StateObject private var clubs: CoachClubsModel
 
-    init(repository: any CoachPlanRepository = SupabaseCoachPlanRepository()) {
+    init(repository: any CoachPlanRepository = SupabaseCoachPlanRepository(),
+         clubRepository: any CoachClubRepository = SupabaseCoachClubRepository()) {
         _model = StateObject(wrappedValue: CoachPlanSetupModel(repository: repository))
+        _clubs = StateObject(wrappedValue: CoachClubsModel(repository: clubRepository))
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             SectionLabel(title: "Coaching")
                 .accessibilityAddTraits(.isHeader)
+            switch clubs.state {
+            case .loading:
+                ProgressView()
+                    .tint(Color.accentPrimary)
+                    .frame(maxWidth: .infinity, minHeight: 96)
+                    .accessibilityLabel("Loading your clubs")
+            case .failed:
+                ContentCard {
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text(CoachClubCopy.loadFailed)
+                            .font(.bodyLGScaled)
+                            .foregroundStyle(Color.textPrimary)
+                        Button("Retry") { Task { await clubs.load() } }
+                            .buttonStyle(NeonButtonStyle())
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            case .loaded:
+                CoachClubListView(model: clubs)
+            case .unavailable:
+                planSetup
+            }
+        }
+        .task {
+            await clubs.load()
+            if clubs.state == .unavailable { await model.load() }
+        }
+    }
+
+    /// Story 1.7's setup, for a server without clubs.
+    @ViewBuilder
+    private var planSetup: some View {
+        VStack(alignment: .leading, spacing: 12) {
             if model.loadFailed {
                 ContentCard {
                     VStack(alignment: .leading, spacing: 12) {
@@ -40,7 +76,7 @@ struct CoachingSetupSection: View {
                     PlanModePickerView(
                         selection: $model.pendingMode,
                         locked: false,
-                        notice: GroupPlanRules.pilotNotice,
+                        notice: nil,
                         errorMessage: model.choiceError,
                         isSaving: model.isSavingChoice,
                         onContinue: { Task { await model.confirmChoice() } }
@@ -73,7 +109,6 @@ struct CoachingSetupSection: View {
                 }
             }
         }
-        .task { await model.load() }
     }
 }
 

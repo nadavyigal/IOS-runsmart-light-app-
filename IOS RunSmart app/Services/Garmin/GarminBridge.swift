@@ -546,9 +546,9 @@ enum GarminError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .notAuthenticated: "Sign in before connecting Garmin."
-        case .missingProfile: "Finish RunSmart onboarding before connecting Garmin."
+        case .missingProfile: "Finish CoachRunner onboarding before connecting Garmin."
         case .canceled: "Garmin connection was canceled."
-        case .notConnected: "Garmin authorization finished in the browser, but RunSmart has not received a connected account yet. Return to the app and tap Connect again."
+        case .notConnected: "Garmin authorization finished in the browser, but CoachRunner has not received a connected account yet. Return to the app and tap Connect again."
         case .gatewayFailed(let message): message
         }
     }

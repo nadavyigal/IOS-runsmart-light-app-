@@ -71,6 +71,6 @@ nonisolated enum CoachAthleteNames {
 /// "{Athlete} needs the latest RunSmart", with the name isolated for Hebrew names.
 nonisolated enum CoachAthleteUpdateCopy {
     static func needsUpdate(_ athlete: String) -> String {
-        BidiText.fill("Effort, notes and flags aren't available. {Athlete} needs the latest RunSmart.", ["Athlete": athlete])
+        BidiText.fill("Effort, notes and flags aren't available. {Athlete} needs the latest CoachRunner.", ["Athlete": athlete])
     }
 }

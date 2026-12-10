@@ -10,7 +10,7 @@ nonisolated enum GPXBuilder {
 
         var lines: [String] = [
             #"<?xml version="1.0" encoding="UTF-8"?>"#,
-            #"<gpx version="1.1" creator="RunSmart" xmlns="http://www.topografix.com/GPX/1/1">"#,
+            #"<gpx version="1.1" creator="CoachRunner" xmlns="http://www.topografix.com/GPX/1/1">"#,
             "  <metadata>",
             "    <name>\(escape(name))</name>",
             "    <time>\(formatter.string(from: startedAt))</time>",

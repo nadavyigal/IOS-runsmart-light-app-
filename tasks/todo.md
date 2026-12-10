@@ -1,3 +1,18 @@
+# C8.3 Structured intervals (steps and repeats), 2026-12-09
+
+Lane A of phase 5 (Claude Code). Spec: v1.3 C8.3 ACs 1-6, UX spec §B.5. No migration (uses `workouts.workout_structure`, server check from M6a).
+
+VERIFY result: production has 0 workouts with `workout_structure`; the web repo writes none. The only reader is `StructuredWorkoutFactory`, which reads `{"steps":[{type, duration_seconds, pace_seconds_per_km, reps_count, rep_distance, note, description}]}`. C8.3 extends that shape: `version: 1`, `distance_meters`, pace range, `recover_kind`, `effort`, and `repeat` items with nested `steps` (one level). Repeats of run + recover also write the old `reps_count`/`rep_distance`/`note` keys so 1.2.6 clients keep a live guide.
+
+Files:
+- [x] `Services/Coach/CoachWorkoutSteps.swift` (new): step model, JSON, validation, estimate, summary, spoken text, starters.
+- [x] `Services/Coach/CoachWorkoutService.swift`: draft carries steps; params write structure and summary; create params encode JSON.
+- [x] `Services/StructuredWorkoutFactory.swift`: read v1 steps first, nested repeats, guide stages.
+- [x] `Features/CoachMode/CoachWorkoutEditorView.swift` + new `CoachWorkoutStepsBuilder.swift`: B3 builder, B4 step sheet, preview, "{Athlete} sees:", legacy "Rebuild as steps", VoiceOver move actions. Behind `coachV2Enabled`; coach editor only.
+- [x] Tests: `CoachWorkoutStepsTests.swift`.
+
+Verify: build, full unit suite, default + AX5 screenshots of the builder, simulator smoke. Known gaps to report: drag reorder (Move up/down menu instead), athlete easy pace not yet available to the estimate.
+
 ## 2026-12-06: P4.3 Plan: My plan and Athletes
 
 Branch `feat/p4-3-plan-athletes`, stacked on P4.2 (`feat/p4-2-coach-today`, PR #288). PR base: that branch.

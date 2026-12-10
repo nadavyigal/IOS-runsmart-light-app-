@@ -365,7 +365,7 @@ final class RouteVariantMatchingTests: XCTestCase {
         )
 
         XCTAssertEqual(BenchmarkComparisonPresentation.insights(for: comparison), [
-            "This run was 0.49 km longer than Park loop, so RunSmart compares pace, not time.",
+            "This run was 0.49 km longer than Park loop, so CoachRunner compares pace, not time.",
             "Your pace was 0:05 /km faster than your previous run on this route.",
             "This is your best pace on Park loop.",
         ])

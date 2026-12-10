@@ -39,34 +39,7 @@ struct GroupPlanSettingsView: View {
                     .foregroundStyle(Color.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
 
-                menuPicker("Goal", selection: $settings.goal, options: GroupPlanRules.goals, title: GroupPlanRules.goalTitle)
-                menuPicker("Target distance", selection: $settings.targetDistance, options: GroupPlanRules.targetDistances, title: GroupPlanRules.distanceTitle)
-                menuPicker("Level", selection: $settings.level, options: GroupPlanRules.levels, title: GroupPlanRules.levelTitle)
-
-                Picker("Runs per week", selection: $settings.runsPerWeek) {
-                    ForEach(Array(GroupPlanRules.runsPerWeek), id: \.self) { count in
-                        Text("\(count)").tag(count)
-                    }
-                }
-                .pickerStyle(.menu)
-                .accessibilityIdentifier("coach-group-plan-runs")
-
-                DatePicker("Race date", selection: $settings.raceDate, displayedComponents: .date)
-                    .accessibilityIdentifier("coach-group-plan-date")
-
-                if let dateNotice, dateNotice.blocksSave {
-                    Text(dateNotice.message)
-                        .font(.bodyMDScaled)
-                        .foregroundStyle(Color.accentHeartText)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityIdentifier("coach-group-plan-date-error")
-                } else if dateNotice == .coversFinal16Weeks {
-                    Text(GroupPlanRules.final16WeeksMessage)
-                        .font(.bodyMDScaled)
-                        .foregroundStyle(Color.textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityIdentifier("coach-group-plan-16-weeks")
-                }
+                GroupPlanSettingsFields(settings: $settings)
 
                 if let savedMessage {
                     Text(savedMessage)
@@ -108,6 +81,48 @@ struct GroupPlanSettingsView: View {
                 .accessibilityIdentifier("coach-group-plan-save")
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+}
+
+/// C3's pickers and date notice. C8.14's club page embeds them too.
+struct GroupPlanSettingsFields: View {
+    @Binding var settings: GroupPlanSettings
+
+    private var dateNotice: GroupPlanRules.DateNotice? {
+        GroupPlanRules.dateNotice(raceDate: settings.raceDate, targetDistance: settings.targetDistance)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            menuPicker("Goal", selection: $settings.goal, options: GroupPlanRules.goals, title: GroupPlanRules.goalTitle)
+            menuPicker("Target distance", selection: $settings.targetDistance, options: GroupPlanRules.targetDistances, title: GroupPlanRules.distanceTitle)
+            menuPicker("Level", selection: $settings.level, options: GroupPlanRules.levels, title: GroupPlanRules.levelTitle)
+
+            Picker("Runs per week", selection: $settings.runsPerWeek) {
+                ForEach(Array(GroupPlanRules.runsPerWeek), id: \.self) { count in
+                    Text("\(count)").tag(count)
+                }
+            }
+            .pickerStyle(.menu)
+            .accessibilityIdentifier("coach-group-plan-runs")
+
+            DatePicker("Race date", selection: $settings.raceDate, displayedComponents: .date)
+                .accessibilityIdentifier("coach-group-plan-date")
+
+            if let dateNotice, dateNotice.blocksSave {
+                Text(dateNotice.message)
+                    .font(.bodyMDScaled)
+                    .foregroundStyle(Color.accentHeartText)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("coach-group-plan-date-error")
+            } else if dateNotice == .coversFinal16Weeks {
+                Text(GroupPlanRules.final16WeeksMessage)
+                    .font(.bodyMDScaled)
+                    .foregroundStyle(Color.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("coach-group-plan-16-weeks")
+            }
         }
     }
 

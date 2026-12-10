@@ -159,7 +159,7 @@ final class CoachWorkoutEditTests: XCTestCase {
         let workout = row(2, revision: 4)
         let model = editor(workout, service: service)
         XCTAssertTrue(model.showsTakeOverLine)
-        XCTAssertEqual(CoachWorkoutCopy.takesOverAI, "Saving makes this your workout. \u{2068}RunSmart\u{2069} won't change it.")
+        XCTAssertEqual(CoachWorkoutCopy.takesOverAI, "Saving makes this your workout. \u{2068}CoachRunner\u{2069} won't change it.")
         XCTAssertTrue(model.title.hasPrefix("Edit "))
         model.draft.distanceText = "6"
         let result = await model.save()

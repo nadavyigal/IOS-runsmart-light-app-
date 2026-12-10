@@ -115,9 +115,9 @@ enum BenchmarkComparisonStatus: Hashable {
         case .runUnavailable:
             return "The report is saved, but its original run could not be loaded. Route comparisons need the recorded GPS route."
         case .noRouteData:
-            return "This activity does not include enough map data for route matching. The run is saved, but RunSmart will not compare it to a benchmark."
+            return "This activity does not include enough map data for route matching. The run is saved, but CoachRunner will not compare it to a benchmark."
         case .weakGPS:
-            return "GPS shape was not strong enough for a trustworthy benchmark comparison, so RunSmart is not showing pace or PB deltas."
+            return "GPS shape was not strong enough for a trustworthy benchmark comparison, so CoachRunner is not showing pace or PB deltas."
         case .noBenchmark:
             return "Save this route as a benchmark, or run an existing benchmark route, to unlock repeatable comparisons."
         }

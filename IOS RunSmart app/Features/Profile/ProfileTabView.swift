@@ -315,7 +315,7 @@ struct ProfileTabView: View {
                         title: achievement.title,
                         subtitle: achievement.subtitle,
                         value: streakDisplay,
-                        insight: "A private RunSmart milestone worth keeping."
+                        insight: "A private CoachRunner milestone worth keeping."
                     ))
                 }
             }
