@@ -32,10 +32,13 @@ final class CoachRunnerRebrandTests: XCTestCase {
 
         let sourceLabel = RunSmartAttribution.sourceLabel(for: run)
         let reportTitle = RunSmartAttribution.runReportTitle(for: run)
-        XCTAssertEqual(sourceLabel, "CoachRunner")
-        XCTAssertEqual(reportTitle, "CoachRunner Run Report")
-        XCTAssertFalse(sourceLabel.contains("RunSmart"))
-        XCTAssertFalse(reportTitle.contains("RunSmart"))
+        XCTAssertEqual(sourceLabel, "RunSmart")
+        XCTAssertEqual(reportTitle, "RunSmart Run Report")
+
+        let displayLabel = RunSmartAttribution.displaySourceLabel(for: run)
+        XCTAssertEqual(displayLabel, "CoachRunner")
+        XCTAssertFalse(displayLabel.contains("RunSmart"))
+        XCTAssertFalse(RunSmartAttribution.displayReportTitle(reportTitle).contains("RunSmart"))
 
         let savedTitle = RunSmartAttribution.displayReportTitle("RunSmart Run Report")
         let savedSource = RunSmartAttribution.displaySourceLabel("RunSmart")
@@ -86,10 +89,119 @@ final class CoachRunnerRebrandTests: XCTestCase {
         XCTAssertFalse(syncTitle.contains("RunSmart"))
     }
 
+    func testGeneratedRunSmartReportStoresRawSourceAndShowsCoachRunnerTitle() {
+        let run = RecordedRun(
+            id: UUID(),
+            providerActivityID: nil,
+            source: .runSmart,
+            startedAt: Date(timeIntervalSince1970: 1_700_000_000),
+            endedAt: Date(timeIntervalSince1970: 1_700_001_800),
+            distanceMeters: 5_000,
+            movingTimeSeconds: 1_800,
+            averagePaceSecondsPerKm: 360,
+            averageHeartRateBPM: 148,
+            routePoints: [],
+            syncedAt: nil
+        )
+        let report = SupabaseRunSmartServices.fallbackRunReport(for: run, recentRuns: [], upcomingWorkouts: [])
+        XCTAssertEqual(report.source, "RunSmart")
+        XCTAssertEqual(report.title, "RunSmart Run Report")
+        XCTAssertEqual(report.displayTitle, "CoachRunner Run Report")
+        XCTAssertEqual(report.displaySource, "CoachRunner")
+        XCTAssertFalse(report.displayTitle.contains("RunSmart"))
+        XCTAssertFalse(report.displaySource.contains("RunSmart"))
+    }
+
     func testPlanExplanationEvidenceUsesDisplayName() {
-        // Imported Garmin and HealthKit lines stay as they are today. The RunSmart case
-        // is not shown as a source name in these evidence lines, but displayName is what
-        // those lines now read.
-        XCTAssertFalse(RunSmartDataSource.runSmart.displayName.contains("RunSmart"))
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        let now = Date(timeIntervalSince1970: 1_778_144_400)
+        let workout = WorkoutSummary(
+            id: UUID(),
+            scheduledDate: now,
+            planID: nil,
+            weekday: "",
+            date: "",
+            kind: .easy,
+            title: "Easy Run",
+            distance: "5.0 km",
+            detail: "",
+            isToday: true,
+            isComplete: false
+        )
+        let plan = TrainingPlanSnapshot(
+            id: UUID(),
+            title: "10K Build",
+            startDate: now.addingTimeInterval(-7 * 86_400),
+            endDate: now.addingTimeInterval(30 * 86_400),
+            totalWeeks: 8,
+            planType: "10K"
+        )
+        let recovery = RecoverySnapshot(readiness: 74, bodyBattery: 70, sleep: "7h", hrv: "Stable", stress: "Low", recommendation: "Ready.")
+        let recommendation = TodayRecommendation(readiness: 74, readinessLabel: "Ready", workoutTitle: "Easy Run", distance: "5.0 km", pace: "6:00 /km", elevation: "--", coachMessage: "")
+
+        func explanation(for run: RecordedRun) -> PlanExplanation {
+            PlanExplanation.make(
+                activePlan: plan,
+                todayWorkout: workout,
+                weekWorkouts: [workout],
+                nextWorkouts: [workout],
+                recentRuns: [run],
+                recovery: recovery,
+                recommendation: recommendation,
+                now: now,
+                calendar: calendar
+            )
+        }
+
+        let garmin = RecordedRun(
+            id: UUID(),
+            providerActivityID: "garmin-1",
+            source: .garmin,
+            startedAt: now.addingTimeInterval(-3_600),
+            endedAt: now.addingTimeInterval(-1_800),
+            distanceMeters: 6_400,
+            movingTimeSeconds: 2_200,
+            averagePaceSecondsPerKm: 344,
+            averageHeartRateBPM: 150,
+            routePoints: [],
+            syncedAt: nil
+        )
+        let healthKit = RecordedRun(
+            id: UUID(),
+            providerActivityID: "hk-1",
+            source: .healthKit,
+            startedAt: now.addingTimeInterval(-86_400),
+            endedAt: now.addingTimeInterval(-84_600),
+            distanceMeters: 5_000,
+            movingTimeSeconds: 1_800,
+            averagePaceSecondsPerKm: 360,
+            averageHeartRateBPM: 140,
+            routePoints: [],
+            syncedAt: nil
+        )
+        let native = RecordedRun(
+            id: UUID(),
+            providerActivityID: nil,
+            source: .runSmart,
+            startedAt: now.addingTimeInterval(-3_600),
+            endedAt: now.addingTimeInterval(-1_800),
+            distanceMeters: 5_000,
+            movingTimeSeconds: 1_800,
+            averagePaceSecondsPerKm: 360,
+            averageHeartRateBPM: 148,
+            routePoints: [],
+            syncedAt: nil
+        )
+
+        let garminEvidence = explanation(for: garmin).evidence
+        let healthEvidence = explanation(for: healthKit).evidence
+        let nativeEvidence = explanation(for: native).evidence
+        XCTAssertTrue(garminEvidence.contains(RunSmartDataSource.garmin.displayName), garminEvidence)
+        XCTAssertTrue(healthEvidence.contains(RunSmartDataSource.healthKit.displayName), healthEvidence)
+        XCTAssertFalse(garminEvidence.contains("RunSmart"), garminEvidence)
+        XCTAssertFalse(healthEvidence.contains("RunSmart"), healthEvidence)
+        XCTAssertFalse(nativeEvidence.contains("RunSmart"), nativeEvidence)
+        XCTAssertFalse(garminEvidence.contains("CoachRunner"), garminEvidence)
     }
 }

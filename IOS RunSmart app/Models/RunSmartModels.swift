@@ -1095,7 +1095,7 @@ enum RunSmartAttribution {
     }
 
     static func sourceLabel(for run: RecordedRun, fallbackGarminDeviceName: String? = nil) -> String {
-        guard run.source == .garmin else { return run.source.displayName }
+        guard run.source == .garmin else { return run.source.rawValue }
 
         if let deviceName = normalizedDeviceName(run.sourceDeviceName) {
             return deviceName
@@ -1105,7 +1105,12 @@ enum RunSmartAttribution {
             return fallback
         }
 
-        return run.source.displayName
+        return run.source.rawValue
+    }
+
+    /// Person-facing source label. Saved reports keep the stored `rawValue`.
+    static func displaySourceLabel(for run: RecordedRun, fallbackGarminDeviceName: String? = nil) -> String {
+        displaySourceLabel(sourceLabel(for: run, fallbackGarminDeviceName: fallbackGarminDeviceName))
     }
 
     static func runReportTitle(for run: RecordedRun, fallbackGarminDeviceName: String? = nil) -> String {

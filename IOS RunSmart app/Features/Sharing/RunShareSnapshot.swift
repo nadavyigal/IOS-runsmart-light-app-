@@ -51,7 +51,7 @@ struct RunShareSnapshot {
             distanceUnit: "km",
             durationLabel: time > 0 ? duration(time) : "--",
             paceLabel: pace.isFinite && pace > 0 && pace < Double(Int.max / 2) ? "\(paceDuration(pace)) /km" : "--",
-            sourceLabel: RunSmartAttribution.sourceLabel(for: run),
+            sourceLabel: RunSmartAttribution.displaySourceLabel(for: run),
             insight: String(insight.trimmingCharacters(in: .whitespacesAndNewlines).prefix(150)),
             privacyNote: route.isEmpty ? "No location data is included." : RouteSharePrivacy.privacyNote,
             distanceMeters: distance,

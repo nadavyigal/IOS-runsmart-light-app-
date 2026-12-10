@@ -85,6 +85,13 @@ final class CoachRunnerRebrandScreenshotTests: XCTestCase {
             height: 220,
             to: folder
         )
+        try render(
+            ActivityRow(run: run)
+                .padding(16),
+            name: "activity-row-coachrunner",
+            height: 120,
+            to: folder
+        )
 
         XCTAssertEqual(report.displayTitle, "CoachRunner Run Report")
         XCTAssertEqual(report.displaySource, "CoachRunner")

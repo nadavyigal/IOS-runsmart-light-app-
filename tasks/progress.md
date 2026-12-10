@@ -1,10 +1,10 @@
 # 1.3.1
 
 Current Phase: 1.3.0 (56) is in App Review. Next build is 1.3.1.
-Active Story: Rebrand leftovers on `cursor/1.3.1-rebrand`.
-Next Recommended Story: Coach demo account for App Review; What's New and review notes once Coach v2 opens to real coaches; signed-in coach QA on a real device; post-run screens showing CoachRunner.
-Blockers: Edge functions need a deploy by the founder. Domain switch waits for the lawyer.
-Last Validation: iOS unit tests 1860 executed, 1812 passed, 0 failed, 48 skipped. Deno tests 205 passed, 0 failed.
+Active Story: Rebrand leftovers on `cursor/1.3.1-rebrand` (PR #320). Step 5 blocking review fix: stored report source stays `RunSmart`; UI uses `displaySourceLabel` / `displayReportTitle`. Activity-row screenshot in `docs/rebrand/screenshots/activity-row-coachrunner.png`.
+Next Recommended Story: Merge #313 (M9) then re-merge `origin/main` into #317/#318/#320 (ledger: keep main M9 `20261209155000`); coach demo account for App Review; What's New and review notes once Coach v2 opens to real coaches.
+Blockers: Edge functions need a deploy by the founder. Domain switch waits for the lawyer. #317/#318/#320 main merges blocked until #313 lands on main.
+Last Validation: `CoachRunnerRebrandTests` + `CoachRunnerRebrandScreenshotTests` on iPhone 17 sim (focused xcodebuild): all passed. Prior full suite: 1860 executed, 1812 passed, 0 failed, 48 skipped. Deno tests 205 passed, 0 failed.
 Last Updated: 2026-12-10
 
 # 2026-12-10: CoachRunner 1.3.0 (56) archived, upload waits on Xcode sign-in
