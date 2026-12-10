@@ -5,6 +5,14 @@ Active Story: C8.7 review/edit/publish on `cursor/c8-7-review-publish` (worktree
 Next Recommended Story: Founder review of this draft PR and of M7 (#314); do not apply M7b until M7 is applied. C8.8 athlete published view after merge.
 Blockers: M7 and M7b not applied; web mirror not in this PR (do not touch web).
 Last Validation: Tier 2 blockers on #318 fixed. Deno coach_notify/ _shared/ 83 passed, 0 failed, type check on. SQL coach_plan_review_publish PASS after consent_v2 prerequisite. CoachPlanDraftTests 34 pass. Full IOS RunSmart appTests 1842 passed, 50 skipped, 0 failed on iPhone 17. Stale publish screenshots regenerated with Load latest. M7b remains written, not applied.
+# 2026-12-10: C8.11 assign one workout to several athletes
+
+Current Phase: Phase 5, lane A. C8.11 assign, no migration (uses M8, applied).
+Active Story: C8.11 draft PR #317; code-reviewer approved; Cursor review waits on `agent login`.
+Next Recommended Story: Founder review and yes on #317; then C8.7 publish after C8.6 lands.
+Blockers: Cursor CLI not signed in. Simulator smoke not run (needs a signed-in v2 coach).
+Last Validation: 2026-12-10 full suite 1847 passed, 2 failed (both fixed or infra), 49 skipped; affected classes 64/64 after fix.
+Last Updated: 2026-12-10
 
 # 2026-12-10: C8.12 Deno blocker fixed
 

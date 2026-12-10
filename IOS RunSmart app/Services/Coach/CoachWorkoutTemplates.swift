@@ -15,8 +15,8 @@ nonisolated enum CoachTemplateRPC {
 }
 
 nonisolated enum CoachTemplateFeatures {
-    /// The B8 "Assign" swipe action opens B9, which is C8.11. Hidden until then.
-    static let assignEnabled = false
+    /// The B8 "Assign" swipe action opens B9 (C8.11).
+    static let assignEnabled = true
 }
 
 /// Exact strings from UX spec §B.7 and §B.8 (B8 row).

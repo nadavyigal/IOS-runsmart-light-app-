@@ -2,7 +2,7 @@ import Network
 import SwiftUI
 
 // C8.10: B8 templates list (UX spec §B.7, §B.8 B8 row). Opened from the Coach tab's ⋯ menu,
-// behind `coachV2Enabled`. Search, tap to edit, swipe to delete; "Assign" waits for C8.11.
+// behind `coachV2Enabled`. Search, tap to edit, swipe to delete or assign (C8.11, B9).
 
 struct CoachTemplatesView: View {
     @State var model: CoachTemplatesModel
@@ -11,6 +11,8 @@ struct CoachTemplatesView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var editing: CoachWorkoutTemplate?
     @State private var confirmsDelete: CoachWorkoutTemplate?
+    /// C8.11: the template whose "Assign" opened B9.
+    @State private var assigning: CoachWorkoutTemplate?
     @State private var pathMonitor: NWPathMonitor?
 
     var body: some View {
@@ -40,6 +42,9 @@ struct CoachTemplatesView: View {
                 // The editor's model is gone by now; reload to show the saved fields.
                 Task { await model.load() }
             }
+        }
+        .sheet(item: $assigning) { template in
+            CoachAssignView(model: CoachAssignModel(template: template))
         }
         .confirmationDialog(
             confirmsDelete.map { CoachTemplateCopy.deleteTitle($0.name) } ?? "",
@@ -110,8 +115,9 @@ struct CoachTemplatesView: View {
                 Button(CoachTemplateCopy.delete, role: .destructive) { confirmsDelete = template }
                     .accessibilityIdentifier("coachTemplates.delete")
                 if CoachTemplateFeatures.assignEnabled {
-                    Button(CoachTemplateCopy.assign) {}
+                    Button(CoachTemplateCopy.assign) { assigning = template }
                         .tint(Color.accentPrimary)
+                        .accessibilityIdentifier("coachTemplates.assign")
                 }
             }
         }
@@ -119,6 +125,9 @@ struct CoachTemplatesView: View {
         .accessibilityHint(model.isReadOnly ? "" : "Opens the template")
         .accessibilityActions {
             if !model.isReadOnly {
+                if CoachTemplateFeatures.assignEnabled {
+                    Button(CoachTemplateCopy.assign) { assigning = template }
+                }
                 Button(CoachTemplateCopy.delete) { confirmsDelete = template }
             }
         }
