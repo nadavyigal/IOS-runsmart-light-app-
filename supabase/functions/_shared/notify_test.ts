@@ -199,6 +199,56 @@ Deno.test("DST at flush: the spring-forward morning releases at 07:00 EDT", asyn
   assertEquals(sent.length, 1);
 });
 
+Deno.test("C8.7: athletePlanPublished sends outside quiet hours and deletes the deferred row", async () => {
+  const { store, sent, deps, setNow } = harness("2026-11-24T12:00:00Z");
+  store.prefsRows.set(ATHLETE, defaultPrefs(ATHLETE, "UTC"));
+  const queued = {
+    id: "99999999-0000-4000-8000-000000000087",
+    recipient_id: ATHLETE,
+    kind: "athletePlanPublished" as const,
+    payload: { coach_id: COACH, plan_id: "cccccccc-0000-4000-8000-0000000000aa" },
+    created_at: "2026-11-24T12:00:00Z",
+    athlete_id: ATHLETE,
+    coach_id: COACH,
+    link_id: LINK,
+    ref_id: "dddddddd-0000-4000-8000-0000000000dd",
+    reason: "quiet" as const,
+    deliver_after: null,
+  };
+  store.deferred.push(queued);
+  const summary = await flushDeferred(deps);
+  assertEquals(sent.length, 1);
+  assertEquals(sent[0].message.kind, "athletePlanPublished");
+  assertEquals(sent[0].message.body, copy.planPublished("Dana"));
+  assertEquals(store.deferred.length, 0);
+  assertEquals(summary.pushes, 1);
+
+  // Quiet hours keep the row and send nothing.
+  store.deferred.push({ ...queued, id: "99999999-0000-4000-8000-000000000088" });
+  setNow("2026-11-24T22:00:00Z");
+  const held = await flushDeferred(deps);
+  assertEquals(sent.length, 1);
+  assertEquals(store.deferred.length, 1);
+  assertEquals(held.kept, 1);
+
+  // Pref off drops the row without sending.
+  store.prefsRows.set(ATHLETE, defaultPrefs(ATHLETE, "UTC", { athlete_plan_updates: false }));
+  setNow("2026-11-25T12:00:00Z");
+  const dropped = await flushDeferred(deps);
+  assertEquals(sent.length, 1);
+  assertEquals(store.deferred.length, 0);
+  assertEquals(dropped.dropped, 1);
+
+  // A link that is no longer v2 drops the row.
+  store.prefsRows.set(ATHLETE, defaultPrefs(ATHLETE, "UTC"));
+  store.links.set(ATHLETE, { ...store.links.get(ATHLETE)!, link_v2: false });
+  store.deferred.push({ ...queued, id: "99999999-0000-4000-8000-000000000089" });
+  const gated = await flushDeferred(deps);
+  assertEquals(sent.length, 1);
+  assertEquals(store.deferred.length, 0);
+  assertEquals(gated.dropped, 1);
+});
+
 // Copy ----------------------------------------------------------------------------------------
 
 Deno.test("copy: names are isolated, no health words, no free text", () => {

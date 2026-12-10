@@ -250,7 +250,7 @@ set local role authenticated;
 select pg_temp.act_as('aaaaaaaa-0000-4000-8000-00000000000a');
 select set_config('test.u1', public.coach_update_draft_workout(
   current_setting('test.draft')::uuid, 1, current_date + 2,
-  'tempo', 7, 40, 300, 'Your change', null, 'hard', 'build', false)::text, true);
+  'tempo', 7, 40, 300, 'Your change', null, 'threshold', 'build', false)::text, true);
 select pg_temp.expect_error_msg(
   format($q$select public.coach_update_draft_workout(%L::uuid, 1, %L::date, 'easy', 5)$q$,
          current_setting('test.draft'), current_date + 2),
@@ -353,5 +353,7 @@ select pg_temp.expect_error_msg(
   '42501', 'not_coach', 'other coach clone');
 reset role;
 
-raise notice 'coach_plan_review_publish: PASS';
+do $$ begin
+  raise notice 'coach_plan_review_publish: PASS';
+end $$;
 rollback;

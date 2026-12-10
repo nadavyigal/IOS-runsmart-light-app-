@@ -122,6 +122,8 @@ final class CoachPlanDraftReviewModel {
     private(set) var failed = false
     private(set) var isPublishing = false
     var publishError: String?
+    /// True after edit_conflict until Load latest reloads the draft.
+    var staleRevision = false
     var publishedToast: String?
     private(set) var stalePlan = false
     var selectedWeek: CoachPlanDraftWeek?
@@ -157,7 +159,7 @@ final class CoachPlanDraftReviewModel {
     var revision: Int { version?.revision ?? 1 }
     var editsInDraft: Int { version?.workouts.filter(\.coachChanged).count ?? 0 }
     var canPublish: Bool {
-        isOnline && !isPublishing && (version?.workouts.isEmpty == false)
+        isOnline && !isPublishing && !staleRevision && (version?.workouts.isEmpty == false)
     }
     var offlineNotice: String? { isOnline ? nil : CoachPlanDraftCopy.offlineEdit }
 
@@ -183,7 +185,11 @@ final class CoachPlanDraftReviewModel {
         if athleteChanged > 0 {
             lines.append(CoachPlanDraftCopy.athleteChangedReplaced(count: athleteChanged, athlete: athleteName))
         }
-        lines.append(CoachPlanDraftCopy.notifyLine(athlete: athleteName))
+        // Publish queues athletePlanPublished; coach_notify sends it. Hide the line
+        // when the last publish result says no notification was queued.
+        if lastPublishPreview?.pushQueued != false {
+            lines.append(CoachPlanDraftCopy.notifyLine(athlete: athleteName))
+        }
         return lines
     }
 
@@ -202,6 +208,8 @@ final class CoachPlanDraftReviewModel {
             liveWorkouts = await loadLive()
             stalePlan = await detectStalePlan(version)
             didLoad = true
+            staleRevision = false
+            publishError = nil
         } catch is CancellationError {
             return
         } catch {
@@ -224,8 +232,15 @@ final class CoachPlanDraftReviewModel {
             }
             editingDay = nil
         } catch {
-            publishError = CoachPlanPublishFailure.map(error).copy(athlete: athleteName)
+            let failure = CoachPlanPublishFailure.map(error)
+            staleRevision = failure == .staleRevision
+            publishError = failure.copy(athlete: athleteName)
         }
+    }
+
+    /// Reloads the draft after a stale revision and clears the publish error.
+    func loadLatest() async {
+        await load()
     }
 
     func publish() async -> Bool {
@@ -244,7 +259,9 @@ final class CoachPlanDraftReviewModel {
             _ = result
             return true
         } catch {
-            publishError = CoachPlanPublishFailure.map(error).copy(athlete: athleteName)
+            let failure = CoachPlanPublishFailure.map(error)
+            staleRevision = failure == .staleRevision
+            publishError = failure.copy(athlete: athleteName)
             return false
         }
     }
@@ -443,6 +460,11 @@ struct CoachPlanDraftReviewContent: View {
                     Text(verbatim: error)
                         .font(.bodyMDScaled)
                         .foregroundStyle(Color.accentHeartText)
+                    if model.staleRevision {
+                        Button(CoachWorkoutCopy.loadLatest) { Task { await model.loadLatest() } }
+                            .frame(minHeight: 44)
+                            .accessibilityIdentifier("planDraft.loadLatest")
+                    }
                 }
                 if model.failed {
                     ContentCard {
@@ -692,6 +714,11 @@ struct CoachPlanPublishSummaryContent: View {
                         .font(.bodyMDScaled)
                         .foregroundStyle(Color.accentHeartText)
                         .accessibilityIdentifier("planDraft.publishError")
+                    if model.staleRevision {
+                        Button(CoachWorkoutCopy.loadLatest) { Task { await model.loadLatest() } }
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                            .accessibilityIdentifier("planDraft.loadLatest")
+                    }
                 }
                 Button {
                     Task {

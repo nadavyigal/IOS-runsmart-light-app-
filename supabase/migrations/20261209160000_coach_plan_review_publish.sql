@@ -19,9 +19,9 @@
 --     (kind athletePlanPublished, reason quiet) so delivery is after commit via
 --     the existing flush cron. Queue clear already existed in M7.
 --
--- Delivery note: deferred_pushes is the durable queue (C7.5). Flush must treat
--- athletePlanPublished (pref athlete_plan_updates). Until that sender path is
--- live, the row still proves "exactly one push queued" (INV / AC3).
+-- Delivery note: deferred_pushes is the durable queue (C7.5). coach_notify's
+-- flush sends athletePlanPublished (pref athlete_plan_updates, link_v2) and
+-- deletes the row once flushed. Quiet hours hold it until the athlete is out.
 --
 -- Errors (same family as M7, plus):
 --   open_draft_exists         P0001  clone while a draft is already open

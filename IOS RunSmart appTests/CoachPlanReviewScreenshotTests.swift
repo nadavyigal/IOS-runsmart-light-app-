@@ -156,10 +156,12 @@ final class CoachPlanReviewScreenshotTests: XCTestCase {
                    height: 2800, size: .accessibility5, to: out)
 
         review.publishError = CoachPlanDraftCopy.staleRevision
+        review.staleRevision = true
         try render(CoachPlanPublishSummaryContent(model: review), name: "4-publish-stale-default",
                    height: 1100, to: out)
         try render(CoachPlanPublishSummaryContent(model: review), name: "4-publish-stale-ax5",
                    height: 2800, size: .accessibility5, to: out)
+        review.staleRevision = false
         review.publishError = CoachPlanDraftCopy.linkGone(athlete: "Yoni")
         try render(CoachPlanPublishSummaryContent(model: review), name: "5-publish-link-gone-default",
                    height: 1100, to: out)

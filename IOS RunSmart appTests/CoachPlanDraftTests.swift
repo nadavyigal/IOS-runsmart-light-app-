@@ -1,3 +1,4 @@
+import Supabase
 import XCTest
 @testable import IOS_RunSmart_app
 
@@ -439,6 +440,40 @@ final class CoachPlanDraftTests: XCTestCase {
         XCTAssertTrue(lines.contains("Including 1 you set before."))
         XCTAssertTrue(lines.contains { $0.contains("changed will be replaced") })
         XCTAssertTrue(lines.contains(CoachPlanDraftCopy.completedStay))
+    }
+
+    func testStaleRevisionDisablesPublishUntilLoadLatest() async {
+        let service = MockCoachPlanDraftService()
+        let id = UUID()
+        service.storedVersion = CoachPlanVersion(
+            id: id, athleteID: athleteID, status: "draft", origin: "ai", revision: 1, basePlanID: nil,
+            startDateISO: "2026-12-10", totalWeeksValue: 1,
+            workouts: [
+                CoachPlanVersionWorkout(scheduledDate: "2026-12-10", type: "easy", distance: 4, duration: nil,
+                                        notes: nil, trainingPhase: nil),
+            ]
+        )
+        service.publishResult = .failure(PostgrestError(code: "40001", message: "edit_conflict"))
+        let model = CoachPlanDraftReviewModel(
+            versionID: id, athleteName: "Yoni", athleteID: athleteID, today: today, calendar: calendar,
+            service: service, center: CoachPlanDraftCenter(service: service, tracker: SpyAnalytics())
+        )
+        await model.load()
+        XCTAssertTrue(model.canPublish)
+        let published = await model.publish()
+        XCTAssertFalse(published)
+        XCTAssertTrue(model.staleRevision)
+        XCTAssertFalse(model.canPublish)
+        XCTAssertEqual(model.publishError, CoachPlanDraftCopy.staleRevision)
+        service.publishResult = .success(
+            CoachPlanPublishResult(versionID: id, revision: 2, planID: nil, written: 1, replaced: 0,
+                                   replacedAthleteChanged: 0, replacedCoachSet: 0, skippedCompleted: 0,
+                                   keptCompleted: 0, fromDate: nil, pushQueued: true)
+        )
+        await model.loadLatest()
+        XCTAssertFalse(model.staleRevision)
+        XCTAssertNil(model.publishError)
+        XCTAssertTrue(model.canPublish)
     }
 
     func testPublishFailureMapping() {
