@@ -1,19 +1,29 @@
+# 2026-12-10: M8 and M11 applied to production
+
+Current Phase: Phase 5. M8 (templates) and M11 (clubs) applied to production 2026-12-10 on founder yes.
+Active Story: Ledger PR for M8 (prod 20261210045330) and M11 (prod 20261210045517).
+Next Recommended Story: C8.11 assign UI on M8; web mirrors: Running-coach #217 (M8) and a new M11 mirror.
+Blockers: Web repo mirrors not merged. M9 (#313) and M7 (#314) not approved.
+Last Validation: Stored SQL md5 equals both files; RLS, search_path, anon grants verified; advisors show no new risk.
+Last Updated: 2026-12-10
+
 # 2026-12-09: C8.12 club messages
 
 Current Phase: Phase 5. C8.12 broadcasts, migration M9 written and not applied.
-Active Story: Club messages on `cursor/c8-12-broadcasts`, stacked on the C8.14 tip (`d48556a`, PR #310). Composer confirms "Send to {n} athletes?" and "{x} need the latest {App}". Athletes read messages on Today and in My coach. Push is the first 80 characters and follows the Messages from {Coach} pref and quiet hours.
-Next Recommended Story: Rebase this branch onto `origin/main` after PR #310 merges. **M9 needs founder yes.** Do not apply it.
-Blockers: PR #310 is not merged, so this branch is not rebased onto main. M9 is not applied. Local SQL suite did not run (no Docker or Postgres).
-Last Validation: iPhone 17 simulator: CoachBroadcastTests 5 passed, 0 failed, 0 skipped. Screenshot test 1 passed (default and AX5 in docs/qa/phase5). Deno coach_notify tests 29 passed, 0 failed, including the broadcast push. `scripts/check_migrations.py --base origin/main`: 0 errors. SQL suite not run locally (no Docker or Postgres).
-Last Updated: 2026-12-09
+Active Story: Club messages on `cursor/c8-12-broadcasts` (worktree `wt-c812-broadcasts`), draft PR #313. M9 is `20261209145000_coach_broadcasts.sql` (after applied M11). Review blockers fixed; main merged in after M8/M11 apply.
+Next Recommended Story: Founder review of #313. **M9 needs founder yes.** Do not apply it.
+Blockers: M9 is not applied. Local SQL suite did not run (no Docker or Postgres).
+Last Validation: Review blockers fixed (ids grant, revoked_at timing, notify trigger, deferred flush re-read, coach_v2 kill switch, rename to 145000). Deno coach_notify + _shared 83 pass. `scripts/check_migrations.py --base origin/main`: 0 errors.
+Last Updated: 2026-12-10
 
 # 2026-12-09: C8.14 clubs and Plan Mode
 
-Current Phase: Phase 5. C8.14 clubs, migration M11 written and not applied.
-Active Story: PR [#310](https://github.com/nadavyigal/IOS-runsmart-light-app-/pull/310). Today and Athletes show when a club exists. A server without clubs, or with a clubs column still missing (`PGRST204` / `42703`), keeps the Story 1.7 Plan Mode gate instead of "Couldn't load your clubs".
-Next Recommended Story: Review/merge PR #310 after founder yes on M11. **M11 needs founder yes.** Do not apply it from this PR.
-Blockers: M11 is not applied. Local SQL suite did not run (no Docker or Postgres).
-Last Validation: iPhone 17 simulator, 2026-12-09: CoachClubTests 8 passed, 0 failed, 0 skipped; CoachPlanSetupTests 10 passed, 0 failed, 0 skipped. Earlier full unit suite 1747 passed, 0 failed, 44 skipped. `scripts/check_migrations.py --base origin/main`: 0 errors. Club screenshots in `docs/qa/phase5`.
+Current Phase: Phase 5. C8.3, C8.9, C8.10, C8.14 and the CoachRunner rename merged 2026-12-09.
+Active Story: Apply M8 (templates), then M11 (clubs, renamed to 20261209140000); review Cursor #313 (C8.12, M9) and #314 (C8.6, M7).
+Next Recommended Story: Merge #307, TestFlight build with CoachRunner name; then C8.11 assign.
+Blockers: M8 and M11 not applied; each needs a founder yes. App Store Connect name change is a founder step.
+Last Validation: 2026-12-09 CI green on #310 after merging main with M8; all Supabase migration jobs passed, iOS build and unit tests passed.
+Last Updated: 2026-12-09
 
 # 2026-12-09: C8.10 templates and M8 written (draft PR)
 
