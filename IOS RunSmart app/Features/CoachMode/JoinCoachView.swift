@@ -8,6 +8,7 @@ struct JoinCoachView: View {
     @EnvironmentObject private var session: SupabaseSession
     @EnvironmentObject private var router: AppRouter
     @EnvironmentObject private var coachLinks: CoachLinkStore
+    @EnvironmentObject private var coachV2Gate: CoachV2Gate
 
     @StateObject private var model: JoinCoachViewModel
     @FocusState private var isCodeFocused: Bool
@@ -141,7 +142,7 @@ struct JoinCoachView: View {
     private func consent(_ coach: CoachLookup) -> some View {
         VStack(alignment: .leading, spacing: 16) {
             // C8.14 AC2: which of the coach's clubs this code joins.
-            if let group = coach.groupName {
+            if coachV2Gate.isEnabled, let group = coach.groupName {
                 Text(CoachConsentCopy.groupTitle(coach: coach.displayName, group: group))
                     .font(.headingMDScaled)
                     .foregroundStyle(Color.accentPrimary)

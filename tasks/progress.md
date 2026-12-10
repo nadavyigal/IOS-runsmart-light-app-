@@ -1,3 +1,12 @@
+# 1.3.1
+
+Current Phase: 1.3.0 (56) is in App Review. Next build is 1.3.1.
+Active Story: Rebrand leftovers on `cursor/1.3.1-rebrand`.
+Next Recommended Story: Coach demo account for App Review; What's New and review notes once Coach v2 opens to real coaches; signed-in coach QA on a real device; post-run screens showing CoachRunner.
+Blockers: Edge functions need a deploy by the founder. Domain switch waits for the lawyer.
+Last Validation: iOS unit tests 1860 executed, 1812 passed, 0 failed, 48 skipped. Deno tests 205 passed, 0 failed.
+Last Updated: 2026-12-10
+
 # 2026-12-10: CoachRunner 1.3.0 (56) archived, upload waits on Xcode sign-in
 
 Current Phase: Phase 5; first release under the CoachRunner name (Apple notice APP289953).

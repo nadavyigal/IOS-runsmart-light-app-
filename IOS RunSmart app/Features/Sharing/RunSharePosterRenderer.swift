@@ -374,7 +374,9 @@ enum RunSharePosterRenderer {
 
     /// Date, plus the device for imported runs (Garmin attribution); a native run needs no source.
     private static func dateLine(_ snapshot: RunShareSnapshot) -> String {
-        snapshot.sourceLabel == RunSmartDataSource.runSmart.rawValue || snapshot.sourceLabel.isEmpty
+        snapshot.sourceLabel == RunSmartDataSource.runSmart.rawValue
+            || snapshot.sourceLabel == RunSmartDataSource.runSmart.displayName
+            || snapshot.sourceLabel.isEmpty
             ? snapshot.dateLabel
             : "\(snapshot.dateLabel) · \(snapshot.sourceLabel)"
     }

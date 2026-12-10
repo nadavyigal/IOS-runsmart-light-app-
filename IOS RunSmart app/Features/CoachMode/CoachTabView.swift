@@ -48,7 +48,7 @@ struct CoachTabView: View {
                 coachScreen
                     .navigationDestination(for: CoachAthleteDestination.self) { athlete in
                         // C7.11: a removed athlete leaves the roster as soon as the detail closes.
-                        CoachAthleteDetailView(destination: athlete, isGroupPlan: CoachAthleteGate.isGroupPlan(clubs: clubs, setup: model),
+                        CoachAthleteDetailView(destination: athlete, isGroupPlan: CoachAthleteGate.isGroupPlan(clubs: clubs, setup: model, clubsEnabled: athletes.coachV2 == .on),
                                                onRemoved: {
                             Task { await athletes.refresh(owner: ownerID) }
                         })
@@ -71,7 +71,7 @@ struct CoachTabView: View {
                 }
             }
             .onChange(of: clubs.state) { _, _ in
-                if CoachAthleteGate.navigationReady(clubs: clubs, setup: model) {
+                if CoachAthleteGate.navigationReady(clubs: clubs, setup: model, clubsEnabled: athletes.coachV2 == .on) {
                     openPendingPush()
                     openPendingFilter()
                 }
@@ -86,15 +86,15 @@ struct CoachTabView: View {
     private var stackPath: Binding<NavigationPath> {
         Binding(
             get: {
-                CoachAthleteGate.navigationReady(clubs: clubs, setup: model) ? navigation.path : NavigationPath()
+                CoachAthleteGate.navigationReady(clubs: clubs, setup: model, clubsEnabled: athletes.coachV2 == .on) ? navigation.path : NavigationPath()
             },
             set: { newValue in
-                if CoachAthleteGate.navigationReady(clubs: clubs, setup: model) { navigation.path = newValue }
+                if CoachAthleteGate.navigationReady(clubs: clubs, setup: model, clubsEnabled: athletes.coachV2 == .on) { navigation.path = newValue }
             }
         )
     }
 
-    private var showsRoster: Bool { CoachAthleteGate.showsRoster(clubs: clubs, setup: model) }
+    private var showsRoster: Bool { CoachAthleteGate.showsRoster(clubs: clubs, setup: model, clubsEnabled: athletes.coachV2 == .on) }
 
     /// C7.10 AC8: a tapped coach push opens that athlete (day detail when the push names a day).
     /// Waits until the shell knows whether the list lives on Coach or Plan (P4.1).
@@ -133,7 +133,7 @@ struct CoachTabView: View {
                     }
                 }
 
-                switch CoachAthleteGate.surface(clubs: clubs, setup: model) {
+                switch CoachAthleteGate.surface(clubs: clubs, setup: model, clubsEnabled: athletes.coachV2 == .on) {
                 case .loading:
                     ProgressView()
                         .tint(Color.accentPrimary)
@@ -217,7 +217,7 @@ struct CoachTabView: View {
         HStack(spacing: 12) {
             RunSmartTopBar(title: "Athletes")
             Menu {
-                if model.showsGroupMenu || (clubs.isAvailable && CoachAthleteGate.isGroupPlan(clubs: clubs, setup: model)) {
+                if model.showsGroupMenu || (athletes.coachV2 == .on && clubs.isAvailable && CoachAthleteGate.isGroupPlan(clubs: clubs, setup: model)) {
                     // P4.2: the settings form lives in Profile, under Coaching.
                     Button("Group plan settings") { router.selectedTab = .profile }
                 }
@@ -242,7 +242,7 @@ struct CoachTabView: View {
     }
 
     private var clubFilter: CoachClubFilterState? {
-        guard clubs.isAvailable else { return nil }
+        guard athletes.coachV2 == .on, clubs.isAvailable else { return nil }
         return CoachClubFilterState(
             clubs: clubs.clubs, memberships: clubs.memberships, selected: clubs.filter,
             select: { clubs.filter = $0 }

@@ -180,7 +180,8 @@ enum CoachAthleteSurface: Equatable {
 /// On a server without clubs (`unavailable`), the Story 1.7 Plan Mode gate still applies.
 enum CoachAthleteGate {
     @MainActor
-    static func showsRoster(clubs: CoachClubsModel, setup: CoachPlanSetupModel) -> Bool {
+    static func showsRoster(clubs: CoachClubsModel, setup: CoachPlanSetupModel, clubsEnabled: Bool = true) -> Bool {
+        guard clubsEnabled else { return setup.showsInvite }
         switch clubs.state {
         case .loaded: return !clubs.clubs.isEmpty
         case .unavailable, .failed: return setup.showsInvite
@@ -189,7 +190,12 @@ enum CoachAthleteGate {
     }
 
     @MainActor
-    static func surface(clubs: CoachClubsModel, setup: CoachPlanSetupModel) -> CoachAthleteSurface {
+    static func surface(clubs: CoachClubsModel, setup: CoachPlanSetupModel, clubsEnabled: Bool = true) -> CoachAthleteSurface {
+        guard clubsEnabled else {
+            if setup.loadFailed { return .setupFailed }
+            if !setup.didLoad { return .loading }
+            return setup.showsInvite ? .roster : .setupPrompt
+        }
         switch clubs.state {
         case .loading:
             return .loading
@@ -207,7 +213,8 @@ enum CoachAthleteGate {
 
     /// Navigation to an athlete waits until club readiness is known (for group-plan delete copy).
     @MainActor
-    static func navigationReady(clubs: CoachClubsModel, setup: CoachPlanSetupModel) -> Bool {
+    static func navigationReady(clubs: CoachClubsModel, setup: CoachPlanSetupModel, clubsEnabled: Bool = true) -> Bool {
+        guard clubsEnabled else { return setup.didLoad }
         switch clubs.state {
         case .loading: return false
         case .loaded: return true
@@ -216,8 +223,8 @@ enum CoachAthleteGate {
     }
 
     @MainActor
-    static func isGroupPlan(clubs: CoachClubsModel, setup: CoachPlanSetupModel) -> Bool {
-        if clubs.isAvailable {
+    static func isGroupPlan(clubs: CoachClubsModel, setup: CoachPlanSetupModel, clubsEnabled: Bool = true) -> Bool {
+        if clubsEnabled, clubs.isAvailable {
             if let filter = clubs.filter, let club = clubs.club(filter) { return club.mode == .group }
             return clubs.clubs.first?.mode == .group
         }

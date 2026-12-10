@@ -535,7 +535,7 @@ struct PlanExplanation: Hashable {
             if run.source != .runSmart {
                 return PlanExplanation(
                     trigger: .importedActivity,
-                    evidence: "Imported \(runLabel) from \(run.source.rawValue) today.",
+                    evidence: "Imported \(runLabel) from \(run.source.displayName) today.",
                     recommendation: isRestDay ? "That load supports keeping today as recovery." : "Coach is counting today's imported activity before nudging the rest of the plan.",
                     action: nil,
                     source: .heuristic
@@ -566,7 +566,7 @@ struct PlanExplanation: Hashable {
             if run.source != .runSmart {
                 return PlanExplanation(
                     trigger: .importedActivity,
-                    evidence: "Imported \(runLabel) from \(run.source.rawValue) \(relativeRunLabel(daysAgo: daysAgo)).",
+                    evidence: "Imported \(runLabel) from \(run.source.displayName) \(relativeRunLabel(daysAgo: daysAgo)).",
                     recommendation: isRestDay ? "That load supports keeping today as recovery." : "Coach is keeping today conservative because that imported activity already counts.",
                     action: nil,
                     source: .heuristic
@@ -595,7 +595,7 @@ struct PlanExplanation: Hashable {
         if let (run, daysAgo) = recentRun, run.source != .runSmart {
             return PlanExplanation(
                 trigger: .importedActivity,
-                evidence: "An older \(runDistanceLabel(run)) \(run.source.rawValue) activity is available from \(daysAgo) days ago.",
+                evidence: "An older \(runDistanceLabel(run)) \(run.source.displayName) activity is available from \(daysAgo) days ago.",
                 recommendation: "It informs your background load, but it is old enough that today stays based on the current plan.",
                 action: nil,
                 source: .heuristic
@@ -906,6 +906,14 @@ enum RunSmartDataSource: String, Codable {
     case runSmart = "RunSmart"
     case garmin = "Garmin"
     case healthKit = "HealthKit"
+
+    /// Label shown to a person. `rawValue` stays the stored and keyed value.
+    var displayName: String {
+        switch self {
+        case .runSmart: RunSmartBrand.appName
+        case .garmin, .healthKit: rawValue
+        }
+    }
 }
 
 struct RunRoutePoint: Identifiable, Codable, Hashable {
@@ -1076,8 +1084,18 @@ extension RunRoutePoint {
 }
 
 enum RunSmartAttribution {
+    /// Maps a stored source label for display. Saved reports keep "RunSmart".
+    static func displaySourceLabel(_ stored: String) -> String {
+        stored == RunSmartDataSource.runSmart.rawValue ? RunSmartDataSource.runSmart.displayName : stored
+    }
+
+    /// Maps a stored report title for display. Does not rewrite saved data.
+    static func displayReportTitle(_ stored: String) -> String {
+        stored == "RunSmart Run Report" ? "\(RunSmartDataSource.runSmart.displayName) Run Report" : stored
+    }
+
     static func sourceLabel(for run: RecordedRun, fallbackGarminDeviceName: String? = nil) -> String {
-        guard run.source == .garmin else { return run.source.rawValue }
+        guard run.source == .garmin else { return run.source.displayName }
 
         if let deviceName = normalizedDeviceName(run.sourceDeviceName) {
             return deviceName
@@ -1087,7 +1105,7 @@ enum RunSmartAttribution {
             return fallback
         }
 
-        return run.source.rawValue
+        return run.source.displayName
     }
 
     static func runReportTitle(for run: RecordedRun, fallbackGarminDeviceName: String? = nil) -> String {
@@ -1508,7 +1526,7 @@ struct FirstSyncActivitySummary: Identifiable, Codable, Hashable {
     nonisolated static func from(_ run: RecordedRun) -> FirstSyncActivitySummary {
         FirstSyncActivitySummary(
             id: run.providerActivityID ?? run.id.uuidString,
-            title: "\(run.source.rawValue) run",
+            title: "\(run.source.displayName) run",
             dateLabel: run.startedAt.formatted(date: .abbreviated, time: .shortened),
             distanceLabel: String(format: "%.1f km", run.distanceMeters / 1_000),
             hasRoute: !run.routePoints.isEmpty
@@ -1790,6 +1808,9 @@ struct RunReportSummary: Identifiable, Codable, Hashable {
     var hasGeneratedReport: Bool {
         isGenerated ?? true
     }
+
+    var displayTitle: String { RunSmartAttribution.displayReportTitle(title) }
+    var displaySource: String { RunSmartAttribution.displaySourceLabel(source) }
 }
 
 struct CoachRunNotes: Codable, Hashable {
@@ -1831,6 +1852,9 @@ struct RunReportDetail: Identifiable, Codable, Hashable {
     var hasGeneratedReport: Bool {
         isGenerated ?? true
     }
+
+    var displayTitle: String { RunSmartAttribution.displayReportTitle(title) }
+    var displaySource: String { RunSmartAttribution.displaySourceLabel(source) }
 
     var summary: RunReportSummary {
         RunReportSummary(
