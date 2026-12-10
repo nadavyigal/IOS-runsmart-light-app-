@@ -1,3 +1,12 @@
+# 2026-12-10: CoachRunner 1.3.0 (56) archived, upload waits on Xcode sign-in
+
+Current Phase: Phase 5; first release under the CoachRunner name (Apple notice APP289953).
+Active Story: Release 1.3.0 (56), PR on release/1.3.0-56; signed IPA ready, TestFlight upload not done.
+Next Recommended Story: Founder uploads from Organizer, coach TestFlight pass, then ASC name, listing and Submit for Review.
+Blockers: Xcode has no App Store Connect account session for team 8VC4R5M425; founder must sign in and upload.
+Last Validation: 1856 tests, 1808 pass, 0 fail, 48 skipped; SE smoke; archive and backend check passed.
+Last Updated: 2026-12-10
+
 # 2026-12-10: M8 and M11 applied to production
 
 Current Phase: Phase 5. M8 (templates) and M11 (clubs) applied to production 2026-12-10 on founder yes.
