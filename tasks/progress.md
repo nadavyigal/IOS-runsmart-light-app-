@@ -5,6 +5,15 @@ Active Story: Deno re-review blocker: drop `broadcast_id` from the notify target
 Next Recommended Story: Founder review of #313. M9 stays written, not applied.
 Blockers: M9 not applied.
 Last Validation: `deno test coach_notify/ _shared/` 84 passed, 0 failed, type check green.
+
+# 2026-12-10: CoachRunner 1.3.0 (56) archived, upload waits on Xcode sign-in
+
+Current Phase: Phase 5; first release under the CoachRunner name (Apple notice APP289953).
+Active Story: Release 1.3.0 (56), PR on release/1.3.0-56; signed IPA ready, TestFlight upload not done.
+Next Recommended Story: Founder uploads from Organizer, coach TestFlight pass, then ASC name, listing and Submit for Review.
+Blockers: Xcode has no App Store Connect account session for team 8VC4R5M425; founder must sign in and upload.
+Last Validation: 1856 tests, 1808 pass, 0 fail, 48 skipped; SE smoke; archive and backend check passed.
+
 Last Updated: 2026-12-10
 
 # 2026-12-10: M8 and M11 applied to production
@@ -24,6 +33,16 @@ Next Recommended Story: Founder review of #313. **M9 needs founder yes.** Do not
 Blockers: M9 is not applied. Local SQL suite did not run (no Docker or Postgres).
 Last Validation: Review blockers fixed (ids grant, revoked_at timing, notify trigger, deferred flush re-read, coach_v2 kill switch, rename to 145000). Deno coach_notify + _shared 83 pass. `scripts/check_migrations.py --base origin/main`: 0 errors.
 Last Updated: 2026-12-10
+
+# 2026-12-09: 1.2.8 (55) uploaded to TestFlight
+
+Current Phase: Phase 4 shipping on 1.2.8 (55); phase 5 next.
+Active Story: Build 55 uploaded to TestFlight with the duplicate-save fix.
+Next Recommended Story: Phase 5 C8.9 builder, per docs/plans phase 5 plan (#296).
+Blockers: None.
+Last Validation: Archive 1.2.8 (55), release backend check passed, upload succeeded 2026-12-09.
+Last Updated: 2026-12-09
+
 
 # 2026-12-09: C8.14 clubs and Plan Mode
 
