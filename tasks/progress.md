@@ -1,3 +1,12 @@
+# 2026-12-10: C8.7 Review/Edit/Publish draft PR
+
+Current Phase: Phase 5 coach builder.
+Active Story: C8.7 review/edit/publish on `cursor/c8-7-review-publish` (worktree `wt-c87-review-publish`), base `cursor/c8-6-ai-draft` (334762e). Migration M7b `20261209160000_coach_plan_review_publish.sql` written, not applied (clone/update/list + publish push queue + coach_changed). D3–D5 UI replaces the C8.6 placeholder.
+Next Recommended Story: Founder review of this draft PR and of M7 (#314); do not apply M7b until M7 is applied. C8.8 athlete published view after merge.
+Blockers: M7 and M7b not applied; web mirror not in this PR (do not touch web).
+Last Validation: CoachPlanDraftTests 32 pass on iPhone 17 sim; CoachPlanReviewScreenshotTests 1 pass → 12 PNGs under docs/qa/phase5/c8.7/; migration check 0 errors.
+Last Updated: 2026-12-10
+
 # 2026-12-10: M8 and M11 applied to production
 
 Current Phase: Phase 5. M8 (templates) and M11 (clubs) applied to production 2026-12-10 on founder yes.

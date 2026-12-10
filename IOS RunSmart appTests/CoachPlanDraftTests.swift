@@ -352,19 +352,24 @@ final class CoachPlanDraftTests: XCTestCase {
     }
 
     func testDraftWeeksForTheReadOnlyView() {
-        func workout(_ date: String, _ km: Double, _ phase: String? = "build") -> CoachPlanVersionWorkout {
-            CoachPlanVersionWorkout(scheduledDate: date, type: "easy", distance: km, duration: nil, notes: nil, trainingPhase: phase)
+        func workout(_ date: String, _ km: Double, _ phase: String? = "build",
+                     changed: Bool = false) -> CoachPlanVersionWorkout {
+            CoachPlanVersionWorkout(scheduledDate: date, type: "easy", distance: km, duration: nil, notes: nil,
+                                    trainingPhase: phase, coachChanged: changed)
         }
         let weeks = CoachPlanDraftWeek.weeks(from: [
-            workout("2026-12-17", 6), workout("2026-12-14", 4, "base"), workout("2026-12-21", 5), workout("2026-12-19", 2.5),
+            workout("2026-12-17", 6, changed: true), workout("2026-12-14", 4, "base"),
+            workout("2026-12-21", 5), workout("2026-12-19", 2.5, changed: true),
         ], calendar: calendar)
         XCTAssertEqual(weeks.map(\.runs), [3, 1])
         XCTAssertEqual(weeks[0].km, 12.5)
         XCTAssertEqual(weeks[0].phase, "Base")
+        XCTAssertEqual(weeks[0].coachChanges, 2)
         XCTAssertEqual(CoachReadDay.iso(weeks[1].end, calendar: calendar), "2026-12-27")
         XCTAssertTrue(weeks[0].line(calendar: calendar).hasPrefix("Week 1 · "))
         XCTAssertTrue(weeks[0].line(calendar: calendar).hasSuffix(" · 3 runs · 12.5 km"))
         XCTAssertTrue(weeks[1].line(calendar: calendar).hasSuffix(" · 1 run · 5 km"))
+        XCTAssertTrue(weeks[0].accessibilityLabel(calendar: calendar).contains("2 of your changes"))
     }
 
     func testAnalyticsEventsCarryNoContent() {
@@ -373,6 +378,117 @@ final class CoachPlanDraftTests: XCTestCase {
         let result = CoachV2Analytics.Event.planDraftResult(ok: false, seconds: 61)
         XCTAssertEqual(result.name, "plan_draft_result")
         XCTAssertEqual(result.properties, ["ok": .flag(false), "seconds": .seconds(61)])
+        let published = CoachV2Analytics.Event.planPublished(weeks: 12, workouts: 46, editsInDraft: 2)
+        XCTAssertEqual(published.name, "plan_published")
+        XCTAssertEqual(published.properties, ["weeks": .count(12), "workouts": .count(46), "edits_in_draft": .count(2)])
+        XCTAssertEqual(CoachV2Analytics.Event.planDraftDiscarded.name, "plan_draft_discarded")
+        XCTAssertTrue(CoachV2Analytics.Event.planDraftDiscarded.properties.isEmpty)
+    }
+
+    // MARK: C8.7 summary / copy / errors
+
+    func testPublishSummaryDiffAndCopy() {
+        func w(_ date: String, _ type: String, _ km: Double) -> CoachPlanVersionWorkout {
+            CoachPlanVersionWorkout(scheduledDate: date, type: type, distance: km, duration: nil, notes: nil,
+                                    trainingPhase: nil)
+        }
+        let draft = [w("2026-12-10", "easy", 4), w("2026-12-11", "tempo", 5)]
+        let live = [w("2026-12-10", "easy", 5), w("2026-12-12", "long", 12)]
+        let rows = CoachPlanPublishSummaryBuilder.nextSevenDaysDiff(
+            draft: draft, live: live, from: today, calendar: calendar)
+        XCTAssertEqual(rows.map(\.dateISO), ["2026-12-10", "2026-12-11", "2026-12-12"])
+        XCTAssertTrue(rows[0].line.contains("→"))
+        XCTAssertEqual(CoachPlanDraftCopy.replaces(18), "Replaces 18 upcoming workouts.")
+        XCTAssertEqual(CoachPlanDraftCopy.includingCoachSet(3), "Including 3 you set before.")
+        XCTAssertTrue(CoachPlanDraftCopy.publishFailed(athlete: "Yoni").contains("Yoni"))
+        XCTAssertTrue(CoachPlanDraftCopy.notesLabel().contains(RunSmartBrand.appName))
+        XCTAssertFalse(CoachPlanDraftCopy.notesLabel().contains("RunSmart"))
+    }
+
+    func testPublishFailureMapping() {
+        XCTAssertEqual(CoachPlanPublishFailure.map(URLError(.notConnectedToInternet)), .offline)
+        struct Fake: Error {}
+        XCTAssertEqual(CoachPlanPublishFailure.staleRevision.copy(athlete: "Yoni"),
+                       CoachPlanDraftCopy.staleRevision)
+        XCTAssertEqual(CoachPlanPublishFailure.linkGone.copy(athlete: "Yoni"),
+                       CoachPlanDraftCopy.linkGone(athlete: "Yoni"))
+        XCTAssertEqual(CoachPlanPublishFailure.empty.copy(athlete: "Yoni"), CoachPlanDraftCopy.emptyPublish)
+    }
+
+    func testYourChangeMarkerAndOfflineGate() async {
+        let service = MockCoachPlanDraftService()
+        let id = UUID()
+        service.storedVersion = CoachPlanVersion(
+            id: id, athleteID: athleteID, status: "draft", origin: "ai", revision: 1, basePlanID: nil,
+            startDateISO: "2026-12-10", totalWeeksValue: 4,
+            workouts: [
+                CoachPlanVersionWorkout(scheduledDate: "2026-12-10", type: "easy", distance: 5, duration: nil,
+                                        notes: nil, trainingPhase: "base", coachChanged: false),
+            ]
+        )
+        let model = CoachPlanDraftReviewModel(versionID: id, athleteName: "Yoni", athleteID: athleteID,
+                                              today: today, calendar: calendar, service: service,
+                                              center: CoachPlanDraftCenter(service: service, tracker: SpyAnalytics()))
+        await model.load()
+        XCTAssertTrue(model.canPublish)
+        model.isOnline = false
+        XCTAssertFalse(model.canPublish)
+        XCTAssertEqual(model.offlineNotice, CoachPlanDraftCopy.offlineEdit)
+        model.isOnline = true
+        await model.saveDay(CoachPlanDraftWorkoutUpdate(scheduledDate: "2026-12-10", type: "tempo", distance: 7))
+        XCTAssertEqual(model.editsInDraft, 1)
+        XCTAssertEqual(service.updates.count, 1)
+        XCTAssertTrue(model.version?.workouts.first?.coachChanged == true)
+    }
+
+    func testCloneVersionsAndDiscardAnalytics() async throws {
+        let service = MockCoachPlanDraftService()
+        let spy = SpyAnalytics()
+        let center = CoachPlanDraftCenter(service: service, tracker: spy)
+        let draftID = UUID()
+        service.cloneResult = .success(CoachPlanCloneResult(versionID: draftID, revision: 1, workouts: 3))
+        let cloned = try await service.cloneLivePlan(athleteID: athleteID)
+        XCTAssertEqual(cloned.versionID, draftID)
+        XCTAssertEqual(service.clonedAthletes, [athleteID])
+
+        service.listedVersions = [
+            CoachPlanListedVersion(id: UUID(), status: "published", origin: "ai", revision: 2,
+                                   publishedAt: "2026-11-22T18:00:00Z", title: "10K", totalWeeks: 12, live: true),
+            CoachPlanListedVersion(id: UUID(), status: "archived", origin: "coach", revision: 1,
+                                   publishedAt: "2026-11-08T10:00:00Z", title: "10K", totalWeeks: 12, live: false),
+        ]
+        let versions = CoachPlanVersionsModel(athleteID: athleteID, athleteName: "Yoni", calendar: calendar,
+                                              service: service)
+        await versions.load()
+        XCTAssertEqual(versions.rows.count, 2)
+        XCTAssertTrue(versions.line(for: versions.rows[0]).contains("live"))
+        XCTAssertTrue(versions.line(for: versions.rows[1]).contains("replaced"))
+
+        service.storedVersion = CoachPlanVersion(
+            id: draftID, athleteID: athleteID, status: "draft", origin: "coach", revision: 1, basePlanID: nil,
+            startDateISO: "2026-12-10", totalWeeksValue: 2, workouts: [
+                CoachPlanVersionWorkout(scheduledDate: "2026-12-10", type: "easy", distance: 4, duration: nil,
+                                        notes: nil, trainingPhase: nil, coachChanged: true),
+            ])
+        let review = CoachPlanDraftReviewModel(versionID: draftID, athleteName: "Yoni", athleteID: athleteID,
+                                               today: today, calendar: calendar, service: service, center: center,
+                                               tracker: spy)
+        await review.load()
+        let published = await review.publish()
+        XCTAssertTrue(published)
+        XCTAssertTrue(spy.events.contains { $0.name == "plan_published" })
+
+        service.storedVersion = CoachPlanVersion(
+            id: draftID, athleteID: athleteID, status: "draft", origin: "coach", revision: 1, basePlanID: nil,
+            startDateISO: "2026-12-10", totalWeeksValue: 2, workouts: service.storedVersion?.workouts ?? [])
+        let discardReview = CoachPlanDraftReviewModel(versionID: draftID, athleteName: "Yoni", athleteID: athleteID,
+                                                      today: today, calendar: calendar, service: service,
+                                                      center: center, tracker: spy)
+        await discardReview.load()
+        let discarded = await discardReview.discard()
+        XCTAssertTrue(discarded)
+        XCTAssertEqual(service.discarded, [draftID])
+        XCTAssertTrue(spy.events.contains { $0.name == "plan_draft_discarded" })
     }
 
     // MARK: INV-5
@@ -384,7 +500,9 @@ final class CoachPlanDraftTests: XCTestCase {
             .deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("IOS RunSmart app")
         let markers = ["coach_plan_version", "coach_get_plan_version", "coach_get_open_draft",
-                       "coach_save_ai_plan_draft", "CoachPlanVersion", "CoachPlanDraftService", "CoachPlanDraftRPC"]
+                       "coach_save_ai_plan_draft", "coach_publish_plan_version", "coach_clone_live_plan",
+                       "coach_update_draft_workout", "coach_list_plan_versions",
+                       "CoachPlanVersion", "CoachPlanDraftService", "CoachPlanDraftRPC", "CoachPlanReview"]
         let files = try XCTUnwrap(FileManager.default.enumerator(at: appFolder, includingPropertiesForKeys: nil))
             .compactMap { $0 as? URL }
             .filter { $0.pathExtension == "swift" }

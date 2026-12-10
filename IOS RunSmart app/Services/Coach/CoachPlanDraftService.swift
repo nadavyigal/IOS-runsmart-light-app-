@@ -17,6 +17,11 @@ enum CoachPlanDraftRPC {
     static let openDraft = "coach_get_open_draft"
     static let version = "coach_get_plan_version"
     static let discard = "coach_discard_plan_version"
+    /// C8.7
+    static let publish = "coach_publish_plan_version"
+    static let clone = "coach_clone_live_plan"
+    static let updateWorkout = "coach_update_draft_workout"
+    static let listVersions = "coach_list_plan_versions"
 }
 
 // MARK: D1 inputs
@@ -167,10 +172,104 @@ enum CoachPlanDraftCopy {
     static let notesTooLong = "Keep notes under \(CoachPlanDraftInputs.notesLimit) characters."
     static let notesPlaceholder = "e.g. knee history, prefers mornings"
     static let loadFailed = "Couldn't load the draft. Try again"
-    static let reviewComingSoon = "Editing and publishing this draft comes in the next update."
+    static let reviewAndPublish = "Review and publish"
+    static let keepEditing = "Keep editing"
+    static let redraftWithAI = "Redraft with AI"
+    static let discardDraft = "Discard draft"
+    static let editPlan = "Edit plan"
+    static let versions = "Versions"
+    static let yourChange = "Your change"
+    static let offlineEdit = "Editing a draft needs a connection."
+    static let offlinePublish = "Publishing needs a connection."
+    static let emptyPublish = "Add at least one workout to publish."
+    static let publishing = "Publishing…"
+    static let completedStay = "Completed runs stay as they are."
+    static let noChangesThisWeek = "No changes this week"
+    static let staleRevision = "This draft changed on another phone. Load latest."
+    static let redraftConfirmTitle = "Redraft?"
+    static let redraftConfirmBody = "Your changes to this draft will be lost."
+    static let openDraftExistsTitle = "Open it"
+    /// "Your change" VoiceOver fragment for week cards.
+    static let yourChangesWord = "your changes"
 
     static func setupTitle(athlete: String) -> String {
         BidiText.fill("Draft {Athlete}'s plan", ["Athlete": athlete])
+    }
+
+    static func reviewTitle(athlete: String) -> String {
+        BidiText.fill("{Athlete}'s draft", ["Athlete": athlete])
+    }
+
+    static func discardConfirm(athlete: String) -> String {
+        BidiText.fill("Discard this draft? {Athlete}'s current plan doesn't change.", ["Athlete": athlete])
+    }
+
+    static func publishTitle(athlete: String) -> String {
+        BidiText.fill("Publish to {Athlete}?", ["Athlete": athlete])
+    }
+
+    static func publishButton(athlete: String) -> String {
+        BidiText.fill("Publish to {Athlete}", ["Athlete": athlete])
+    }
+
+    static func publishSuccess(athlete: String) -> String {
+        BidiText.fill("Published. {Athlete} sees it now.", ["Athlete": athlete])
+    }
+
+    static func publishFailed(athlete: String) -> String {
+        BidiText.fill("Couldn't publish. Nothing changed for {Athlete}. Try again.", ["Athlete": athlete])
+    }
+
+    static func linkGone(athlete: String) -> String {
+        BidiText.fill("{Athlete} is no longer linked to you, so this draft can't be published.",
+                      ["Athlete": athlete])
+    }
+
+    static func notifyLine(athlete: String) -> String {
+        BidiText.fill("{Athlete} gets a notification.", ["Athlete": athlete])
+    }
+
+    static func stalePlanBanner(athlete: String) -> String {
+        BidiText.fill("{Athlete}'s plan changed since this draft. Check this week before publishing.",
+                      ["Athlete": athlete])
+    }
+
+    static func replaces(_ count: Int) -> String {
+        "Replaces \(count) upcoming workouts."
+    }
+
+    static func includingCoachSet(_ count: Int) -> String {
+        "Including \(count) you set before."
+    }
+
+    static func athleteChangedReplaced(count: Int, athlete: String) -> String {
+        BidiText.fill("{m} workouts {Athlete} changed will be replaced.",
+                      ["m": String(count), "Athlete": athlete])
+    }
+
+    static func scopeLine(weeks: Int, workouts: Int, starts: String) -> String {
+        "\(weeks) weeks · \(workouts) workouts · starts \(starts)"
+    }
+
+    static func skippedCompleted(count: Int, athlete: String, day: String) -> String {
+        if count == 1 {
+            return BidiText.fill("1 workout skipped: {Athlete} already ran on {Day}.",
+                                 ["Athlete": athlete, "Day": day])
+        }
+        return BidiText.fill("{n} workouts skipped: {Athlete} already ran those days.",
+                             ["n": String(count), "Athlete": athlete])
+    }
+
+    static func versionLive(number: Int, published: String) -> String {
+        "Version \(number) · published \(published) · live"
+    }
+
+    static func versionReplaced(number: Int, published: String) -> String {
+        "Version \(number) · published \(published) · replaced"
+    }
+
+    static func cloneFailed() -> String {
+        "Couldn't start editing the live plan. Try again."
     }
 
     static func notesLabel() -> String {
@@ -284,11 +383,42 @@ nonisolated struct CoachPlanVersionWorkout: Codable, Equatable, Identifiable, Se
     let duration: Int?
     let notes: String?
     let trainingPhase: String?
+    /// C8.7: coach edited this day inside the draft ("Your change").
+    let coachChanged: Bool
 
     enum CodingKeys: String, CodingKey {
         case scheduledDate = "scheduled_date"
         case type, distance, duration, notes
         case trainingPhase = "training_phase"
+        case coachChanged = "coach_changed"
+    }
+
+    init(scheduledDate: String, type: String, distance: Double, duration: Int?, notes: String?,
+         trainingPhase: String?, coachChanged: Bool = false) {
+        self.scheduledDate = scheduledDate
+        self.type = type
+        self.distance = distance
+        self.duration = duration
+        self.notes = notes
+        self.trainingPhase = trainingPhase
+        self.coachChanged = coachChanged
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        scheduledDate = try c.decode(String.self, forKey: .scheduledDate)
+        type = try c.decode(String.self, forKey: .type)
+        if let d = try? c.decode(Double.self, forKey: .distance) {
+            distance = d
+        } else if let n = try? c.decode(Int.self, forKey: .distance) {
+            distance = Double(n)
+        } else {
+            distance = try c.decode(Double.self, forKey: .distance)
+        }
+        duration = try c.decodeIfPresent(Int.self, forKey: .duration)
+        notes = try c.decodeIfPresent(String.self, forKey: .notes)
+        trainingPhase = try c.decodeIfPresent(String.self, forKey: .trainingPhase)
+        coachChanged = try c.decodeIfPresent(Bool.self, forKey: .coachChanged) ?? false
     }
 }
 
@@ -297,12 +427,207 @@ nonisolated struct CoachPlanVersion: Codable, Equatable, Sendable {
     let athleteID: UUID?
     let status: String?
     let origin: String?
+    let revision: Int?
+    let basePlanID: UUID?
+    let startDateISO: String?
+    let totalWeeksValue: Int?
     let workouts: [CoachPlanVersionWorkout]
 
     enum CodingKeys: String, CodingKey {
         case id
         case athleteID = "athlete_id"
-        case status, origin, workouts
+        case status, origin, revision, workouts
+        case basePlanID = "base_plan_id"
+        case planFields = "plan_fields"
+    }
+
+    init(id: UUID, athleteID: UUID?, status: String?, origin: String?, revision: Int?,
+         basePlanID: UUID?, startDateISO: String?, totalWeeksValue: Int?,
+         workouts: [CoachPlanVersionWorkout]) {
+        self.id = id
+        self.athleteID = athleteID
+        self.status = status
+        self.origin = origin
+        self.revision = revision
+        self.basePlanID = basePlanID
+        self.startDateISO = startDateISO
+        self.totalWeeksValue = totalWeeksValue
+        self.workouts = workouts
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(UUID.self, forKey: .id)
+        athleteID = try c.decodeIfPresent(UUID.self, forKey: .athleteID)
+        status = try c.decodeIfPresent(String.self, forKey: .status)
+        origin = try c.decodeIfPresent(String.self, forKey: .origin)
+        revision = try c.decodeIfPresent(Int.self, forKey: .revision)
+        basePlanID = try c.decodeIfPresent(UUID.self, forKey: .basePlanID)
+        workouts = try c.decodeIfPresent([CoachPlanVersionWorkout].self, forKey: .workouts) ?? []
+        if let fields = try? c.decode([String: AnyCodableJSON].self, forKey: .planFields) {
+            startDateISO = fields["start_date"]?.stringValue
+            totalWeeksValue = fields["total_weeks"]?.intValue
+        } else {
+            startDateISO = nil
+            totalWeeksValue = nil
+        }
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(id, forKey: .id)
+        try c.encodeIfPresent(athleteID, forKey: .athleteID)
+        try c.encodeIfPresent(status, forKey: .status)
+        try c.encodeIfPresent(origin, forKey: .origin)
+        try c.encodeIfPresent(revision, forKey: .revision)
+        try c.encodeIfPresent(basePlanID, forKey: .basePlanID)
+        try c.encode(workouts, forKey: .workouts)
+    }
+
+    func totalWeeks(calendar: Calendar = .current) -> Int {
+        if let totalWeeksValue { return totalWeeksValue }
+        let dates = workouts.compactMap { CoachWorkoutDraft.date($0.scheduledDate, calendar: calendar) }.sorted()
+        guard let first = dates.first, let last = dates.last else { return 1 }
+        let days = calendar.dateComponents([.day], from: first, to: last).day ?? 0
+        return max(1, days / 7 + 1)
+    }
+}
+
+/// Minimal jsonb leaf decoder for plan_fields (nested objects/arrays decode as empty leaves).
+nonisolated struct AnyCodableJSON: Decodable, Equatable, Sendable {
+    let stringValue: String?
+    let intValue: Int?
+
+    private struct AnyKey: CodingKey {
+        var stringValue: String
+        var intValue: Int?
+        init?(stringValue: String) { self.stringValue = stringValue; self.intValue = nil }
+        init?(intValue: Int) { self.stringValue = "\(intValue)"; self.intValue = intValue }
+    }
+
+    init(from decoder: Decoder) throws {
+        if let c = try? decoder.singleValueContainer() {
+            if c.decodeNil() {
+                stringValue = nil; intValue = nil; return
+            }
+            if let v = try? c.decode(Int.self) {
+                intValue = v; stringValue = nil; return
+            }
+            if let v = try? c.decode(Double.self) {
+                intValue = Int(v); stringValue = nil; return
+            }
+            if let v = try? c.decode(String.self) {
+                stringValue = v; intValue = Int(v); return
+            }
+            if let v = try? c.decode(Bool.self) {
+                stringValue = v ? "true" : "false"; intValue = nil; return
+            }
+        }
+        if let keyed = try? decoder.container(keyedBy: AnyKey.self) {
+            for key in keyed.allKeys {
+                _ = try? keyed.decode(AnyCodableJSON.self, forKey: key)
+            }
+        } else if var unkeyed = try? decoder.unkeyedContainer() {
+            while !unkeyed.isAtEnd { _ = try? unkeyed.decode(AnyCodableJSON.self) }
+        }
+        stringValue = nil
+        intValue = nil
+    }
+}
+
+nonisolated struct CoachPlanPublishResult: Codable, Equatable, Sendable {
+    let versionID: UUID?
+    let revision: Int?
+    let planID: UUID?
+    let written: Int?
+    let replaced: Int?
+    let replacedAthleteChanged: Int?
+    let replacedCoachSet: Int?
+    let skippedCompleted: Int?
+    let keptCompleted: Int?
+    let fromDate: String?
+    let pushQueued: Bool?
+
+    enum CodingKeys: String, CodingKey {
+        case versionID = "version_id"
+        case revision
+        case planID = "plan_id"
+        case written, replaced
+        case replacedAthleteChanged = "replaced_athlete_changed"
+        case replacedCoachSet = "replaced_coach_set"
+        case skippedCompleted = "skipped_completed"
+        case keptCompleted = "kept_completed"
+        case fromDate = "from_date"
+        case pushQueued = "push_queued"
+    }
+}
+
+nonisolated struct CoachPlanCloneResult: Codable, Equatable, Sendable {
+    let versionID: UUID
+    let revision: Int?
+    let workouts: Int?
+
+    enum CodingKeys: String, CodingKey {
+        case versionID = "version_id"
+        case revision, workouts
+    }
+}
+
+nonisolated struct CoachPlanListedVersion: Codable, Equatable, Identifiable, Sendable {
+    let id: UUID
+    let status: String
+    let origin: String?
+    let revision: Int?
+    let publishedAt: String?
+    let title: String?
+    let totalWeeks: Int?
+    let live: Bool?
+
+    enum CodingKeys: String, CodingKey {
+        case id, status, origin, revision, title, live
+        case publishedAt = "published_at"
+        case totalWeeks = "total_weeks"
+    }
+}
+
+nonisolated struct CoachPlanDraftWorkoutUpdate: Equatable, Sendable {
+    var scheduledDate: String
+    var type: String
+    var distance: Double
+    var duration: Int?
+    var pace: Int?
+    var notes: String?
+    var intensity: String?
+    var trainingPhase: String?
+    var delete: Bool = false
+}
+
+nonisolated enum CoachPlanPublishFailure: Equatable, Sendable {
+    case offline
+    case staleRevision
+    case linkGone
+    case empty
+    case failed
+
+    static func map(_ error: Error) -> CoachPlanPublishFailure {
+        if CoachPlanDraftCenter.isConnectionLoss(error) { return .offline }
+        let message = (error as? PostgrestError)?.message ?? String(describing: error)
+        if message.contains("edit_conflict") { return .staleRevision }
+        if message.contains("link_inactive") || message.contains("not_coach") || message.contains("version_not_found") {
+            return .linkGone
+        }
+        if message.contains("version_empty") { return .empty }
+        return .failed
+    }
+
+    func copy(athlete: String) -> String {
+        switch self {
+        case .offline: CoachPlanDraftCopy.offlinePublish
+        case .staleRevision: CoachPlanDraftCopy.staleRevision
+        case .linkGone: CoachPlanDraftCopy.linkGone(athlete: athlete)
+        case .empty: CoachPlanDraftCopy.emptyPublish
+        case .failed: CoachPlanDraftCopy.publishFailed(athlete: athlete)
+        }
     }
 }
 
@@ -338,6 +663,11 @@ nonisolated protocol CoachPlanDraftServing: Sendable {
     func requestDraft(_ request: CoachPlanDraftRequest) async throws -> CoachPlanDraftOutcome
     func version(id: UUID) async throws -> CoachPlanVersion
     func discard(versionID: UUID) async throws
+    /// C8.7: publish the draft. Throws mapped PostgREST failures.
+    func publish(versionID: UUID, revision: Int) async throws -> CoachPlanPublishResult
+    func cloneLivePlan(athleteID: UUID) async throws -> CoachPlanCloneResult
+    func updateDraftWorkout(versionID: UUID, revision: Int, update: CoachPlanDraftWorkoutUpdate) async throws -> CoachPlanVersion
+    func listVersions(athleteID: UUID) async throws -> [CoachPlanListedVersion]
 }
 
 nonisolated struct SupabaseCoachPlanDraftService: CoachPlanDraftServing {
@@ -404,6 +734,84 @@ nonisolated struct SupabaseCoachPlanDraftService: CoachPlanDraftServing {
             .rpc(CoachPlanDraftRPC.discard, params: VersionParams(versionID: versionID))
             .execute()
     }
+
+    private struct PublishParams: Encodable {
+        let versionID: UUID
+        let revision: Int
+        enum CodingKeys: String, CodingKey {
+            case versionID = "p_version_id"
+            case revision = "p_revision"
+        }
+    }
+
+    private struct UpdateWorkoutParams: Encodable {
+        let versionID: UUID
+        let revision: Int
+        let scheduledDate: String
+        let type: String?
+        let distance: Double?
+        let duration: Int?
+        let pace: Int?
+        let notes: String?
+        let intensity: String?
+        let trainingPhase: String?
+        let delete: Bool
+        enum CodingKeys: String, CodingKey {
+            case versionID = "p_version_id"
+            case revision = "p_revision"
+            case scheduledDate = "p_scheduled_date"
+            case type = "p_type"
+            case distance = "p_distance"
+            case duration = "p_duration"
+            case pace = "p_pace"
+            case notes = "p_notes"
+            case intensity = "p_intensity"
+            case trainingPhase = "p_training_phase"
+            case delete = "p_delete"
+        }
+    }
+
+    func publish(versionID: UUID, revision: Int) async throws -> CoachPlanPublishResult {
+        let data = try await SupabaseManager.client
+            .rpc(CoachPlanDraftRPC.publish, params: PublishParams(versionID: versionID, revision: revision))
+            .execute().data
+        return try CoachPlanDraftDecoding.one(CoachPlanPublishResult.self, from: data)
+    }
+
+    func cloneLivePlan(athleteID: UUID) async throws -> CoachPlanCloneResult {
+        let data = try await SupabaseManager.client
+            .rpc(CoachPlanDraftRPC.clone, params: AthleteParams(athleteID: athleteID))
+            .execute().data
+        return try CoachPlanDraftDecoding.one(CoachPlanCloneResult.self, from: data)
+    }
+
+    func updateDraftWorkout(versionID: UUID, revision: Int, update: CoachPlanDraftWorkoutUpdate) async throws -> CoachPlanVersion {
+        let params = UpdateWorkoutParams(
+            versionID: versionID, revision: revision, scheduledDate: update.scheduledDate,
+            type: update.delete ? nil : update.type,
+            distance: update.delete ? nil : update.distance,
+            duration: update.duration, pace: update.pace, notes: update.notes,
+            intensity: update.intensity, trainingPhase: update.trainingPhase, delete: update.delete
+        )
+        _ = try await SupabaseManager.client.rpc(CoachPlanDraftRPC.updateWorkout, params: params).execute()
+        return try await version(id: versionID)
+    }
+
+    func listVersions(athleteID: UUID) async throws -> [CoachPlanListedVersion] {
+        let data = try await SupabaseManager.client
+            .rpc(CoachPlanDraftRPC.listVersions, params: AthleteParams(athleteID: athleteID))
+            .execute().data
+        let decoder = JSONDecoder()
+        if let rows = try? decoder.decode([CoachPlanListedVersion].self, from: data) { return rows }
+        if let wrapped = try? decoder.decode(CoachPlanListedVersion.self, from: data) { return [wrapped] }
+        // jsonb array may decode as a single JSON value first.
+        if let any = try? JSONSerialization.jsonObject(with: data),
+           let array = any as? [[String: Any]] {
+            let re = try JSONSerialization.data(withJSONObject: array)
+            return try decoder.decode([CoachPlanListedVersion].self, from: re)
+        }
+        return try decoder.decode([CoachPlanListedVersion].self, from: data)
+    }
 }
 
 /// In-memory stand-in for tests and screenshots.
@@ -413,8 +821,18 @@ nonisolated final class MockCoachPlanDraftService: CoachPlanDraftServing, @unche
     var open: UUID?
     var outcomes: [Result<CoachPlanDraftOutcome, Error>] = []
     var storedVersion: CoachPlanVersion?
+    var listedVersions: [CoachPlanListedVersion] = []
+    var publishResult: Result<CoachPlanPublishResult, Error> = .success(
+        CoachPlanPublishResult(versionID: nil, revision: 2, planID: nil, written: 3, replaced: 2,
+                               replacedAthleteChanged: 1, replacedCoachSet: 1, skippedCompleted: 0,
+                               keptCompleted: 1, fromDate: nil, pushQueued: true)
+    )
+    var cloneResult: Result<CoachPlanCloneResult, Error>?
     private(set) var requests: [CoachPlanDraftRequest] = []
     private(set) var discarded: [UUID] = []
+    private(set) var published: [(UUID, Int)] = []
+    private(set) var updates: [CoachPlanDraftWorkoutUpdate] = []
+    private(set) var clonedAthletes: [UUID] = []
 
     init() {}
 
@@ -437,6 +855,49 @@ nonisolated final class MockCoachPlanDraftService: CoachPlanDraftServing, @unche
         discarded.append(versionID)
         if open == versionID { open = nil }
     }
+
+    func publish(versionID: UUID, revision: Int) async throws -> CoachPlanPublishResult {
+        published.append((versionID, revision))
+        return try publishResult.get()
+    }
+
+    func cloneLivePlan(athleteID: UUID) async throws -> CoachPlanCloneResult {
+        clonedAthletes.append(athleteID)
+        if let cloneResult { return try cloneResult.get() }
+        let id = UUID()
+        open = id
+        return CoachPlanCloneResult(versionID: id, revision: 1, workouts: storedVersion?.workouts.count ?? 0)
+    }
+
+    func updateDraftWorkout(versionID: UUID, revision: Int, update: CoachPlanDraftWorkoutUpdate) async throws -> CoachPlanVersion {
+        updates.append(update)
+        guard var version = storedVersion else { throw URLError(.badServerResponse) }
+        var workouts = version.workouts
+        if update.delete {
+            workouts.removeAll { $0.scheduledDate == update.scheduledDate }
+        } else {
+            let row = CoachPlanVersionWorkout(
+                scheduledDate: update.scheduledDate, type: update.type, distance: update.distance,
+                duration: update.duration, notes: update.notes, trainingPhase: update.trainingPhase,
+                coachChanged: true
+            )
+            if let idx = workouts.firstIndex(where: { $0.scheduledDate == update.scheduledDate }) {
+                workouts[idx] = row
+            } else {
+                workouts.append(row)
+            }
+        }
+        version = CoachPlanVersion(
+            id: version.id, athleteID: version.athleteID, status: version.status, origin: version.origin,
+            revision: (version.revision ?? revision) + 1, basePlanID: version.basePlanID,
+            startDateISO: version.startDateISO, totalWeeksValue: version.totalWeeksValue,
+            workouts: workouts.sorted { $0.scheduledDate < $1.scheduledDate }
+        )
+        storedVersion = version
+        return version
+    }
+
+    func listVersions(athleteID: UUID) async throws -> [CoachPlanListedVersion] { listedVersions }
 }
 
 // MARK: Drafting center

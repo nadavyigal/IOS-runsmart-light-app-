@@ -91,6 +91,10 @@ nonisolated enum CoachV2Analytics {
         case planDraftRequested
         /// C8.6: the draft ended. `ok` = a draft was saved; `seconds` from the tap to the answer.
         case planDraftResult(ok: Bool, seconds: Int)
+        /// C8.7: publish succeeded. Counts only; never the athlete or workout text.
+        case planPublished(weeks: Int, workouts: Int, editsInDraft: Int)
+        /// C8.7: the coach discarded an open draft. No properties.
+        case planDraftDiscarded
 
         var name: String {
             switch self {
@@ -121,6 +125,8 @@ nonisolated enum CoachV2Analytics {
             case .athleteChangedCoachWorkout: "athlete_changed_coach_workout"
             case .planDraftRequested: "plan_draft_requested"
             case .planDraftResult: "plan_draft_result"
+            case .planPublished: "plan_published"
+            case .planDraftDiscarded: "plan_draft_discarded"
             }
         }
 
@@ -132,7 +138,7 @@ nonisolated enum CoachV2Analytics {
                 ["reason": .kind(reason)]
             case .coachAthleteSeen(let newCount):
                 ["new_count": .count(newCount)]
-            case .athleteGoalChangeLogged, .coachRemovedAthlete, .athleteLeftCoach:
+            case .athleteGoalChangeLogged, .coachRemovedAthlete, .athleteLeftCoach, .planDraftDiscarded:
                 [:]
             case .consentV2Shown(let surface), .consentV2Acked(let surface), .consentV2LeaveTapped(let surface):
                 ["surface": .kind(surface.rawValue)]
@@ -168,6 +174,8 @@ nonisolated enum CoachV2Analytics {
                 [:]
             case .planDraftResult(let ok, let seconds):
                 ["ok": .flag(ok), "seconds": .seconds(seconds)]
+            case .planPublished(let weeks, let workouts, let editsInDraft):
+                ["weeks": .count(weeks), "workouts": .count(workouts), "edits_in_draft": .count(editsInDraft)]
             }
         }
     }

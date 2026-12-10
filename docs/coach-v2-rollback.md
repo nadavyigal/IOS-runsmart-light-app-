@@ -289,6 +289,7 @@ Warning carried from v1.3 §3.7: once athletes have coach-published workouts, dr
 | File | Story | Rollback file | Status |
 |---|---|---|---|
 | `20261209150000_coach_plan_versions.sql` (M7) | C8.6 (and the C8.7 publish contract) | `supabase/rollback/20261209150000_coach_plan_versions.sql` | written, not applied |
+| `20261209160000_coach_plan_review_publish.sql` (M7b) | C8.7 | `supabase/rollback/20261209160000_coach_plan_review_publish.sql` | written, not applied |
 
 #### `20261209150000_coach_plan_versions.sql`
 
