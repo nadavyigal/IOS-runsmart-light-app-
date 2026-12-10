@@ -71,6 +71,8 @@ final class CoachWorkoutEditorModel {
     /// C8.10: the "Save as template" outcome, shown above Save. Not an error unless `templateFailed`.
     private(set) var templateMessage: String?
     private(set) var templateFailed = false
+    /// C8.11: "New workout" in Assign. Save hands the draft back instead of writing it.
+    @ObservationIgnored private let pick: (@MainActor (CoachWorkoutDraft) -> Void)?
 
     init(athleteID: UUID, athleteName: String, date: Date, today: Date = .now, calendar: Calendar,
          takenDates: Set<String> = [], restRows: [String: CoachWorkoutSummary] = [:],
@@ -95,6 +97,7 @@ final class CoachWorkoutEditorModel {
         self.tracker = tracker
         self.reload = nil
         self.ownSave = nil
+        self.pick = nil
         self.stepsEnabled = stepsEnabled
         self.templates = stepsEnabled ? templates : nil
         dropStepsWhenOff()
@@ -118,6 +121,7 @@ final class CoachWorkoutEditorModel {
         self.tracker = nil
         self.reload = nil
         self.ownSave = save
+        self.pick = nil
         self.stepsEnabled = false
         self.templates = nil
     }
@@ -144,6 +148,7 @@ final class CoachWorkoutEditorModel {
         self.tracker = tracker
         self.reload = target.reload
         self.ownSave = nil
+        self.pick = nil
         self.stepsEnabled = stepsEnabled
         self.templates = stepsEnabled ? templates : nil
         dropStepsWhenOff()
@@ -168,6 +173,7 @@ final class CoachWorkoutEditorModel {
         self.tracker = nil
         self.reload = nil
         self.ownSave = nil
+        self.pick = nil
         self.stepsEnabled = true
         self.templates = service
         self.editingTemplate = template
@@ -175,9 +181,35 @@ final class CoachWorkoutEditorModel {
         self.initialTemplateName = template.name
     }
 
+    /// C8.11: build the workout for Assign (B9 step 1, "New workout"). No date (Assign picks it next),
+    /// no name, no write: Save returns the draft through `pick`. Steps are on: Assign is v2 only.
+    init(assigning draft: CoachWorkoutDraft? = nil, today: Date = .now, calendar: Calendar,
+         pick: @escaping @MainActor (CoachWorkoutDraft) -> Void) {
+        let start = draft ?? CoachWorkoutDraft(date: calendar.startOfDay(for: today))
+        self.draft = start
+        self.initialDraft = start
+        self.athleteID = UUID()
+        self.athleteName = ""
+        self.today = today
+        self.calendar = calendar
+        self.takenDates = []
+        self.restRows = [:]
+        self.service = MockCoachWorkoutService()
+        self.outbox = .shared
+        self.coachID = { nil }
+        self.tracker = nil
+        self.reload = nil
+        self.ownSave = nil
+        self.pick = pick
+        self.stepsEnabled = true
+        self.templates = nil
+    }
+
     nonisolated deinit {}
 
     var isTemplate: Bool { editingTemplate != nil }
+    /// C8.11: the Assign flow's "New workout".
+    var isPicking: Bool { pick != nil }
 
     /// C8.10: the ⋯ menu's "Save as template". Coach workouts only, with v2 on.
     var offersSaveAsTemplate: Bool { templates != nil && !isTemplate && !isOwnPlan }
@@ -246,6 +278,7 @@ final class CoachWorkoutEditorModel {
     var title: String {
         if isOwnPlan { return AddSheetCopy.planWorkout }
         if isTemplate { return CoachTemplateCopy.editTemplate }
+        if isPicking { return CoachAssignCopy.newWorkout }
         guard isEditing else { return CoachWorkoutCopy.header(athlete: athleteName) }
         let weekday = draft.date.formatted(Date.FormatStyle(calendar: calendar, timeZone: calendar.timeZone).weekday(.wide))
         return CoachWorkoutCopy.editHeader(weekday: weekday)
@@ -261,11 +294,11 @@ final class CoachWorkoutEditorModel {
     var kinds: [CoachWorkoutKind] { isOwnPlan ? CoachWorkoutKind.ownMenu : CoachWorkoutKind.menu(including: draft.kind) }
 
     var noteLabel: String {
-        isOwnPlan || isTemplate ? AddSheetCopy.note : CoachWorkoutCopy.noteLabel(athlete: athleteName)
+        isOwnPlan || isTemplate || isPicking ? AddSheetCopy.note : CoachWorkoutCopy.noteLabel(athlete: athleteName)
     }
 
     /// The "may already be out running" line is about an athlete, not the runner's own plan.
-    var showsTodayWarning: Bool { isToday && !isOwnPlan && !isTemplate }
+    var showsTodayWarning: Bool { isToday && !isOwnPlan && !isTemplate && !isPicking }
 
     var dateRange: ClosedRange<Date> {
         let start = calendar.startOfDay(for: today)
@@ -278,6 +311,8 @@ final class CoachWorkoutEditorModel {
             if let nameError { result[.name] = nameError }
             return result
         }
+        // Assign picks the date in its next step.
+        if isPicking { return templateFieldErrors }
         var result = draft.errors(today: today, calendar: calendar)
         if !isEditing, result[.date] == nil, takenDates.contains(CoachReadDay.iso(draft.date, calendar: calendar)) {
             result[.date] = CoachWorkoutCopy.dateTaken
@@ -364,6 +399,10 @@ final class CoachWorkoutEditorModel {
     /// Nil: the editor stays open (a message or the link banner explains why).
     func save() async -> CoachWorkoutEditorResult? {
         guard canSave else { return nil }
+        if let pick {
+            pick(draft)
+            return .saved
+        }
         if let ownSave { return await saveOwn(ownSave) }
         if let editingTemplate { return await saveTemplate(editingTemplate) }
         guard let coachID = coachID() else {
@@ -601,7 +640,7 @@ struct CoachWorkoutEditorForm<Header: View>: View {
                 }
                 if model.isTemplate {
                     nameSection
-                } else {
+                } else if !model.isPicking {
                     dateSection
                 }
                 typeSection
@@ -841,7 +880,7 @@ struct CoachWorkoutEditorForm<Header: View>: View {
                 if model.isSaving {
                     ButtonSpinner().accessibilityLabel("Saving workout")
                 } else {
-                    Text("Save")
+                    Text(model.isPicking ? CoachAssignCopy.useWorkout : "Save")
                 }
             }
             .frame(maxWidth: .infinity, minHeight: 20)
