@@ -1,3 +1,12 @@
+# 2026-12-10: M8 and M11 applied to production
+
+Current Phase: Phase 5. M8 (templates) and M11 (clubs) applied to production 2026-12-10 on founder yes.
+Active Story: Ledger PR for M8 (prod 20261210045330) and M11 (prod 20261210045517).
+Next Recommended Story: C8.11 assign UI on M8; web mirrors: Running-coach #217 (M8) and a new M11 mirror.
+Blockers: Web repo mirrors not merged. M9 (#313) and M7 (#314) not approved.
+Last Validation: Stored SQL md5 equals both files; RLS, search_path, anon grants verified; advisors show no new risk.
+Last Updated: 2026-12-10
+
 # 2026-12-09: C8.14 clubs and Plan Mode
 
 Current Phase: Phase 5. C8.14 clubs, migration M11 written and not applied.
