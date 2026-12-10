@@ -1,3 +1,12 @@
+# 2026-12-10: C8.11 assign one workout to several athletes
+
+Current Phase: Phase 5, lane A. C8.11 assign, no migration (uses M8, applied).
+Active Story: C8.11 on `feat/c8.11-multi-assign`, draft PR, reviews pending.
+Next Recommended Story: Founder review of C8.11 PR; then C8.7 publish after C8.6 lands.
+Blockers: Disk nearly full on 2026-12-10; full unit suite may be skipped. Founder yes needed to merge.
+Last Validation: iPhone 17 simulator 2026-12-10: C8.11 test run 40 passed, 0 failed; app build passed.
+Last Updated: 2026-12-10
+
 # 2026-12-09: C8.14 clubs and Plan Mode
 
 Current Phase: Phase 5. C8.14 clubs, migration M11 written and not applied.
