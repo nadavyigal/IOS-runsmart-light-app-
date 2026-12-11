@@ -1,5 +1,5 @@
 import { assert, assertEquals, assertFalse } from "https://deno.land/std@0.224.0/assert/mod.ts";
-import { addDaysISO, type PlanWindow, validatePlan, validateWorkoutStructure } from "./structure.ts";
+import { PHASES, addDaysISO, type PlanWindow, validatePlan, validateWorkoutStructure } from "./structure.ts";
 
 // C8.6 AC2: every AI workout_structure is checked against the C8.3 shape the app parses
 // (CoachWorkoutSteps.swift) before anything is saved, and one bad workout rejects the plan.
@@ -141,6 +141,16 @@ Deno.test("a run in a week past race week is dropped, even when it is malformed"
   assert(result.ok);
   assertEquals(result.workouts.map((w) => w.scheduled_date), ["2026-12-14"]);
   assertEquals(result.droppedAfterRace, 1);
+});
+
+Deno.test("every phase the model may use is saved as one the database accepts", () => {
+  // coach_save_ai_plan_draft and the training_phase check constraints (M7).
+  const accepted = ["base", "build", "peak", "taper"];
+  for (const phase of PHASES) {
+    const result = validatePlan({ workouts: [workout({ phase })] }, window);
+    assert(result.ok);
+    assert(accepted.includes(result.workouts[0].training_phase!), `${phase} would be refused`);
+  }
 });
 
 Deno.test("addDaysISO crosses months and years in UTC", () => {
