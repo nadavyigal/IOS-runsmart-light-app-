@@ -1,7 +1,26 @@
-CoachRunner gives beginner and returning runners a clear daily answer: what to run today, a plan that adjusts when life gets in the way, and an honest post-run summary.
+RunSmart is now CoachRunner. Same app, same account. Your plan and run history are where you left them.
 
-Use the Today screen to see your next recommended session, your readiness context, and a route suggestion. Record outdoor runs with GPS, review your effort in plain language, and keep your plan aligned with what you actually completed.
+CoachRunner gives beginner and returning runners a clear daily answer: what to run today, a plan that adjusts when life gets in the way, and an honest summary after every run.
 
-With your permission, CoachRunner uses Apple Health data to support training readiness and workout history. Garmin connections are currently unavailable. Private progress sharing, local workout reminders, and a coach chat that explains your training context round out the experience.
+TODAY
+See your next session, why it fits today, and a route suggestion.
 
-CoachRunner is built for calm, consistent running. It does not diagnose medical conditions, replace professional medical advice, or guarantee race outcomes. Always listen to your body and seek professional guidance when pain, dizziness, chest pain, fainting, or unusual symptoms appear.
+A PLAN THAT ADAPTS
+Set a goal and get a week-by-week plan. When life gets in the way, the plan adjusts to the runs you actually completed.
+
+RECORD WITH GPS
+Track outdoor runs with GPS. Pause and resume, then save the run with its route map.
+
+RUN REPORTS
+Read a plain-language debrief of each run. Save a route once and compare repeat runs with your previous run, your best on that route, your average pace and your trend.
+
+SHARE ON YOUR TERMS
+Share a run as a Story or Feed image or a short route video. Maps stay off until you choose to include them, and route endpoints are trimmed for privacy.
+
+TRAINING CHAT
+Ask about your training and get answers that use your plan and recent runs.
+
+APPLE HEALTH
+With your permission, CoachRunner uses Apple Health data to support training readiness and workout history.
+
+CoachRunner is built for calm, consistent running. It does not diagnose medical conditions, replace professional medical advice, or guarantee race outcomes. Listen to your body and seek professional guidance if you feel pain, dizziness, chest pain, fainting, or other unusual symptoms.
