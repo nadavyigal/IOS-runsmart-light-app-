@@ -1,3 +1,12 @@
+# 2026-12-11: CoachRunner 1.3.1 (57) archived
+
+Current Phase: 1.3.0 (56) approved and live. 1.3.1 (57) archived and exported from main b19be53.
+Active Story: Founder uploads build 57 IPA, then real-device coach QA on TestFlight.
+Next Recommended Story: After QA passes, create 1.3.1 in App Store Connect, add What's New, submit build 57.
+Blockers: Upload is a founder step. coach_v2_ai prod value unverified (AI draft line in What's New).
+Last Validation: Archive and IPA signed (Apple Distribution, production push); backend check passed; CI on #322 green.
+Last Updated: 2026-12-11
+
 # 2026-12-10: CoachRunner 1.3.1 (57) release bump
 
 Current Phase: 1.3.0 (56) in App Review. 1.3.1 (57) bump on `release/1.3.1-57` from main 43424e4.
