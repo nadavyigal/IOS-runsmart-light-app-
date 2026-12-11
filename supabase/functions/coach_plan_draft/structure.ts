@@ -249,7 +249,8 @@ export function validatePlan(raw: unknown, window: PlanWindow): PlanResult {
       pace,
       intensity,
       notes: notes || null,
-      training_phase: phase,
+      // The database has no "race" phase, so race day is saved as part of the taper.
+      training_phase: phase === "race" ? "taper" : phase,
       workout_structure: structure,
     });
   }

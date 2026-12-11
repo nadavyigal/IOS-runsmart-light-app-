@@ -1,3 +1,12 @@
+# 2026-12-11: AI plan draft race phase fix
+
+Current Phase: 1.3.1 (57) in TestFlight device testing.
+Active Story: PR for coach_plan_draft: save the "race" phase as taper. PR #324 is merged and deployed.
+Next Recommended Story: Founder yes to merge and deploy, retest A5, then published-plan B3 and B4.
+Blockers: Fix not deployed. Redraft with AI keeps showing the deleted draft in build 57.
+Last Validation: deno test 279 passed; real save, edit, publish passed on a throwaway Postgres. Live model not run.
+Last Updated: 2026-12-11
+
 # 2026-12-11: AI plan draft race-week fix
 
 Current Phase: 1.3.1 (57) in TestFlight device testing.
