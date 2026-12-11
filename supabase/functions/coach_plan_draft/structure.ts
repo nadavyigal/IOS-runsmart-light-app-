@@ -165,7 +165,9 @@ export interface PlanWindow {
   raceDate: string | null;
 }
 
-export type PlanResult = { ok: true; workouts: DraftWorkoutRow[] } | { ok: false; reason: string };
+export type PlanResult =
+  | { ok: true; workouts: DraftWorkoutRow[]; droppedAfterRace: number }
+  | { ok: false; reason: string };
 
 export const PHASES = ["base", "build", "peak", "taper", "race"] as const;
 
@@ -178,23 +180,31 @@ export function addDaysISO(iso: string, days: number): string {
 
 /**
  * Validates the whole plan. Any bad workout rejects the plan: a draft is saved whole or
- * not at all (C8.6 AC3, no partial rows).
+ * not at all (C8.6 AC3, no partial rows). The one exception: runs dated after race day are
+ * dropped. The model tends to fill out the race week, and the coach reviews the draft anyway.
  */
 export function validatePlan(raw: unknown, window: PlanWindow): PlanResult {
   if (!isRecord(raw) || !Array.isArray(raw.workouts)) return { ok: false, reason: "workouts: missing" };
   const rows: DraftWorkoutRow[] = [];
   const dates = new Set<string>();
   const perWeek = new Map<number, number>();
-  const lastDate = addDaysISO(window.startDate, window.weeks * 7 - 1);
+  let droppedAfterRace = 0;
 
   for (const [index, item] of raw.workouts.entries()) {
     const where = `workouts[${index}]`;
     if (!isRecord(item)) return { ok: false, reason: `${where}: not an object` };
     const { week, day } = item;
-    if (!isInt(week) || week < 1 || week > window.weeks) return { ok: false, reason: `${where}: week` };
+    if (!isInt(week) || week < 1) return { ok: false, reason: `${where}: week` };
     if (!isInt(day) || day < 1 || day > 7) return { ok: false, reason: `${where}: day` };
-    const date = addDaysISO(window.startDate, (week - 1) * 7 + (day - 1));
-    if (date > lastDate || (window.raceDate && date > window.raceDate)) return { ok: false, reason: `${where}: after the plan` };
+    // Race day is always in the last week, so any later week is after the race too.
+    const pastLastWeek = week > window.weeks;
+    const offset = (week - 1) * 7 + (day - 1);
+    if (window.raceDate && (pastLastWeek || addDaysISO(window.startDate, offset) > window.raceDate)) {
+      droppedAfterRace += 1;
+      continue;
+    }
+    if (pastLastWeek) return { ok: false, reason: `${where}: week` };
+    const date = addDaysISO(window.startDate, offset);
     if (dates.has(date)) return { ok: false, reason: `${where}: two workouts on ${date}` };
     dates.add(date);
 
@@ -249,5 +259,5 @@ export function validatePlan(raw: unknown, window: PlanWindow): PlanResult {
     if (count > window.runsPerWeek) return { ok: false, reason: `week ${week}: more than ${window.runsPerWeek} runs` };
   }
   rows.sort((a, b) => a.scheduled_date.localeCompare(b.scheduled_date));
-  return { ok: true, workouts: rows };
+  return { ok: true, workouts: rows, droppedAfterRace };
 }

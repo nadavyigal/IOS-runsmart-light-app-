@@ -1,3 +1,12 @@
+# 2026-12-11: AI plan draft race-week fix
+
+Current Phase: 1.3.1 (57) in TestFlight device testing.
+Active Story: PR for coach_plan_draft: drop runs dated after race day instead of failing the draft.
+Next Recommended Story: Founder yes to merge and deploy, retest A5, then B1 to B8. Fix Redraft screen in 1.3.2.
+Blockers: Edge function not deployed. Redraft with AI keeps showing the deleted draft in build 57.
+Last Validation: deno test supabase/functions, 278 passed; deno lint clean. Not tried against the live model.
+Last Updated: 2026-12-11
+
 # 2026-12-10: CoachRunner 1.3.1 (57) release bump
 
 Current Phase: 1.3.0 (56) in App Review. 1.3.1 (57) bump on `release/1.3.1-57` from main 43424e4.

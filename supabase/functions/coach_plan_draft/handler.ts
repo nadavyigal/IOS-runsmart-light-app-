@@ -123,7 +123,7 @@ export async function handlePlanDraft(req: Request, deps: DraftHandlerDeps): Pro
     const versionId = await store.save(inputs, checked.workouts);
     log({
       event: "coach_plan_draft_saved", weeks: inputs.weeks, workouts: checked.workouts.length,
-      latencyMs: Date.now() - startedAt,
+      droppedAfterRace: checked.droppedAfterRace, latencyMs: Date.now() - startedAt,
     });
     return reply(200, {
       ok: true, versionId, weeks: inputs.weeks, workouts: checked.workouts.length, quota: quotaBody(quota),
