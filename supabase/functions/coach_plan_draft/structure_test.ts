@@ -111,15 +111,37 @@ const planRejects: [string, Record<string, unknown>[], typeof window][] = [
   ["distance over 200 km", [workout({ distance_km: 250 })], window],
   ["unknown intensity", [workout({ intensity: "max" })], window],
   ["more runs than runs per week", [1, 2, 3, 4].map((day) => workout({ day })), window],
-  ["after race day", [workout({ week: 2, day: 2 })], { ...window, raceDate: "2026-12-21" }],
+  ["only runs after race day", [workout({ week: 2, day: 2 })], { ...window, raceDate: "2026-12-21" }],
   ["no workouts", [], window],
 ];
+
+Deno.test("a run after race day is dropped, the rest of the plan is kept", () => {
+  const result = validatePlan({
+    workouts: [
+      workout({ week: 2, day: 1, type: "race-pace" }),
+      workout({ week: 1, day: 1 }),
+      workout({ week: 2, day: 2 }),
+    ],
+  }, { ...window, raceDate: "2026-12-21" });
+  assert(result.ok);
+  assertEquals(result.workouts.map((w) => w.scheduled_date), ["2026-12-14", "2026-12-21"]);
+  assertEquals(result.droppedAfterRace, 1);
+});
 
 for (const [name, workouts, planWindow] of planRejects) {
   Deno.test(`plan rejects: ${name}`, () => {
     assertFalse(validatePlan({ workouts }, planWindow).ok);
   });
 }
+
+Deno.test("a run in a week past race week is dropped, even when it is malformed", () => {
+  const result = validatePlan({
+    workouts: [workout({}), workout({ week: 3, type: "swim" })],
+  }, { ...window, raceDate: "2026-12-21" });
+  assert(result.ok);
+  assertEquals(result.workouts.map((w) => w.scheduled_date), ["2026-12-14"]);
+  assertEquals(result.droppedAfterRace, 1);
+});
 
 Deno.test("addDaysISO crosses months and years in UTC", () => {
   assertEquals(addDaysISO("2026-12-28", 7), "2027-01-04");
