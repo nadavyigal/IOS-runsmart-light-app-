@@ -166,7 +166,7 @@ struct OnboardingView: View {
     }
 
     private var goalStep: some View {
-        OnboardingStepShell(title: "Goal", subtitle: "Pick the result your RunSmart coach should build around.", symbol: "target") {
+        OnboardingStepShell(title: "Goal", subtitle: "Pick the result your CoachRunner coach should build around.", symbol: "target") {
             RunnerNameField(name: $profile.displayName)
             OnboardingChoiceGrid(options: goals, selection: $profile.goal)
             OnboardingPrimaryButton(
@@ -242,7 +242,7 @@ struct OnboardingView: View {
             subtitle: "Import workouts and wellness data you already track. You can skip and connect later from Profile.",
             symbol: "heart.fill"
         ) {
-            Text("RunSmart uses HealthKit to read only the workout and wellness data you approve, including workouts, routes, heart rate, HRV, sleep, steps, and active energy. If you allow write access, completed GPS runs can be saved back to Health with their route, pauses, and estimated active energy.")
+            Text("CoachRunner uses HealthKit to read only the workout and wellness data you approve, including workouts, routes, heart rate, HRV, sleep, steps, and active energy. If you allow write access, completed GPS runs can be saved back to Health with their route, pauses, and estimated active energy.")
                 .font(.caption)
                 .foregroundStyle(Color.textSecondary)
 
@@ -301,8 +301,8 @@ struct OnboardingView: View {
     }
 
     private var completionStep: some View {
-        OnboardingStepShell(title: "Ready", subtitle: "RunSmart is building your plan. Next, commit to your first run.", symbol: "checkmark.seal.fill") {
-            OnboardingPrimaryButton(title: "Start RunSmart", symbol: "figure.run") {
+        OnboardingStepShell(title: "Ready", subtitle: "CoachRunner is building your plan. Next, commit to your first run.", symbol: "checkmark.seal.fill") {
+            OnboardingPrimaryButton(title: "Start CoachRunner", symbol: "figure.run") {
                 var completed = profile
                 completed.displayName = RunnerName.forSaving(completed.displayName)
                 Analytics.trackOnboardingCompleted(

@@ -30,7 +30,7 @@ struct StravaConnectionView: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
 
-                    Text("RunSmart sends the run you recorded, with its route, title and notes. Runs imported from Garmin or Apple Health are not sent.")
+                    Text("CoachRunner sends the run you recorded, with its route, title and notes. Runs imported from Garmin or Apple Health are not sent.")
                         .font(.caption)
                         .foregroundStyle(Color.textTertiary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -73,7 +73,7 @@ struct StravaConnectionView: View {
 
     private var disconnectedContent: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Send your RunSmart runs to Strava with their route.")
+            Text("Send your CoachRunner runs to Strava with their route.")
                 .font(.bodyMD)
                 .foregroundStyle(Color.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -88,7 +88,7 @@ struct StravaConnectionView: View {
             }
             .buttonStyle(NeonButtonStyle())
             .disabled(strava.isWorking)
-            .accessibilityHint("Opens Strava to approve RunSmart.")
+            .accessibilityHint("Opens Strava to approve CoachRunner.")
         }
     }
 
@@ -115,7 +115,7 @@ struct StravaConnectionView: View {
             .buttonStyle(.plain)
             .foregroundStyle(Color.accentHeart)
             .disabled(strava.isWorking)
-            .accessibilityHint("Removes the Strava connection from this phone and revokes RunSmart's access.")
+            .accessibilityHint("Removes the Strava connection from this phone and revokes CoachRunner's access.")
         }
     }
 }

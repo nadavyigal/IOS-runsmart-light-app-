@@ -556,8 +556,8 @@ extension AppleWorkoutTests {
 
     func testRecoveryStoreRejectsNewExactIdentityAndPreservesFinishedState() throws {
         let defaults = UserDefaults.standard
-        let previous = defaults.data(forKey: "runsmart.runs")
-        defer { defaults.set(previous, forKey: "runsmart.runs") }
+        let previous = defaults.data(forKey: RunSmartLocalStore.shared.storageKey("runsmart.runs"))
+        defer { defaults.set(previous, forKey: RunSmartLocalStore.shared.storageKey("runsmart.runs")) }
         let store = RunSmartLocalStore.shared
         var run = makeActivity()
         run.providerActivityID = UUID().uuidString
@@ -681,8 +681,8 @@ extension AppleWorkoutTests {
 extension AppleWorkoutTests {
     func testPersistedEnrichmentRearmsUploadAndOnlyMatchingConfirmationClearsIt() throws {
         let defaults = UserDefaults.standard
-        let previous = defaults.data(forKey: "runsmart.runs")
-        defer { defaults.set(previous, forKey: "runsmart.runs") }
+        let previous = defaults.data(forKey: RunSmartLocalStore.shared.storageKey("runsmart.runs"))
+        defer { defaults.set(previous, forKey: RunSmartLocalStore.shared.storageKey("runsmart.runs")) }
         let store = RunSmartLocalStore.shared
         var old = makeActivity()
         old.providerActivityID = UUID().uuidString

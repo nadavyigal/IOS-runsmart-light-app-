@@ -41,7 +41,13 @@ import {
   utcDay,
 } from "../_shared/notify.ts";
 
-export const WEBHOOK_TABLES = ["runs", "athlete_run_flags", "coach_feedback", "coach_feedback_replies"] as const;
+export const WEBHOOK_TABLES = [
+  "runs",
+  "athlete_run_flags",
+  "coach_feedback",
+  "coach_feedback_replies",
+  "coach_broadcasts",
+] as const;
 export type WebhookTable = typeof WEBHOOK_TABLES[number];
 
 export interface RunRow {
@@ -77,12 +83,27 @@ export interface ReplyRow {
   feedback: { coach_id: string; athlete_id: string } | null;
 }
 
+export interface BroadcastRecipient {
+  athlete_id: string;
+  link_id: string;
+  link_v2: boolean;
+  coach_name: string;
+}
+
+export interface BroadcastRow {
+  id: string;
+  coach_id: string;
+  text: string;
+  recipients: BroadcastRecipient[];
+}
+
 /** Reads a source row again by id. Null when it is gone. */
 export interface SourceReader {
   run(id: string): Promise<RunRow | null>;
   flag(id: string): Promise<FlagRow | null>;
   feedback(id: string): Promise<FeedbackRow | null>;
   reply(id: string): Promise<ReplyRow | null>;
+  broadcast(id: string): Promise<BroadcastRow | null>;
 }
 
 export interface HandlerDeps {
@@ -248,6 +269,29 @@ export async function handleInsert(
         }),
         deps,
       );
+    }
+
+    case "coach_broadcasts": {
+      const row = await source.broadcast(id);
+      if (!row) return skip("source_missing");
+      const recipients = row.recipients.filter((recipient) => recipient.link_v2 && recipient.link_id);
+      if (recipients.length === 0) return skip("no_recipients");
+      const results: string[] = [];
+      for (const recipient of recipients) {
+        results.push(await notifyOne(
+          event({
+            kind: "athleteBroadcast",
+            recipientId: recipient.athlete_id,
+            athleteId: recipient.athlete_id,
+            linkId: recipient.link_id,
+            refId: row.id,
+            body: copy.broadcast(row.text, recipient.coach_name),
+            target: { coach_id: row.coach_id },
+          }),
+          deps,
+        ));
+      }
+      return results.join(",");
     }
   }
 }

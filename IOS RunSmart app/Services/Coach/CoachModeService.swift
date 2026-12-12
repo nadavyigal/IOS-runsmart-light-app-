@@ -178,7 +178,7 @@ struct CoachInvite: Equatable {
     }
 
     func shareMessage(baseURL: URL = ExternalURLs.inviteBase) -> String {
-        "Join my group in RunSmart: \(link(baseURL: baseURL).absoluteString)  Code: \(code)"
+        "Join my group in CoachRunner: \(link(baseURL: baseURL).absoluteString)  Code: \(code)"
     }
 }
 

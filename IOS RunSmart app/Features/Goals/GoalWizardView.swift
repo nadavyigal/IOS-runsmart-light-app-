@@ -130,7 +130,7 @@ struct GoalWizardView: View {
             }
             .padding(.top, 6)
 
-            Text("WELCOME TO RUNSMART")
+            Text("WELCOME TO COACHRUNNER")
                 .font(.metricXS.weight(.bold))
                 .foregroundStyle(Color.accentPrimary)
 

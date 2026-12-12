@@ -58,7 +58,7 @@ final class RunSmartAuthCallbackTests: XCTestCase {
         let message = RunSmartAuthCallback.errorMessage(from: failedLink)
         XCTAssertEqual(
             message,
-            "RunSmart could not complete that sign-in link. Please return to sign in and try again."
+            "CoachRunner could not complete that sign-in link. Please return to sign in and try again."
         )
         XCTAssertFalse(message?.contains("raw-internal-detail") == true)
     }

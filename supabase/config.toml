@@ -12,3 +12,7 @@ verify_jwt = false
 [functions.strava_oauth]
 # Performs its own JWT validation, same pattern as coach_message and delete_account.
 verify_jwt = false
+
+[functions.coach_plan_draft]
+# C8.6. Validates the coach's JWT itself and answers the kill switch with JSON copy.
+verify_jwt = false

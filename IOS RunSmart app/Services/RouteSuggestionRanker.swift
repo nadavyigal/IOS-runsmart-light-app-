@@ -269,7 +269,7 @@ enum RouteSuggestionRanker {
 
     nonisolated private static func warning(for suggestion: RouteSuggestion, targetDistanceKm: Double?) -> String? {
         if suggestion.points.isEmpty {
-            return "No route map points are available, so RunSmart can compare distance but not turn-by-turn shape."
+            return "No route map points are available, so CoachRunner can compare distance but not turn-by-turn shape."
         }
 
         guard let targetDistanceKm, targetDistanceKm > 0 else { return nil }

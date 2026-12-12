@@ -20,6 +20,9 @@
 --     coach_get_athlete_flags is included. C7.7's coach_get_feedback_replies is
 --     included when 20261121180000 is applied (this suite's CI row runs before it;
 --     coach_feedback_replies.sql covers a removal through coach_remove_athlete).
+--     C8.6's drafts (coach_plan_versions and coach_get_open_draft) are included
+--     when 20261209150000 is applied (CI row coach_link_end_after_m7), and the
+--     drafts and their workouts are then checked deleted at link end (AC9).
 --     Each read is checked non-empty first, so a zero means the link end did it.
 --   * AC7: a queued coach write for the removed athlete raises link_inactive.
 --   * AC5: the removed v2 athlete sees one notice with the coach's name, once.
@@ -182,6 +185,14 @@ begin
       'select 1 where exists (select 1 from public.coach_get_feedback_replies(array[' || a || ']))',
       want, label || ': coach_get_feedback_replies');
   end if;
+  -- C8.6 (M7): only when 20261209150000 is applied.
+  if to_regprocedure('public.coach_get_open_draft(uuid)') is not null then
+    perform pg_temp.expect_count(
+      'select 1 where exists (select 1 from public.coach_plan_versions where athlete_id = ' || a || ')',
+      want, label || ': coach_plan_versions');
+    perform pg_temp.expect_count(
+      'select 1 where public.coach_get_open_draft(' || a || ') is not null', want, label || ': coach_get_open_draft');
+  end if;
   perform pg_temp.expect_count(
     'select 1 where exists (select 1 from public.coach_get_athlete_events(' || a || '))', want, label || ': coach_get_athlete_events');
   perform pg_temp.expect_count(
@@ -301,6 +312,26 @@ begin
         on l.coach_id = f.coach_id and l.athlete_id = f.athlete_id and l.status = 'active'
       where f.kind = 'note'
         and f.athlete_id in ('bbbbbbbb-0000-4000-8000-00000000000b', 'eeeeeeee-0000-4000-8000-00000000000e')
+    $q$;
+  end if;
+end $$;
+
+-- C8.6 (M7), when applied: each athlete has an open draft with one workout from
+-- their coach.
+do $$
+begin
+  if to_regprocedure('public.coach_get_open_draft(uuid)') is not null then
+    execute $q$
+      with v as (
+        insert into public.coach_plan_versions (coach_id, athlete_id, origin, plan_fields)
+        select l.coach_id, l.athlete_id, 'ai', jsonb_build_object('title', 'Draft', 'start_date', current_date)
+        from public.coach_athlete_links l
+        where l.status = 'active'
+          and l.athlete_id in ('bbbbbbbb-0000-4000-8000-00000000000b', 'eeeeeeee-0000-4000-8000-00000000000e')
+        returning id
+      )
+      insert into public.coach_plan_version_workouts (version_id, week, day, scheduled_date, type, distance)
+      select v.id, 1, to_char(current_date + 1, 'Dy'), current_date + 1, 'easy', 5 from v
     $q$;
   end if;
 end $$;
@@ -468,6 +499,24 @@ begin
      or exists (select 1 from public.coach_athlete_events
                 where athlete_id = 'eeeeeeee-0000-4000-8000-00000000000e' and kind = 'removed') then
     raise exception 'FAIL: the leave did not log exactly one left event';
+  end if;
+end $$;
+
+-- C8.6 (M7) AC9, when applied: the removal and the leave deleted the drafts and
+-- their workouts, not only hid them.
+do $$
+declare
+  n bigint;
+begin
+  if to_regprocedure('public.coach_get_open_draft(uuid)') is not null then
+    execute $q$
+      select (select count(*) from public.coach_plan_versions
+              where athlete_id in ('bbbbbbbb-0000-4000-8000-00000000000b', 'eeeeeeee-0000-4000-8000-00000000000e'))
+           + (select count(*) from public.coach_plan_version_workouts)
+    $q$ into n;
+    if n <> 0 then
+      raise exception 'FAIL: AC9 link end left % draft rows for B or E', n;
+    end if;
   end if;
 end $$;
 

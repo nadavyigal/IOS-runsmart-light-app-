@@ -1,3 +1,105 @@
+# Run history account isolation, 2026-12-12
+
+Branch `claude/2026-12-12-run-history-account-isolation` from `origin/main` `d7dbfbe`. Worktree `/Users/nadavyigal/Developer/runsmart-ios-worktrees/2026-12-12-run-history-isolation`.
+Bug: `RunSmartLocalStore` keeps every run under one device key `runsmart.runs`; ordinary sign-out keeps it; the next account sees it. Reference pattern: Resumely iOS PR #256 and `TrainingThresholdStore` (already scoped by account id).
+
+Files:
+- [x] EDIT `Services/Production/RunSmartProductionServices.swift`: store takes `accountID: () -> String?` (same source as `TrainingThresholdStore.currentAccountID`) and an injectable `UserDefaults` for tests. Per-account keys `runsmart.account.<uid>.<name>` for runs, runReports, hiddenRuns, savedRoutes, benchmarkRoutes, firstSync.reviews, healthkit.dailySnapshot, device.statuses. Signed out uses scope `signed-out`. Reset the in-memory rematch hash when the scope changes. `clearUserData()` (account delete) removes the current account's bucket.
+- [x] Legacy rows: one-time move of the old device-wide keys (see decision below). Never shown to or uploaded for another account.
+- [x] EDIT `Services/Supabase/SupabaseSession.swift`: on every account change (sign in, sign out), invalidate the Garmin activity cache, refresh the widget snapshot, post `.runSmartRunsDidChange` so open screens reload. Sign-out deletes nothing local: unsynced runs (`syncedAt == nil`) wait in that account's bucket and come back when it signs in again. Strava pending is already cleared on sign-out (no change).
+- [x] EDIT `Features/Auth/EmailSignInView.swift:113` + `Resources/Localizable.xcstrings`: "Your plan is saved to this account. Run history stays on this iPhone for now."
+- [x] NEW `IOS RunSmart appTests/RunHistoryAccountIsolationTests.swift`: A saves a run, switch to B, B sees nothing (runs, reports, hidden, routes); back to A, A sees it; unsynced run survives a switch; legacy rows go where the decision says, never to B.
+- [ ] `tasks/progress.md`, `tasks/lessons.md`.
+
+Verify: Xcode build, full unit suite, simulator: sign in A, record or add a manual run, sign out, sign in B (empty history), sign back in A (run is back).
+Risks: a caller that reads the store before the session resolves would see the signed-out bucket for a moment (views reload on the change notification); HealthKit re-import into B of the same Apple Health workouts is expected and correct (those are B's phone workouts).
+
+Decision needed (legacy rows on update):
+- A. Brief as written: all existing rows go to an "unassigned" bucket nobody sees. Every TestFlight user who updates sees empty history until the server-restore story ships.
+- B (recommended, founder approved 2026-12-12). Rows go to the account that is signed in when the update first runs (that person sees them today, so nobody new gets access). If nobody is signed in, they go to "unassigned". Cost: on a phone where A and B already both used 1.3.1, B keeps seeing A's old runs once; new runs are isolated.
+
+# C8.11 Assign one workout to several athletes, 2026-12-10
+
+Branch `feat/c8.11-multi-assign` from `origin/main` `83052c8`. Spec: plan row C8.11, v1.3 C8.11 ACs 1-6, UX spec §B.7 (B9, B10), §B.8 B9/B10 row, G9.
+Server: `coach_assign_workout` in M8 (`20261209130000`), applied in production. No new migration. All-or-nothing: an `edit_conflict` on one athlete aborts the whole call.
+
+Flow (B9, one sheet, NavigationStack-free steps): 1 Workout (template list, or "New workout" through the B2 editor in a pick mode that does not save), 2 Date (today to today + 27, like the editor), 3 Athletes (Select all, club chips when there is more than one club, rows with eligibility), 4 Review ("Add '{name}' on {date} for {n} athletes", replaces line, can't-add list, one-pace warning), then "Add for {n}". B10 result: "Added for {n}. Skipped {k}." with reasons, or "Couldn't add the workout. Nothing changed for anyone. Try again."
+
+Eligibility before submit is a client estimate from reads the coach already has: `coach_list_athletes` (has plan), `coach_v2_roster_status` (needs latest app), workouts and runs on the date. The server re-checks and its skips are what B10 shows. Labels: no plan yet / needs the latest CoachRunner / already has your workout that day / already ran that day / has more than one workout that day / "Replaces: {workout}" / "Replaces: Rest". Result-only reasons: link_inactive, past_day, too_far.
+
+Files:
+- [ ] NEW `Services/Coach/CoachAssign.swift`: copy, `CoachAssignParams` (all keys sent), result decode, `CoachAssignSkipReason`, eligibility (pure), review summary (pure), pace warning, error map, `CoachAssignServing` + Supabase + mock, `CoachAssignModel` (`@Observable @MainActor`).
+- [ ] NEW `Features/CoachMode/CoachAssignView.swift`: B9 steps, review, B10 result, offline block.
+- [ ] EDIT `Features/CoachMode/CoachWorkoutEditorView.swift`: pick mode for "New workout" (no date, no save, "Use this workout").
+- [ ] EDIT `Services/Coach/CoachWorkoutTemplates.swift` + `Features/CoachMode/CoachTemplatesView.swift`: turn on the B8 "Assign" swipe, open B9 with that template.
+- [ ] EDIT `Features/CoachMode/CoachTabView.swift`: menu item "Workout for several athletes" (v2 only).
+- [ ] EDIT `Services/Analytics/CoachV2Analytics.swift`: `coach_assign_done(added, skipped)` (v1.3 §3.8).
+- [ ] EDIT `docs/coach-v2-writers.md`: row for `coach_assign_workout`.
+- [ ] NEW tests `CoachAssignTests.swift` (eligibility, skip reasons, review summary, pace warning, params, result decode, model submit/offline/conflict) and `CoachAssignScreenshotTests.swift` (default + AX5).
+
+Verify: build, full unit suite, screenshots default + AX5, simulator smoke. Reviews: `code-reviewer` + Cursor. Draft PR, `<!-- pr-precheck -->` comment. No merge.
+
+# C8.3 Structured intervals (steps and repeats), 2026-12-09
+
+Lane A of phase 5 (Claude Code). Spec: v1.3 C8.3 ACs 1-6, UX spec §B.5. No migration (uses `workouts.workout_structure`, server check from M6a).
+
+VERIFY result: production has 0 workouts with `workout_structure`; the web repo writes none. The only reader is `StructuredWorkoutFactory`, which reads `{"steps":[{type, duration_seconds, pace_seconds_per_km, reps_count, rep_distance, note, description}]}`. C8.3 extends that shape: `version: 1`, `distance_meters`, pace range, `recover_kind`, `effort`, and `repeat` items with nested `steps` (one level). Repeats of run + recover also write the old `reps_count`/`rep_distance`/`note` keys so 1.2.6 clients keep a live guide.
+
+Files:
+- [x] `Services/Coach/CoachWorkoutSteps.swift` (new): step model, JSON, validation, estimate, summary, spoken text, starters.
+- [x] `Services/Coach/CoachWorkoutService.swift`: draft carries steps; params write structure and summary; create params encode JSON.
+- [x] `Services/StructuredWorkoutFactory.swift`: read v1 steps first, nested repeats, guide stages.
+- [x] `Features/CoachMode/CoachWorkoutEditorView.swift` + new `CoachWorkoutStepsBuilder.swift`: B3 builder, B4 step sheet, preview, "{Athlete} sees:", legacy "Rebuild as steps", VoiceOver move actions. Behind `coachV2Enabled`; coach editor only.
+- [x] Tests: `CoachWorkoutStepsTests.swift`.
+
+Verify: build, full unit suite, default + AX5 screenshots of the builder, simulator smoke. Known gaps to report: drag reorder (Move up/down menu instead), athlete easy pace not yet available to the estimate.
+
+## 2026-12-06: P4.3 Plan: My plan and Athletes
+
+Branch `feat/p4-3-plan-athletes`, stacked on P4.2 (`feat/p4-2-coach-today`, PR #288). PR base: that branch.
+Plan: `docs/plans/2026-12-06-phase4-coach-screens.md` row P4.3. Boards: CoachPlanMine, CoachPlanAthletes.
+No data change, no migration. My plan stays the athlete Plan screen, unchanged.
+
+Board to app (assumptions):
+- Groups become one card each, rows inside with a divider: "Needs you" (Behind), "On track", "No plan yet" (No plan yet + Joining). Label + count on top.
+- Row: monogram, name, "2 of 3 this week · Ran today", a chip only when not on track ("Missed 2", "No plan yet", "Joining"), chevron. The mixed-version line stays under the row.
+- Not built (the roster has no such data or it changes behaviour): the Pain chip and doctor note (Coach Today and P4.4 carry pain), the goal line, "See all 12" collapse.
+- The Athletes pill shows the count once the roster loaded: "Athletes · 14".
+
+Files:
+- [ ] NEW `Features/V2/CoachRosterViews.swift`: `CoachRosterSection` (grouping, pure, tested), `CoachRosterGroupCard`, `CoachRosterRow`; `CoachAthletesNavigation` (`@Observable @MainActor`, the Athletes path, reset when the owner changes).
+- [ ] EDIT `Features/CoachMode/CoachAthleteList.swift`: roster uses the new group cards; paused, failure, skeleton, empty, NavigationLink, `coachV2` and `needsLatestApp` unchanged. Old row view removed. DEBUG roster preview loader.
+- [ ] EDIT `Features/CoachMode/CoachTabView.swift`: title "Athletes"; the path comes from `CoachAthletesNavigation`.
+- [ ] EDIT `App/RunSmartLiteAppShell.swift`: owns one `CoachAthletesNavigation`, passes it to both Athletes places, so My plan and back keeps the open athlete.
+- [ ] EDIT `Features/V2/CoachPlanSegmentsView.swift`: optional athlete count on the Athletes pill.
+- [ ] Tests: grouping, row lines and chips, navigation keeps/resets path; default + AX5 renders in `docs/qa/phase4`.
+
+Verify: build, full unit suite (baseline 1668 passed, 0 failed), renders, code-reviewer.
+What could break: the push-to-athlete open (C7.10) and the evening summary pop now write the shared path; a tab switch now keeps the open athlete too (same stack).
+
+## 2026-12-06: P4.2 Coach Today (athletes first, then your run) + plan setup moves to Profile
+
+Branch `feat/p4-2-coach-today` (PR #288), targeting `main` after P4.1 (PR #287) merged.
+Plan: `docs/plans/2026-12-06-phase4-coach-screens.md` (PR #285). Boards: CoachToday, CoachTodayOwn, AuCoachToday.
+No data change, no migration. Coach v2 gate unchanged: with v2 off a coach's Today is the athlete Today, as now.
+
+Groups (assumption, the boards draw "need you" and "On track" only):
+- Needs you today = Pain or something off, Missed today, Missed yesterday, Behind this week. Always open.
+- Check in = New to review, No plan yet. Open.
+- On track = On track, Rest today. Collapsed row with a count.
+- Runs failed: one "Athletes" group, as now.
+
+Files:
+- [x] EDIT `Services/Coach/CoachTodaySnapshot.swift`: `CoachTodaySection` (needsYou, checkIn, onTrack, athletes) over the existing groups; row `weekLine` "0 of 3 this week, missed Tue"; day letter per day.
+- [x] EDIT `Features/CoachMode/CoachTodayView.swift`: three sections, day letters over the dots, words line, Quiet 3 days as a pill inside the card (praise tags stay under it).
+- [x] NEW `Features/V2/CoachTodaySection.swift`: the athletes block for the Today tab (refresh, 5 min check, analytics, push filter), plus "Set up coaching in Profile" card while no plan mode is saved.
+- [x] EDIT `Features/Today/TodayTabView.swift`: coach + v2 on: athletes block first; then "Your run" and the athlete Today, only if the coach has a plan of their own.
+- [x] EDIT `Features/CoachMode/CoachAthleteList.swift`, `CoachTabView.swift`: Today leaves the Athletes screen (roster + invite stay); plan-mode picker and group form leave it.
+- [x] NEW `Features/V2/CoachingSetupSection.swift` + EDIT `Features/Profile/ProfileTabView.swift`: "Coaching" section with the plan-mode question and group plan settings.
+- [x] EDIT `App/RunSmartLiteAppShell.swift`: coach pushes and the evening summary open Today (where Coach Today now lives).
+- [x] Tests: section mapping, week line, router targets; AX5 + default renders in `docs/qa/phase4`.
+
+Verify: build, full unit suite (baseline 1660 passed, 0 failed), renders, simulator smoke test.
 ## 2026-12-03: C8.15 Athlete skips or moves a coach-set workout (D1)
 
 Stacked on C8.4 (PR #275, branch `claude/c84-coach-edit-workouts`). Draft PR with that base.

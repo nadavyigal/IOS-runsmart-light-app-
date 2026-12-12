@@ -128,7 +128,7 @@ function fallbackRunDebrief(context: JsonRecord): {
   const durationStr = durationMin ? `${durationMin} min` : "";
   return {
     headline: "Run logged",
-    debrief: `You covered ${distanceKm} km${durationStr ? ` in ${durationStr}` : ""}. RunSmart has logged this effort toward your training.`,
+    debrief: `You covered ${distanceKm} km${durationStr ? ` in ${durationStr}` : ""}. CoachRunner has logged this effort toward your training.`,
     tomorrow: "Check Today tomorrow for your next recommended session.",
     planImpact: null,
     source: "fallback",
@@ -207,7 +207,7 @@ function fallbackWeeklySummary(context: JsonRecord): {
   }
   return {
     headline: `${runs} ${runWord} · ${distanceKm} km`,
-    narrative: "A solid week of training. RunSmart has logged your effort.",
+    narrative: "A solid week of training. CoachRunner has logged your effort.",
     forwardLook: "Check Today for your next recommended session.",
     weekLabel: "This week",
     source: "fallback",
@@ -618,7 +618,7 @@ async function resolveConversation(client: SupabaseDbClient, userId: string, con
     .insert({
       auth_user_id: userId,
       profile_id: userId,
-      title: "RunSmart Coach",
+      title: "CoachRunner Coach",
     })
     .select("id,profile_id,auth_user_id")
     .single();

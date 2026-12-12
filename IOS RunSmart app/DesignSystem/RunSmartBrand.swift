@@ -1,7 +1,7 @@
 import SwiftUI
 
 enum RunSmartBrand {
-    static let appName = "RunSmart"
+    static let appName = "CoachRunner"
     static let promise = "Premium AI running coach"
     static let primaryLime = Color.accentPrimary
     static let background = Color.surfaceBase

@@ -105,9 +105,9 @@ enum BenchmarkComparisonPresentation {
         if current.isRouteVariant, let delta = comparison.currentDistanceDeltaMeters, abs(delta) >= 10 {
             let size = String(format: "%.2f km", abs(delta) / 1_000)
             let direction = delta > 0 ? "longer" : "shorter"
-            insights.append("This run was \(size) \(direction) than \(comparison.routeName), so RunSmart compares pace, not time.")
+            insights.append("This run was \(size) \(direction) than \(comparison.routeName), so CoachRunner compares pace, not time.")
         } else {
-            insights.append("Your previous run here took a different distance, so RunSmart compares pace, not time.")
+            insights.append("Your previous run here took a different distance, so CoachRunner compares pace, not time.")
         }
 
         if let previous = comparison.previousPerformance {

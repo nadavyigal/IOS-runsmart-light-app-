@@ -43,6 +43,8 @@ struct CoachDay: Identifiable, Equatable {
     let iso: String
     let workouts: [CoachDayWorkout]
     let extraRuns: [CoachRunSummary]
+    /// P4.4: runs under `CoachAthleteDays.minimumCountedSeconds`. Shown as "Not counted", never paired.
+    var notCountedRuns: [CoachRunSummary] = []
     var id: String { iso }
 
     var marker: CoachDayMarker {
@@ -61,25 +63,37 @@ struct CoachAthleteWeekDays: Equatable {
 }
 
 enum CoachAthleteDays {
+    /// P4.4: a run shorter than this is shown as "Not counted" and never marks a workout done or partial.
+    static let minimumCountedSeconds = 60
+
     /// Builds the current and previous week for one athlete, in the coach's week order.
     /// Rest rows are dropped (they are not workouts). Runs are placed on the coach's local day.
     static func weeks(
         workouts: [CoachWorkoutSummary], runs: [CoachRunSummary], now: Date, week: CoachAthleteWeek
     ) -> (current: CoachAthleteWeekDays, previous: CoachAthleteWeekDays) {
+        let weeks = calendarWeeks(workouts: workouts, runs: runs, now: now, week: week, upcomingWeeks: 0)
+        return (weeks[1], weeks[0])
+    }
+
+    /// Last week, this week, then the requested number of future weeks.
+    static func calendarWeeks(
+        workouts: [CoachWorkoutSummary], runs: [CoachRunSummary], now: Date, week: CoachAthleteWeek,
+        upcomingWeeks: Int = 3, showsStoredCompletion: Bool = false
+    ) -> [CoachAthleteWeekDays] {
         let calendar = week.calendar
-        let previousStart = calendar.date(byAdding: .day, value: -7, to: week.interval.start)!
+        let start = calendar.date(byAdding: .day, value: -7, to: week.interval.start)!
+        let end = calendar.date(byAdding: .day, value: upcomingWeeks * 7, to: week.interval.end)!
         let builder = DayBuilder(
             workouts: workouts, runs: runs, now: now, calendar: calendar,
-            rangeStart: previousStart, rangeEnd: week.interval.end,
-            missedBoundary: CoachReadDay.iso(now, calendar: calendar)
+            rangeStart: start, rangeEnd: end, missedBoundary: CoachReadDay.iso(now, calendar: calendar),
+            showsStoredCompletion: showsStoredCompletion
         )
-        func days(from start: Date) -> CoachAthleteWeekDays {
-            let list = (0..<7).map { offset in
-                builder.day(at: calendar.date(byAdding: .day, value: offset, to: start)!)
+        return (0..<(upcomingWeeks + 2)).map { index in
+            let days = (0..<7).map { offset in
+                builder.day(at: calendar.date(byAdding: .day, value: index * 7 + offset, to: start)!)
             }
-            return CoachAthleteWeekDays(start: start, days: list)
+            return CoachAthleteWeekDays(start: days[0].date, days: days)
         }
-        return (days(from: week.interval.start), days(from: previousStart))
     }
 
     /// C7.1: the last `count` days ending today, oldest first, in `calendar`'s days (the coach's
@@ -106,22 +120,31 @@ enum CoachAthleteDays {
         let counted: [CoachWorkoutSummary]
         let byWorkout: [UUID?: [CoachRunSummary]]
         let unlinked: [CoachRunSummary]
+        let notCounted: [CoachRunSummary]
         let pairs: [UUID: CoachRunSummary]
+        let showsStoredCompletion: Bool
+        let linkedIDs: Set<UUID>
         /// `classify` treats a workout dated before this day as missed. Today normally, tomorrow after the cutoff.
         let missedBoundary: String
 
         init(
             workouts: [CoachWorkoutSummary], runs: [CoachRunSummary], now: Date, calendar: Calendar,
-            rangeStart: Date, rangeEnd: Date, missedBoundary: String
+            rangeStart: Date, rangeEnd: Date, missedBoundary: String, showsStoredCompletion: Bool = false
         ) {
             self.calendar = calendar
             self.missedBoundary = missedBoundary
+            self.showsStoredCompletion = showsStoredCompletion
             let counted = workouts.filter(WorkoutAdherence.counts)
-            let runsInRange = runs.filter { $0.completedAt >= rangeStart && $0.completedAt < rangeEnd && $0.completedAt <= now }
-            let linkedIDs = Set(runsInRange.compactMap(\.workoutID))
+            let allInRange = runs.filter { $0.completedAt >= rangeStart && $0.completedAt < rangeEnd && $0.completedAt <= now }
+            let runsInRange = allInRange.filter { $0.durationSeconds >= CoachAthleteDays.minimumCountedSeconds }
+            notCounted = allInRange.filter { $0.durationSeconds < CoachAthleteDays.minimumCountedSeconds }
+                .sorted { $0.completedAt < $1.completedAt }
+            // A short run's link still blocks "Matched by date", so another run on that day is not paired instead.
+            linkedIDs = Set(runs.filter { $0.completedAt <= now }.compactMap(\.workoutID))
             let workoutIDs = Set(counted.map(\.id))
             byWorkout = Dictionary(grouping: runsInRange.filter { $0.workoutID != nil }, by: \.workoutID)
 
+            let inRangeLinkedIDs = Set(allInRange.compactMap(\.workoutID))
             // Extra runs: no `workout_id`, or linked to a workout this screen does not show (in practice a
             // rest row, which is not a workout). Either way it is a real run with no planned workout here.
             // Only runs with a null `workout_id` can be "Matched by date".
@@ -130,7 +153,7 @@ enum CoachAthleteDays {
             var pairs: [UUID: CoachRunSummary] = [:]
             // "Matched by date": a completed workout no run links to, and an unlinked run on the same day.
             for workout in counted.sorted(by: { $0.scheduledDate < $1.scheduledDate })
-            where workout.completed && !linkedIDs.contains(workout.id) {
+            where workout.completed && !inRangeLinkedIDs.contains(workout.id) {
                 if let index = unlinked.firstIndex(where: {
                     $0.workoutID == nil && CoachReadDay.iso($0.completedAt, calendar: calendar) == workout.scheduledDate
                 }) {
@@ -151,6 +174,11 @@ enum CoachAthleteDays {
                         run: matched, matchedByDate: true
                     )
                 }
+                // A stored completion may predate the available run history. If a linked run
+                // was read but did not count, keep the ordinary adherence state.
+                if showsStoredCompletion, workout.completed, !linkedIDs.contains(workout.id) {
+                    return CoachDayWorkout(workout: workout, state: .done, run: nil, matchedByDate: false)
+                }
                 let linked = byWorkout[workout.id, default: []]
                 let state = WorkoutAdherence.state(workout: workout, linkedRuns: linked, today: missedBoundary)
                 let run = linked.first { WorkoutAdherence.classify(workout: workout, run: $0, today: missedBoundary) == state }
@@ -158,7 +186,8 @@ enum CoachAthleteDays {
                 return CoachDayWorkout(workout: workout, state: state, run: run, matchedByDate: false)
             }
             let extras = unlinked.filter { CoachReadDay.iso($0.completedAt, calendar: calendar) == iso }
-            return CoachDay(date: date, iso: iso, workouts: dayWorkouts, extraRuns: extras)
+            let short = notCounted.filter { CoachReadDay.iso($0.completedAt, calendar: calendar) == iso }
+            return CoachDay(date: date, iso: iso, workouts: dayWorkouts, extraRuns: extras, notCountedRuns: short)
         }
     }
 }
@@ -214,6 +243,15 @@ enum CoachMetricFormat {
         }
     }
 
+    /// P4.4: the one-word name a week cell has room for.
+    static func shortWorkoutName(_ type: String) -> String {
+        switch type.lowercased() {
+        case "race-pace": "Race"
+        case "hill": "Hills"
+        default: type.capitalized
+        }
+    }
+
     /// One VoiceOver sentence per day cell, for example
     /// "Tuesday 11 November, tempo run, planned 5 kilometres, completed 4.8 kilometres, partial."
     static func spokenDay(_ day: CoachDay, calendar: Calendar, locale: Locale = .current) -> String {
@@ -223,7 +261,7 @@ enum CoachMetricFormat {
         formatter.locale = locale
         formatter.setLocalizedDateFormatFromTemplate("EEEEdMMMM")
         var parts = [formatter.string(from: day.date)]
-        if day.workouts.isEmpty && day.extraRuns.isEmpty { return parts[0] + ", rest day." }
+        if day.workouts.isEmpty && day.extraRuns.isEmpty && day.notCountedRuns.isEmpty { return parts[0] + ", rest day." }
         for item in day.workouts {
             parts.append(workoutTitle(item.workout.type).lowercased())
             // B.9: "Set by you, locked."
@@ -239,6 +277,7 @@ enum CoachMetricFormat {
         for run in day.extraRuns {
             parts.append("extra run, \(spokenKm(run.distanceKm))")
         }
+        if !day.notCountedRuns.isEmpty { parts.append("run under a minute, not counted") }
         return parts.joined(separator: ", ") + "."
     }
 

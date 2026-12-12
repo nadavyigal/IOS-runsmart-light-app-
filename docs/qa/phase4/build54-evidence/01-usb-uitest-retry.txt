@@ -1,0 +1,24 @@
+# USB re-attempt 2026-12-09 ~07:50 Israel
+
+devicectl connectionProperties.transportType = wired (confirmed before xcodebuild).
+App still 1.2.8 (54). Branch cursor/build54-device-qa-report / PR 304.
+
+## Exact UI testing init error (first USB run)
+
+Failed to initialize for UI testing: Error Domain=com.apple.LocalAuthentication Code=-1 "Authentication failure."
+Underlying: com.apple.sharing.authentication Code=12 "Timed out waiting for response"
+SFAutoUnlockManagerErrorTitle=Unable to Communicate with iPhone
+SFAutoUnlockManagerErrorBody=Make sure your iPhone is turned on, unlocked at least once, and nearby.
+
+xcodebuild: The test runner failed to initialize for UI testing.
+(Underlying Error: Authentication failure. (Underlying Error: The operation couldn’t be completed. (com.apple.sharing.authentication error 12.). Timed out waiting for response))
+
+## Enable UI Automation check
+
+Could not open Settings > Developer: device was Locked.
+devicectl launch com.apple.Preferences failed with:
+  FBSOpenApplicationErrorDomain code 7 Locked —
+  "Unable to launch com.apple.Preferences because the device was not, or could not be, unlocked."
+
+developerModeStatus=enabled; ddiServicesAvailable=true; transport=wired.
+Checks 1–8 still not executed (runner never attached to com.runsmart.lite).

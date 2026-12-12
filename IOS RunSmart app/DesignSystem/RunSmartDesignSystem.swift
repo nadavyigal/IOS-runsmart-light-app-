@@ -147,7 +147,7 @@ struct RunSmartLogoMark: View {
                         .stroke(Color.accentPrimary.opacity(filled ? 0 : 0.45), lineWidth: max(1, size * 0.045))
                 )
 
-            Text("RS")
+            Text("CR")
                 .font(.system(size: size * 0.37, weight: .black, design: .rounded))
                 .italic()
                 .foregroundStyle(filled ? Color.onAccent : Color.accentPrimary)
@@ -174,7 +174,7 @@ struct RunSmartIconMark: View {
             Circle()
                 .fill(selected ? tint : Color.surfaceCard)
                 .overlay(Circle().stroke(tint.opacity(selected ? 0 : 0.45), lineWidth: 1))
-            Text("RS")
+            Text("CR")
                 .font(.system(size: size * 0.28, weight: .black, design: .rounded))
                 .foregroundStyle(selected ? Color.onAccent : tint)
             Capsule(style: .continuous)
@@ -720,7 +720,7 @@ struct CustomTabBar: View {
                         .accessibilityHidden(true)
                 }
             }
-            Text(tab.rawValue)
+            Text(tab.title)
                 .font(.tabLabel)
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
@@ -731,9 +731,9 @@ struct CustomTabBar: View {
         .foregroundStyle(isSelected ? Color.accentPrimary : Color.textTertiary)
         .frame(minHeight: 52)
         .contentShape(Rectangle())
-        .accessibilityLabel(tab.rawValue)
+        .accessibilityLabel(tab.title)
         .accessibilityShowsLargeContentViewer {
-            Label(tab.rawValue, systemImage: Self.glyph(for: tab))
+            Label(tab.title, systemImage: Self.glyph(for: tab))
         }
         .accessibilityValue(badges[tab].map { $0 > 0 ? "\($0) unread from your coach" : "" } ?? "")
         .accessibilityAddTraits(isSelected ? .isSelected : [])

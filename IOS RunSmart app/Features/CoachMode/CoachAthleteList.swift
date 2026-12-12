@@ -174,6 +174,26 @@ final class CoachAthleteListModel: ObservableObject {
         today = snapshot
         updatedAt = snapshot.generatedAt
     }
+
+    /// P4.3 renders only: show `rows` as a finished roster load.
+    func loadRosterPreview(_ rows: [CoachAthleteRow], coachV2: CoachV2State = .on,
+                           needingUpdate: Set<UUID> = [], now: Date = .now) {
+        ownerID = UUID()
+        self.coachV2 = coachV2
+        self.rows = rows
+        athletesNeedingUpdate = needingUpdate
+        updatedAt = now
+    }
+
+    /// P4.5 renders only: a failed load, with or without a cached snapshot.
+    func loadFailurePreview(_ snapshot: CoachTodaySnapshot?, offline: Bool) {
+        ownerID = UUID()
+        coachV2 = .on
+        today = snapshot
+        updatedAt = snapshot?.generatedAt
+        failure = true
+        self.offline = offline
+    }
     #endif
 
     // MARK: C7.2 seen state
@@ -594,11 +614,9 @@ struct CoachAthleteList: View {
     @ObservedObject var model: CoachAthleteListModel
     let ownerID: UUID
     var planSetupUnavailable = false
-    /// C7.1: opens the athlete on the row's reason. Used by Coach Today only.
-    var open: (CoachAthleteDestination, CoachTodayRow) -> Void = { _, _ in }
-    var onShareInvite: (() -> Void)?
+    /// C8.14: filter the roster by club. Shown only with more than one club.
+    var clubFilter: CoachClubFilterState? = nil
     let retry: () async -> Void
-    @State private var showsRoster = false
 
     var body: some View {
         if model.ownerID == ownerID {
@@ -611,48 +629,8 @@ struct CoachAthleteList: View {
 
     @ViewBuilder
     private var content: some View {
-        if model.coachV2 == .on {
-            // C7.1: Coach Today above the roster. Off and paused fall through to the 1.2.6 roster below.
-            CoachTodayView(model: model, onShareInvite: onShareInvite, open: { row in
-                open(
-                    CoachAthleteDestination(
-                        athleteID: row.id, name: row.name, focusDayISO: row.focusDayISO, coachV2: true,
-                        needsLatestApp: model.athletesNeedingUpdate.contains(row.id)
-                    ),
-                    row
-                )
-            }, retry: retry)
-            allAthletes
-        } else {
-            roster
-        }
-    }
-
-    /// T7: the full roster stays one tap below Today. It starts collapsed so rows are not shown twice.
-    @ViewBuilder
-    private var allAthletes: some View {
-        if let today = model.today, today.runsLoaded, !model.rows.isEmpty {
-            Button {
-                showsRoster.toggle()
-            } label: {
-                HStack {
-                    Text("All athletes (\(model.rows.count))").font(.headingMDScaled).foregroundStyle(Color.textPrimary)
-                    Spacer()
-                    Image(systemName: showsRoster ? "chevron.down" : "chevron.forward")
-                        .foregroundStyle(Color.textSecondary)
-                }
-                .frame(minHeight: 44)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityAddTraits(.isHeader)
-            .accessibilityValue(showsRoster ? "Expanded" : "Collapsed")
-            if showsRoster {
-                group("Needs attention", statuses: [.behind])
-                group("On track", statuses: [.onTrack])
-                group("No plan yet", statuses: [.noPlan, .joining])
-            }
-        }
+        // P4.2: Coach Today moved to the Today tab. This screen is the roster for every coach.
+        roster
     }
 
     @ViewBuilder
@@ -665,10 +643,13 @@ struct CoachAthleteList: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
 
-        if model.failure || planSetupUnavailable {
+        let runsUnavailable = model.today?.runsLoaded == false
+        if model.failure || planSetupUnavailable || runsUnavailable {
             ContentCard {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text(model.offline ? "You're offline." : "Couldn't load your athletes.")
+                    Text(runsUnavailable && !model.failure && !planSetupUnavailable
+                        ? "Couldn't load recent runs."
+                        : model.offline ? "You're offline." : "Couldn't load your athletes.")
                         .foregroundStyle(Color.textPrimary)
                     if let date = model.updatedAt {
                         Text("Updated \(date, format: .relative(presentation: .named))")
@@ -691,7 +672,7 @@ struct CoachAthleteList: View {
             }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Loading athletes")
-        } else if model.updatedAt != nil && model.rows.isEmpty && !model.failure {
+        } else if model.updatedAt != nil && model.rows.isEmpty && !model.failure && !runsUnavailable {
             ContentCard {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("No athletes yet.").font(.headingMDScaled)
@@ -702,9 +683,24 @@ struct CoachAthleteList: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
         } else {
-            group("Needs attention", statuses: [.behind])
-            group("On track", statuses: [.onTrack])
-            group("No plan yet", statuses: [.noPlan, .joining])
+            let filter = model.coachV2 == .on ? clubFilter.flatMap { CoachClubFilter.showsFilter(clubs: $0.clubs) ? $0 : nil } : nil
+            let visible = CoachClubFilter.rows(
+                model.rows, club: filter?.selected, clubs: filter?.clubs ?? [], memberships: filter?.memberships ?? [:]
+            )
+            if let filter {
+                CoachClubFilterBar(clubs: filter.clubs, selected: filter.selected, select: filter.select)
+            }
+            if visible.isEmpty && !model.rows.isEmpty {
+                CoachClubFilterEmptyCard()
+            }
+            // P4.3: one card per group (board CoachPlanAthletes).
+            ForEach(CoachRosterSection.groups(visible), id: \.section) { group in
+                CoachRosterGroupCard(
+                    section: group.section, rows: group.rows, coachV2: model.coachV2 == .on,
+                    athletesNeedingUpdate: model.athletesNeedingUpdate,
+                    opensDetail: !planSetupUnavailable
+                )
+            }
         }
     }
 
@@ -722,103 +718,5 @@ struct CoachAthleteList: View {
             .foregroundStyle(Color.textSecondary.opacity(0.2))
         }
     }
-
-    @ViewBuilder
-    private func group(_ title: String, statuses: Set<CoachAthleteRow.Status>) -> some View {
-        let rows = model.rows.filter { statuses.contains($0.status) }
-        if !rows.isEmpty {
-            Text("\(title) (\(rows.count))")
-                .font(.headingMDScaled)
-                .accessibilityAddTraits(.isHeader)
-            ForEach(rows) { row in
-                NavigationLink(value: CoachAthleteDestination(
-                    athleteID: row.id, name: row.athlete.displayName, coachV2: model.coachV2 == .on,
-                    needsLatestApp: model.athletesNeedingUpdate.contains(row.id)
-                )) {
-                    CoachAthleteListRow(row: row, needsLatestApp: model.athletesNeedingUpdate.contains(row.id))
-                }
-                .buttonStyle(.plain)
-            }
-        }
-    }
 }
 
-private struct CoachAthleteListRow: View {
-    let row: CoachAthleteRow
-    var needsLatestApp = false
-    @Environment(\.dynamicTypeSize) private var size
-
-    private var adherence: String { "\(row.done) of \(row.planned) this week" }
-    private var lastRun: String {
-        guard let date = row.lastRun else { return "No runs yet" }
-        let calendar = Calendar.current
-        let day = calendar.startOfDay(for: date)
-        let today = calendar.startOfDay(for: .now)
-        if day == today { return "Ran today" }
-        let relative = RelativeDateTimeFormatter()
-        relative.dateTimeStyle = .named
-        return "Ran \(relative.localizedString(for: day, relativeTo: today))"
-    }
-
-    private var chipIcon: String {
-        switch row.status {
-        case .behind: "exclamationmark.circle"
-        case .onTrack: "checkmark.circle"
-        case .noPlan: "calendar"
-        case .joining: "clock"
-        }
-    }
-
-    var body: some View {
-        ContentCard {
-            let layout = size >= .xxLarge ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
-                : AnyLayout(HStackLayout(spacing: 12))
-            layout {
-                HStack(alignment: .top, spacing: 12) {
-                    Text(LeaveCoachCopy.monogram(for: row.athlete.displayName))
-                        .font(.labelLGScaled.weight(.semibold))
-                        .foregroundStyle(Color.accentPrimary)
-                        .frame(width: 44, height: 44)
-                        .background(Color.surfaceElevated, in: Circle())
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(row.athlete.displayName).font(.bodyLGScaled.weight(.semibold))
-                        Text(adherence).font(.bodyMDScaled)
-                        Text(lastRun).font(.bodyMDScaled)
-                        if needsLatestApp {
-                            // UX spec A.5, mixed versions (C7.0 AC6). Later v2 actions use this as their disabled reason.
-                            Text(CoachAthleteUpdateCopy.needsUpdate(row.athlete.displayName))
-                                .font(.bodyMDScaled)
-                                .foregroundStyle(Color.textSecondary)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                Label(row.status.rawValue, systemImage: chipIcon)
-                    .font(.labelLGScaled.weight(.semibold))
-                    .foregroundStyle(Color.chipText(for: chipColor))
-                    .padding(8)
-                    .background(chipColor.opacity(0.16), in: Capsule())
-            }
-            .frame(minHeight: 44)
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(accessibilityText)
-    }
-
-    private var accessibilityText: Text {
-        let name = row.athlete.displayName
-        guard needsLatestApp else {
-            return Text("\(name). \(adherence). \(lastRun). \(row.status.rawValue).")
-        }
-        return Text("\(name). \(adherence). \(lastRun). \(row.status.rawValue). \(CoachAthleteUpdateCopy.needsUpdate(name))")
-    }
-
-    private var chipColor: Color {
-        switch row.status {
-        case .behind: Color.accentHeart
-        case .onTrack: Color.accentSuccess
-        case .noPlan, .joining: Color.textSecondary
-        }
-    }
-}

@@ -125,7 +125,7 @@ struct RouteDetailScaffold: View {
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(isDeleting ? "Deleting Route" : "Delete Route")
                                     .font(.headline)
-                                Text("Remove this saved route and benchmark tracking from RunSmart.")
+                                Text("Remove this saved route and benchmark tracking from CoachRunner.")
                                     .font(.caption)
                                     .foregroundStyle(Color.mutedText)
                             }
@@ -159,7 +159,7 @@ struct RouteDetailScaffold: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("This removes RunSmart's saved route and benchmark tracking. It does not delete the original Garmin activity.")
+            Text("This removes CoachRunner's saved route and benchmark tracking. It does not delete the original Garmin activity.")
         }
     }
 

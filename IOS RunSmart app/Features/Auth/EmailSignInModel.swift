@@ -234,7 +234,7 @@ final class EmailSignInModel: ObservableObject {
         }
 
         if (error as NSError).domain == NSURLErrorDomain {
-            return "Couldn't reach RunSmart. Check your connection, then try again."
+            return "Couldn't reach CoachRunner. Check your connection, then try again."
         }
 
         switch mode {

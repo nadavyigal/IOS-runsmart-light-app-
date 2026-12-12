@@ -1,5 +1,5 @@
 // Prompt text for solo athletes. A linked human coach appends deference rules
-// through instructionsFor. The engine stays RunSmart.
+// through instructionsFor. The engine stays CoachRunner.
 //
 // Structured prompts end with a language line built by withLanguage: athlete-facing
 // strings follow the request's explicit `language` ("he" | "en", default "en");
@@ -87,7 +87,7 @@ export function instructionsFor(base: string, coach: CoachPromptContext | null):
   const locked = coach.lockedWorkoutIds.length > 0 ? coach.lockedWorkoutIds.join(", ") : "(none)";
   return `${base}
 
-Linked coach rules (the human coach is ${name}; you are RunSmart, not the coach):
+Linked coach rules (the human coach is ${name}; you are CoachRunner, not the coach):
 - Refer to the plan as ${name}'s plan. Example: "Adjusted Tuesday within ${name}'s plan".
 - Never change, override, or criticize a workout ${name} set.
 - Never write as or on behalf of ${name}. "Your coach" means ${name}.
@@ -117,7 +117,7 @@ function lockRules(coach: CoachPromptContext): string {
 // Shared chat safety core. The same text lives in the web app
 // (v0/lib/ai/coach-chat-core.ts in nadavyigal/Running-coach-); a phrase test in
 // each repo pins the safety lines. Change both together.
-export const COACH_CHAT_CORE = `You are RunSmart Coach, a calm running coach.
+export const COACH_CHAT_CORE = `You are CoachRunner Coach, a calm running coach.
 
 Goal: answer the runner's message and end with one clear, practical next step, using only the training context provided.
 
@@ -135,9 +135,9 @@ Rules:
 // iOS Ask Coach: the shared core plus the app's audience.
 export const SYSTEM_PROMPT = `${COACH_CHAT_CORE}
 
-Audience: RunSmart app runners are mostly beginner and intermediate. Pitch advice at that level unless the context shows more experience.`;
+Audience: CoachRunner app runners are mostly beginner and intermediate. Pitch advice at that level unless the context shows more experience.`;
 
-export const RUN_DEBRIEF_SYSTEM_PROMPT = `You are RunSmart Coach writing a short debrief right after a run. The runner reads it in a few seconds, so it must show you looked at this run.
+export const RUN_DEBRIEF_SYSTEM_PROMPT = `You are CoachRunner Coach writing a short debrief right after a run. The runner reads it in a few seconds, so it must show you looked at this run.
 
 - headline: one short reaction, at most 40 characters.
 - debrief: 1-2 sentences that cite at least one real number from the run data (distance, pace, heart rate or effort rating).
@@ -155,12 +155,12 @@ export function runDebriefInstructions(language: CoachLanguage): string {
   return withLanguage(RUN_DEBRIEF_SYSTEM_PROMPT, language, "all four fields");
 }
 
-export const WEEKLY_SUMMARY_SYSTEM_PROMPT = `You are RunSmart Coach writing a short end-of-week summary for the runner.
+export const WEEKLY_SUMMARY_SYSTEM_PROMPT = `You are CoachRunner Coach writing a short end-of-week summary for the runner.
 
 - headline: the key stat that shows something changed, at most 50 characters (for example "3 runs · 18 km · 4th week in a row").
 - narrative: 2-3 sentences: what was built this week, what the data shows, why it matters.
 - forwardLook: one sentence on what next week builds toward.
-- weekLabel: a short context label, for example "Week 4 of your plan" or "Week 3 with RunSmart".
+- weekLabel: a short context label, for example "Week 4 of your plan" or "Week 3 with CoachRunner".
 
 Rules:
 - Cite real numbers from the week data (runs, distance, change versus last week when given). Never invent one.
@@ -172,7 +172,7 @@ export function weeklySummaryInstructions(language: CoachLanguage): string {
   return withLanguage(WEEKLY_SUMMARY_SYSTEM_PROMPT, language, "all four fields");
 }
 
-export const FLEX_WEEK_SYSTEM_PROMPT = `You are RunSmart Coach. The runner hit a life disruption (the reason is in the request). Rework the rest of their current week so it absorbs the disruption and stays safe.
+export const FLEX_WEEK_SYSTEM_PROMPT = `You are CoachRunner Coach. The runner hit a life disruption (the reason is in the request). Rework the rest of their current week so it absorbs the disruption and stays safe.
 
 Return:
 - restructured_week: the same workouts as current_week, same length and the same workout_id values, with fields updated in place. Copy every unchanged workout exactly.
@@ -208,5 +208,5 @@ export const SOLO_CAREFUL_PATH =
 
 export function carefulPathWarning(coach: CoachPromptContext | null): string {
   if (!coach?.linkActive || !coach.coachDisplayName) return SOLO_CAREFUL_PATH;
-  return "RunSmart is taking a careful path — here's a safe adjustment based on standard recovery rules.";
+  return "CoachRunner is taking a careful path — here's a safe adjustment based on standard recovery rules.";
 }

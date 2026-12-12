@@ -2,7 +2,7 @@ import SwiftUI
 
 enum PostRunSuggestedWorkoutSaveCopy {
     static let failureMessage = "Your run report is saved. Could not add the suggested workout to your plan; try again later."
-    static let reviewMessage = "Your run report is saved. This suggestion needs a distance before RunSmart can add it to your plan."
+    static let reviewMessage = "Your run report is saved. This suggestion needs a distance before CoachRunner can add it to your plan."
 }
 
 /// Bar heights for the per-km pace chart. Pure so it can be tested.
@@ -141,7 +141,7 @@ struct PostRunSummaryView: View {
             Button("Delete Run", role: .destructive, action: onDelete)
             Button("Keep Run", role: .cancel) {}
         } message: {
-            Text("This removes the run from your RunSmart history.")
+            Text("This removes the run from your CoachRunner history.")
         }
         .sheet(isPresented: $showSaveRouteSheet) {
             if let run {
@@ -642,7 +642,7 @@ struct PostRunSummaryView: View {
                 ProgressShareMetric(title: "Moving time", value: timeLabel),
                 ProgressShareMetric(title: "Avg Pace", value: paceLabel)
             ],
-            insight: "RunSmart saved this activity for private progress tracking.",
+            insight: "CoachRunner saved this activity for private progress tracking.",
             privacyNote: "Private share: no map, GPS points, or exact route are included."
         )
     }
@@ -779,7 +779,7 @@ private struct PostActivityPlanCard: View {
     /// Nil when there is nothing specific to say yet (no processed outcome).
     static func planFitText(outcome: PostActivityOutcome?, isShortActivity: Bool) -> String? {
         if isShortActivity {
-            return "This short activity is in your history, but RunSmart will not use it as a meaningful training signal."
+            return "This short activity is in your history, but CoachRunner will not use it as a meaningful training signal."
         }
         guard let outcome else { return nil }
         if let workout = outcome.completedWorkout {

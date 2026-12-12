@@ -55,7 +55,7 @@ enum AppleWorkoutError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .unavailable: "Workout scheduling requires a supported iPhone and paired Apple Watch."
-        case .denied: "Allow RunSmart to add workouts in Settings, then try again."
+        case .denied: "Allow CoachRunner to add workouts in Settings, then try again."
         case .full: "Apple Workout has reached its scheduled workout limit. Remove a workout and try again."
         case .incompleteWorkout: "This session needs complete running steps before it can be sent to Apple Watch."
         case .pastDate: "Reschedule this session for today or later before sending it."

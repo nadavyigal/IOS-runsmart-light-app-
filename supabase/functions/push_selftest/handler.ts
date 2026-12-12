@@ -22,7 +22,7 @@ import {
 
 export const SELFTEST_MESSAGE = {
   kind: "selfTest" as const,
-  title: "RunSmart test push",
+  title: "CoachRunner test push",
   body: "If you can read this, push works on this device.",
 };
 

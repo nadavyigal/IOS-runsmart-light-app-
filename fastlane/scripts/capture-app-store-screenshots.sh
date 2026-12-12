@@ -44,6 +44,9 @@ capture_device() {
   xcrun simctl boot "$udid" >/dev/null 2>&1 || true
   xcrun simctl bootstatus "$udid" -b
   xcrun simctl install "$udid" "$APP_PATH"
+  # Demo runner weight, so Run shows calories instead of "Weight needed"
+  # and the calorie setup sheet never covers the Run tab.
+  xcrun simctl spawn "$udid" defaults write "$BUNDLE_ID" runCalories.manualWeightKg -float 68
 
   local tabs=("today" "plan" "run" "report" "profile")
   local labels=("today" "plan" "run" "report" "profile")

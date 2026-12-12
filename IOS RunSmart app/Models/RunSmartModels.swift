@@ -13,10 +13,23 @@ enum RunSmartTab: String, CaseIterable, Identifiable {
 
     var id: String { rawValue }
 
-    /// Tabs shown in the tab bar. The Coach tab exists only for coaches.
-    static func visibleTabs(isCoach: Bool, coachModeEnabled: Bool = RunSmartFeatures.coachModeEnabled) -> [RunSmartTab] {
-        allCases.filter { $0 != .coach || (coachModeEnabled && isCoach) }
+    /// Tabs shown in the tab bar. Everyone gets five (P4.1).
+    /// A coach with no plan of their own sees Athletes (`.coach`) where Plan sits.
+    /// A coach with their own plan keeps Plan and reaches athletes from its Athletes segment.
+    static func visibleTabs(isCoach: Bool, coachHasOwnPlan: Bool = false,
+                            coachModeEnabled: Bool = RunSmartFeatures.coachModeEnabled) -> [RunSmartTab] {
+        let athletesReplacePlan = coachModeEnabled && isCoach && !coachHasOwnPlan
+        return allCases.compactMap { tab in
+            switch tab {
+            case .plan: athletesReplacePlan ? .coach : .plan
+            case .coach: nil
+            default: tab
+            }
+        }
     }
+
+    /// The tab bar label. The coach's athlete tab is called Athletes.
+    var title: String { self == .coach ? "Athletes" : rawValue }
 
     var symbol: String {
         switch self {
@@ -522,7 +535,7 @@ struct PlanExplanation: Hashable {
             if run.source != .runSmart {
                 return PlanExplanation(
                     trigger: .importedActivity,
-                    evidence: "Imported \(runLabel) from \(run.source.rawValue) today.",
+                    evidence: "Imported \(runLabel) from \(run.source.displayName) today.",
                     recommendation: isRestDay ? "That load supports keeping today as recovery." : "Coach is counting today's imported activity before nudging the rest of the plan.",
                     action: nil,
                     source: .heuristic
@@ -553,7 +566,7 @@ struct PlanExplanation: Hashable {
             if run.source != .runSmart {
                 return PlanExplanation(
                     trigger: .importedActivity,
-                    evidence: "Imported \(runLabel) from \(run.source.rawValue) \(relativeRunLabel(daysAgo: daysAgo)).",
+                    evidence: "Imported \(runLabel) from \(run.source.displayName) \(relativeRunLabel(daysAgo: daysAgo)).",
                     recommendation: isRestDay ? "That load supports keeping today as recovery." : "Coach is keeping today conservative because that imported activity already counts.",
                     action: nil,
                     source: .heuristic
@@ -582,7 +595,7 @@ struct PlanExplanation: Hashable {
         if let (run, daysAgo) = recentRun, run.source != .runSmart {
             return PlanExplanation(
                 trigger: .importedActivity,
-                evidence: "An older \(runDistanceLabel(run)) \(run.source.rawValue) activity is available from \(daysAgo) days ago.",
+                evidence: "An older \(runDistanceLabel(run)) \(run.source.displayName) activity is available from \(daysAgo) days ago.",
                 recommendation: "It informs your background load, but it is old enough that today stays based on the current plan.",
                 action: nil,
                 source: .heuristic
@@ -893,6 +906,14 @@ enum RunSmartDataSource: String, Codable {
     case runSmart = "RunSmart"
     case garmin = "Garmin"
     case healthKit = "HealthKit"
+
+    /// Label shown to a person. `rawValue` stays the stored and keyed value.
+    var displayName: String {
+        switch self {
+        case .runSmart: RunSmartBrand.appName
+        case .garmin, .healthKit: rawValue
+        }
+    }
 }
 
 struct RunRoutePoint: Identifiable, Codable, Hashable {
@@ -947,6 +968,8 @@ struct RecordedRun: Identifiable, Codable, Hashable {
     var healthPlanLookupFailed: Bool? = nil
     /// Local retry state; cleared only after the backend confirms a Health run upsert.
     var healthUploadPending: Bool? = nil
+    /// The account that staged the pending upload. Only that account retries it from the store.
+    var healthUploadOwnerID: UUID? = nil
     var healthCompletionRecovery: HealthKitCompletionRecovery? = nil
     var id: UUID
     var providerActivityID: String?
@@ -979,6 +1002,11 @@ struct RecordedRun: Identifiable, Codable, Hashable {
     var notes: String? = nil
     /// Strava activity id once the run is on Strava. Local only; set by the Strava upload so it is never sent twice. Optional so stored runs decode.
     var stravaActivityID: Int? = nil
+    /// Apple Health source app (bundle id and its class) for a HealthKit run. Local and analytics
+    /// only: never uploaded (DBRunInsert does not read it) and never shown; HealthKit rows are
+    /// always attributed to "Apple Health". Optional so stored runs decode.
+    var healthSourceBundleID: String? = nil
+    var healthSourceApp: HealthKitSourceApp? = nil
 }
 
 extension RecordedRun {
@@ -994,6 +1022,7 @@ extension RecordedRun {
         merged.plannedWorkoutID = plannedWorkoutID ?? stored.plannedWorkoutID
         merged.healthPlanLookupFailed = healthPlanLookupFailed ?? stored.healthPlanLookupFailed
         merged.healthUploadPending = stored.healthUploadPending ?? healthUploadPending
+        merged.healthUploadOwnerID = healthUploadOwnerID ?? stored.healthUploadOwnerID
         merged.healthCompletionRecovery = stored.healthCompletionRecovery ?? healthCompletionRecovery
         return merged
     }
@@ -1055,6 +1084,16 @@ extension RunRoutePoint {
 }
 
 enum RunSmartAttribution {
+    /// Maps a stored source label for display. Saved reports keep "RunSmart".
+    static func displaySourceLabel(_ stored: String) -> String {
+        stored == RunSmartDataSource.runSmart.rawValue ? RunSmartDataSource.runSmart.displayName : stored
+    }
+
+    /// Maps a stored report title for display. Does not rewrite saved data.
+    static func displayReportTitle(_ stored: String) -> String {
+        stored == "RunSmart Run Report" ? "\(RunSmartDataSource.runSmart.displayName) Run Report" : stored
+    }
+
     static func sourceLabel(for run: RecordedRun, fallbackGarminDeviceName: String? = nil) -> String {
         guard run.source == .garmin else { return run.source.rawValue }
 
@@ -1067,6 +1106,11 @@ enum RunSmartAttribution {
         }
 
         return run.source.rawValue
+    }
+
+    /// Person-facing source label. Saved reports keep the stored `rawValue`.
+    static func displaySourceLabel(for run: RecordedRun, fallbackGarminDeviceName: String? = nil) -> String {
+        displaySourceLabel(sourceLabel(for: run, fallbackGarminDeviceName: fallbackGarminDeviceName))
     }
 
     static func runReportTitle(for run: RecordedRun, fallbackGarminDeviceName: String? = nil) -> String {
@@ -1382,7 +1426,7 @@ enum TrainingDataSource: String, Codable, Hashable {
         switch self {
         case .manual: "Manual"
         case .garmin: "Garmin"
-        case .runSmart: "RunSmart runs"
+        case .runSmart: "CoachRunner runs"
         }
     }
 }
@@ -1487,7 +1531,7 @@ struct FirstSyncActivitySummary: Identifiable, Codable, Hashable {
     nonisolated static func from(_ run: RecordedRun) -> FirstSyncActivitySummary {
         FirstSyncActivitySummary(
             id: run.providerActivityID ?? run.id.uuidString,
-            title: "\(run.source.rawValue) run",
+            title: "\(run.source.displayName) run",
             dateLabel: run.startedAt.formatted(date: .abbreviated, time: .shortened),
             distanceLabel: String(format: "%.1f km", run.distanceMeters / 1_000),
             hasRoute: !run.routePoints.isEmpty
@@ -1513,7 +1557,7 @@ struct FirstSyncReview: Identifiable, Codable, Hashable {
             return "No new running activities were available from \(provider.displayName) yet."
         }
         if importedCount == 0, skippedDuplicateCount > 0 {
-            return "RunSmart found \(skippedDuplicateCount) already saved or hidden \(activityWord(skippedDuplicateCount)) and did not create duplicates."
+            return "CoachRunner found \(skippedDuplicateCount) already saved or hidden \(activityWord(skippedDuplicateCount)) and did not create duplicates."
         }
         let skipped = skippedDuplicateCount > 0 ? " and skipped \(skippedDuplicateCount) duplicate or hidden \(activityWord(skippedDuplicateCount))" : ""
         return "Imported \(importedCount) \(activityWord(importedCount))\(skipped)."
@@ -1769,6 +1813,9 @@ struct RunReportSummary: Identifiable, Codable, Hashable {
     var hasGeneratedReport: Bool {
         isGenerated ?? true
     }
+
+    var displayTitle: String { RunSmartAttribution.displayReportTitle(title) }
+    var displaySource: String { RunSmartAttribution.displaySourceLabel(source) }
 }
 
 struct CoachRunNotes: Codable, Hashable {
@@ -1810,6 +1857,9 @@ struct RunReportDetail: Identifiable, Codable, Hashable {
     var hasGeneratedReport: Bool {
         isGenerated ?? true
     }
+
+    var displayTitle: String { RunSmartAttribution.displayReportTitle(title) }
+    var displaySource: String { RunSmartAttribution.displaySourceLabel(source) }
 
     var summary: RunReportSummary {
         RunReportSummary(
@@ -1858,7 +1908,7 @@ struct PostRunDebriefModel: Hashable {
         let durationStr = durationMin > 0 ? " in \(durationMin) min" : ""
         return PostRunDebriefModel(
             headline: "Run logged",
-            debrief: "You covered \(distanceStr)\(durationStr). RunSmart has recorded this effort.",
+            debrief: "You covered \(distanceStr)\(durationStr). CoachRunner has recorded this effort.",
             tomorrow: "Check Today tomorrow for your next recommended session.",
             planImpact: nil,
             source: .fallback
@@ -1885,7 +1935,7 @@ struct WeeklyProgressSummary: Hashable, Codable {
         let runWord = runsCompleted == 1 ? "run" : "runs"
         return WeeklyProgressSummary(
             headline: "\(runsCompleted) \(runWord) · \(distanceStr)",
-            narrative: "A solid week of training. RunSmart has logged your effort.",
+            narrative: "A solid week of training. CoachRunner has logged your effort.",
             forwardLook: "Check Today for your next recommended session.",
             weekLabel: "This week",
             generatedDate: Date(),

@@ -392,6 +392,8 @@ nonisolated enum AthleteCoachWorkoutRules {
                         locale: Locale = .current) -> String {
         let formatter = DateFormatter()
         formatter.calendar = calendar
+        // The day was built in this calendar's zone; read it back in the same zone, not the device's.
+        formatter.timeZone = calendar.timeZone
         formatter.locale = locale
         formatter.dateFormat = short ? "EEE" : "EEEE"
         return formatter.string(from: date)
@@ -401,6 +403,8 @@ nonisolated enum AthleteCoachWorkoutRules {
     static func dayLabel(_ date: Date, calendar: Calendar = .current, locale: Locale = .current) -> String {
         let formatter = DateFormatter()
         formatter.calendar = calendar
+        // The day was built in this calendar's zone; read it back in the same zone, not the device's.
+        formatter.timeZone = calendar.timeZone
         formatter.locale = locale
         formatter.setLocalizedDateFormatFromTemplate("EEEdMMM")
         return formatter.string(from: date)

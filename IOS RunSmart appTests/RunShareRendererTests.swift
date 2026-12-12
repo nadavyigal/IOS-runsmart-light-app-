@@ -11,7 +11,7 @@ final class RunShareRendererTests: XCTestCase {
     private var privateSnapshot: RunShareSnapshot {
         RunShareSnapshot(
             title: "Morning Run", dateLabel: "23 Oct 2026", distanceLabel: "6.8", distanceUnit: "km",
-            durationLabel: "40:39", paceLabel: "5:59 /km", sourceLabel: "RunSmart",
+            durationLabel: "40:39", paceLabel: "5:59 /km", sourceLabel: "CoachRunner",
             insight: "One more run in the bank.", privacyNote: "No location data is included.",
             distanceMeters: 6_800, movingTimeSeconds: 2_439, routePoints: []
         )

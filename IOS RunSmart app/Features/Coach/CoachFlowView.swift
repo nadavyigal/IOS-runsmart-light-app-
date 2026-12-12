@@ -40,7 +40,7 @@ struct CoachFlowView: View {
         HStack(spacing: 12) {
             RunSmartAppBadge(mode: .iconOnly, size: 54, glow: true)
             VStack(alignment: .leading, spacing: 3) {
-                Text("RunSmart Coach")
+                Text("CoachRunner Coach")
                     .font(.headingMD)
                 if coachAssistantActive, !coachAssistantName.isEmpty {
                     Text(CoachAssistantCopy.chatPrivacy(coachName: coachAssistantName))
@@ -137,7 +137,7 @@ struct CoachFlowView: View {
             VStack(spacing: 12) {
                 if messages.isEmpty {
                     ContentCard {
-                        Text(CoachAssistantCopy.apply("No verified coach conversation yet. Ask a question to start a new thread with your current RunSmart context.", assistant: coachAssistantActive))
+                        Text(CoachAssistantCopy.apply("No verified coach conversation yet. Ask a question to start a new thread with your current CoachRunner context.", assistant: coachAssistantActive))
                             .font(.bodyMD)
                             .foregroundStyle(Color.textSecondary)
                             .frame(maxWidth: .infinity, alignment: .leading)

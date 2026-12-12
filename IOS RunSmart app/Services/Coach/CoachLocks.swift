@@ -93,7 +93,7 @@ enum CoachLockNotices {
 
 /// Exact copy from C8.5 AC 6 / AC 7 (spec §C.5 P3–P5) and C8.15 AC 7. Names are bidi-isolated.
 enum CoachLockCopy {
-    static let fallbackCoachName = "Your coach"
+    static let fallbackCoachName = CoachDisplayName.fallback
 
     /// [ASSUMPTION copy; Sally light review]
     static func workoutLocked(coach: String) -> String {
@@ -122,8 +122,7 @@ enum CoachLockCopy {
     }
 
     static func coachName(_ link: CoachLink?) -> String {
-        let name = link?.coachName.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return name.isEmpty ? fallbackCoachName : name
+        CoachDisplayName.display(link?.coachName)
     }
 }
 

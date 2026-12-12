@@ -87,6 +87,18 @@ nonisolated enum CoachV2Analytics {
         /// C8.15: the athlete's skip or move of a coach-set workout reached the server. `action` is "skip"
         /// or "move". Never the workout, date or coach.
         case athleteChangedCoachWorkout(action: String)
+        /// C8.6: the coach tapped Draft plan and the draft started. No properties: never the athlete or inputs.
+        case planDraftRequested
+        /// C8.6: the draft ended. `ok` = a draft was saved; `seconds` from the tap to the answer.
+        case planDraftResult(ok: Bool, seconds: Int)
+        /// C8.7: publish succeeded. Counts only; never the athlete or workout text.
+        case planPublished(weeks: Int, workouts: Int, editsInDraft: Int)
+        /// C8.7: the coach discarded an open draft. No properties.
+        case planDraftDiscarded
+        /// C8.11: one assign call finished. Counts only; never the athletes, date or workout.
+        case coachAssignDone(added: Int, skipped: Int)
+        /// C8.12: a club message was sent. `recipients` is the confirmed active v2 count. Never the text.
+        case broadcastSent(recipients: Int)
 
         var name: String {
             switch self {
@@ -115,6 +127,12 @@ nonisolated enum CoachV2Analytics {
             case .pushOpened: "push_opened"
             case .coachWorkoutSaved: "coach_workout_saved"
             case .athleteChangedCoachWorkout: "athlete_changed_coach_workout"
+            case .planDraftRequested: "plan_draft_requested"
+            case .planDraftResult: "plan_draft_result"
+            case .planPublished: "plan_published"
+            case .planDraftDiscarded: "plan_draft_discarded"
+            case .coachAssignDone: "coach_assign_done"
+            case .broadcastSent: "broadcast_sent"
             }
         }
 
@@ -126,7 +144,7 @@ nonisolated enum CoachV2Analytics {
                 ["reason": .kind(reason)]
             case .coachAthleteSeen(let newCount):
                 ["new_count": .count(newCount)]
-            case .athleteGoalChangeLogged, .coachRemovedAthlete, .athleteLeftCoach:
+            case .athleteGoalChangeLogged, .coachRemovedAthlete, .athleteLeftCoach, .planDraftDiscarded:
                 [:]
             case .consentV2Shown(let surface), .consentV2Acked(let surface), .consentV2LeaveTapped(let surface):
                 ["surface": .kind(surface.rawValue)]
@@ -158,6 +176,16 @@ nonisolated enum CoachV2Analytics {
                 ["action": .kind(action), "source_before": .kind(sourceBefore), "has_steps": .flag(hasSteps)]
             case .athleteChangedCoachWorkout(let action):
                 ["action": .kind(action)]
+            case .planDraftRequested:
+                [:]
+            case .planDraftResult(let ok, let seconds):
+                ["ok": .flag(ok), "seconds": .seconds(seconds)]
+            case .planPublished(let weeks, let workouts, let editsInDraft):
+                ["weeks": .count(weeks), "workouts": .count(workouts), "edits_in_draft": .count(editsInDraft)]
+            case .coachAssignDone(let added, let skipped):
+                ["added": .count(added), "skipped": .count(skipped)]
+            case .broadcastSent(let recipients):
+                ["recipients": .count(recipients)]
             }
         }
     }

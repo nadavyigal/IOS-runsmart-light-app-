@@ -388,12 +388,12 @@ final class CoachConsentCopyTests: XCTestCase {
             "Dana can see:",
             "• Your training plan",
             "• Your runs: distance, time, pace and average heart rate",
-            "• Route maps of runs you record in RunSmart, with the start and end trimmed for privacy",
+            "• Route maps of runs you record in CoachRunner, with the start and end trimmed for privacy",
             "• How hard each run felt (effort 1–10)",
             "• Notes you add to your runs. You can hide any note from Dana.",
             "• Pain or \"something off\" flags you send",
             "Dana can see when you read group messages.",
-            "Not shared: your chats with RunSmart, and health data such as sleep or HRV.",
+            "Not shared: your chats with CoachRunner, and health data such as sleep or HRV.",
             "If you leave, Dana will no longer see your runs. You keep any feedback Dana has already given you. You can leave anytime in Settings.",
         ]
         for line in expectedLines {
@@ -406,7 +406,7 @@ final class CoachConsentCopyTests: XCTestCase {
     func testP8LockSentenceFollowsTheLockFlag() {
         let body = CoachConsentCopy.v2Body(coach: "Dana")
         XCTAssertTrue(body.contains("Dana can also set and change your upcoming workouts."))
-        XCTAssertEqual(body.contains("RunSmart won't change workouts Dana sets."),
+        XCTAssertEqual(body.contains("CoachRunner won't change workouts Dana sets."),
                        LeaveCoachCopy.coachWorkoutLocksEnabled)
     }
 
@@ -447,7 +447,7 @@ final class CoachConsentCopyTests: XCTestCase {
         • Dana's name and notes are removed from your plan.
 
         What stays:
-        • Your plan, which RunSmart keeps adapting.
+        • Your plan, which CoachRunner keeps adapting.
         • Your run history.
         • Feedback Dana has already given you. You can still read it on the runs it was written for.
 

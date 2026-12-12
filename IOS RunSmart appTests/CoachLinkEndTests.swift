@@ -60,9 +60,9 @@ final class CoachLinkEndTests: XCTestCase {
 
     func testAthleteNoticeIsTheSpecLine() {
         XCTAssertEqual(plain(CoachRemovalCopy.notice(coach: "Dana")),
-                       "You're no longer coached by Dana. Your plan stays and RunSmart keeps adapting it.")
+                       "You're no longer coached by Dana. Your plan stays and CoachRunner keeps adapting it.")
         XCTAssertEqual(CoachRemovalCopy.notice(coach: "דנה"),
-                       "You're no longer coached by \u{2068}דנה\u{2069}. Your plan stays and RunSmart keeps adapting it.")
+                       "You're no longer coached by \u{2068}דנה\u{2069}. Your plan stays and CoachRunner keeps adapting it.")
     }
 
     func testRemoveSheetListsTheEffects() {
@@ -74,7 +74,7 @@ final class CoachLinkEndTests: XCTestCase {
             "• You won't see Bea's plan, runs or maps.",
             "• You won't see Bea's effort, notes or flags.",
             "• You can't review Bea's runs, send feedback or change their workouts.",
-            "• Bea's plan, which RunSmart keeps adapting.",
+            "• Bea's plan, which CoachRunner keeps adapting.",
             "• Feedback you already gave. Bea can still read it.",
             "Bea sees one line in the app. No notification is sent.",
             "Bea can join you again with your code."

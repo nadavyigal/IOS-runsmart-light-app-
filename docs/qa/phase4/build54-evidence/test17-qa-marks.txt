@@ -1,0 +1,16 @@
+294:2026-12-09 10:22:25.261960+0200 Build54QAUITests-Runner[3094:316740] QA[1] Pass: Athlete signed in; main tabs visible
+295:QA[1] Pass: Athlete signed in; main tabs visible
+793:2026-12-09 10:23:11.956759+0200 Build54QAUITests-Runner[3094:316740] QA[2] Pass: Plan already present on Today (empty CTA not expected after prior generate)
+794:QA[2] Pass: Plan already present on Today (empty CTA not expected after prior generate)
+1249:2026-12-09 10:23:53.107352+0200 Build54QAUITests-Runner[3094:316740] QA[3] Pass: Plan already generated; Today shows workout/content
+1250:QA[3] Pass: Plan already generated; Today shows workout/content
+2679:2026-12-09 10:26:38.615809+0200 Build54QAUITests-Runner[3094:316740] QA[4] Fail: Plan workout save / day-taken failed
+2680:QA[4] Fail: Plan workout save / day-taken failed
+8228:2026-12-09 10:35:51.050874+0200 Build54QAUITests-Runner[3094:316740] QA[5] Fail: Coach sign-in failed (password field empty or auth error)
+8229:QA[5] Fail: Coach sign-in failed (password field empty or auth error)
+9552:2026-12-09 10:38:30.196054+0200 Build54QAUITests-Runner[3094:316740] QA[6] Fail: Missing day-taken or save failed
+9553:QA[6] Fail: Missing day-taken or save failed
+10470:2026-12-09 10:40:31.299188+0200 Build54QAUITests-Runner[3094:316740] QA[7] Fail: For picker missing
+10471:QA[7] Fail: For picker missing
+10826:2026-12-09 10:41:00.657258+0200 Build54QAUITests-Runner[3094:316740] QA[8] Pass: Run+Report OK; still signed in after background
+10827:QA[8] Pass: Run+Report OK; still signed in after background

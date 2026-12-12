@@ -268,7 +268,66 @@ Warning carried from v1.3 §3.7: once athletes have coach-published workouts, dr
 7. **Account deletion:** an athlete's delete works as before: `delete_account` deletes `plans` with the service role, which the trigger allows, and FK cascades pass. A coach's delete removes their links (in `purge_coach_data_for_deleted_account`, or by FK cascade from `coach_profiles`); the `coach_links_release_locks_on_delete` trigger then unlocks each athlete's future rows and clears `coach_published`, and `plans.coach_id` becomes null (ON DELETE SET NULL, let through by the trigger). A row left locked with `coach_id` null by a coach deleted before M6b is unlocked when that athlete's link ends.
 8. **Verified:** on a throwaway local Postgres (supabase/postgres 17.6.1.158), 2026-11-27: the migration applied twice on top of M6a, then `coach_plan_locks.sql`, `kill_switch.sql`, `coach_link_end_after_m6b.sql` (C7.11 parity) and `coach_workout_locks.sql` passed; the rollback left 0 M6b triggers and functions, both `plans` columns, the M5b `end_coach_link` and the Story 1.8 `replace_group_training_plan` with their grants; `coach_link_end.sql` passed after the rollback; the migration then re-applied cleanly and the parity suite passed again; the M6b then M6a rollbacks ran in order and `coach_link_end.sql` still passed. Two-connection `supabase/tests/coach_plan_locks_race.sh` (manual) passed 7/7: the athlete RPCs and `leave_coach` / `coach_remove_athlete` wait at the coach's `auth.users` row before locking a plan or workout, a coach account delete and a plan replacement finish in either order without a deadlock, and a racing skip retry returns `duplicate`.
 
-### Batches D, E, F and M10
+### Own-workout add (outside the batches, 2026-12-07)
+
+| File | Story | Rollback file | Status |
+|---|---|---|---|
+| `20261207120000_athlete_add_own_workout.sql` | P4.6 follow-up (#294 review), not phase 4 | `supabase/rollback/20261207120000_athlete_add_own_workout.sql` | **applied to production 2026-12-08** on founder yes (dxqglotcyirxzyqaxqln; ledger `20261207120000`) |
+
+#### `20261207120000_athlete_add_own_workout.sql`
+
+1. **Flag to flip first:** none. The function writes only the caller's own active plan and is not behind `coach_v2`. A runner with no coach uses it too.
+2. **Safe with the flag off:** yes; nothing reads the flag. Its rows are ordinary unlocked AI workouts.
+3. **Rollback file:** `supabase/rollback/20261207120000_athlete_add_own_workout.sql`. It drops the function. Every row it wrote stays. Batch C is not touched.
+4. **When not to roll back:** no dependency; nothing else calls it. Rolling it back only brings the two-request client path back (not atomic against a coach write on the same day).
+5. **After the rollback, the app:** gets PGRST202 from `athlete_add_own_workout` and falls back to the P4.6 client path silently. Older builds see no change.
+6. **Account deletion:** no new data. Rows go with `workouts` as before.
+7. **Verified:** not run locally (no Docker daemon on the writing machine on 2026-12-07). CI runs `athlete_add_own_workout` and `athlete_add_own_workout_race` on a throwaway database (the migration applied twice first).
+
+### Batch D (R4: AI drafts and publish)
+
+| File | Story | Rollback file | Status |
+|---|---|---|---|
+| `20261209150000_coach_plan_versions.sql` (M7) | C8.6 (and the C8.7 publish contract) | `supabase/rollback/20261209150000_coach_plan_versions.sql` | applied 2026-12-10 (prod 20261210111522) |
+| `20261209160000_coach_plan_review_publish.sql` (M7b) | C8.7 | `supabase/rollback/20261209160000_coach_plan_review_publish.sql` | written, not applied |
+
+#### `20261209150000_coach_plan_versions.sql`
+
+1. **Flag to flip first:** `coach_v2_ai` to false. `coach_save_ai_plan_draft` then raises `ai_paused` and writes nothing; existing drafts stay and can still be reviewed, discarded and published. To stop publish too, flip `coach_v2`: save, publish and `coach_get_plan_version` raise `v2_unavailable`, and `coach_get_open_draft` returns null. To stop new AI drafts without the pause copy, set the cap to 0: `update public.runtime_settings set value = 0, updated_at = now() where key = 'coach_ai_draft_daily_cap';` (default 5; the same line changes it).
+2. **Safe with the flag off:** yes. Drafts are invisible to athletes either way (INV-1: no athlete policy, no client grant on the version workouts). Published plans stay locked by the M6 triggers, which do not read the flags.
+3. **Rollback file:** `supabase/rollback/20261209150000_coach_plan_versions.sql`. Roll it back **before** M6b's. It drops the seven M7 functions and the `coach_plan_versions_select_own` policy and client grant, and restores `end_coach_link` to its M6b body and `purge_coach_data_for_deleted_account` to its C7.7 body. It keeps `coach_plan_versions`, `coach_plan_version_workouts`, `runtime_settings` and `coach_ai_draft_usage` with their rows, their indexes, and the `workouts.published_version_id` foreign key. Re-applying the migration changes none of them.
+4. **When not to roll back:** while coaches rely on drafts. After the rollback, ending a link no longer deletes that coach's drafts (D14 / PRD FR-5). They stay unreadable by any client, and the rollback file has the owner-only `delete` that removes drafts whose link has ended. Published plans are not affected: they live in `plans` and `workouts` and stay locked (M6b).
+5. **After the rollback, the app:** v2 coach screens get "function not found" on drafting, opening a draft and publishing. Athletes see no change, because they read only `plans` and `workouts`. 1.2.6 apps see no change.
+6. **Account deletion:** `purge_coach_data_for_deleted_account` (called by `delete_account`) deletes every version where the user is the coach or the athlete (their workouts cascade) and the user's AI draft counter. Workouts that pointed at a deleted version keep their rows with `published_version_id` null (ON DELETE SET NULL, which M6a's trigger lets through as a referential action). After a rollback, the user columns still cascade from `auth.users`, which `delete_account` deletes last.
+7. **Verified:** on a throwaway local Postgres (supabase/postgres 17.6.1.158), 2026-12-09. The migration applied twice on top of Batch C, `20261203120000` and `20261207120000`. Then `coach_plan_versions.sql`, `coach_link_end_after_m7.sql` (C7.11 parity with the drafts tables) and `coach_plan_locks.sql` passed. `coach_link_end.sql` and `coach_link_end_after_m6b.sql` still pass without M7. The rollback ran, `coach_link_end_after_m6b.sql` passed on the restored M6b `end_coach_link`, the migration re-applied cleanly and `coach_link_end_after_m7.sql` passed again. Mutation checks: an `end_coach_link` without the draft delete fails both suites (AC9), and a save that rewrites one athlete workout fails INV-2. Not run: a two-connection race suite for save / publish / link end (the lock order is documented in the migration header).
+
+### Batch E (clubs and broadcasts)
+
+| File | Story | Rollback file | Status |
+|---|---|---|---|
+| `20261209140000_coach_groups.sql` (M11) | C8.14 | `supabase/rollback/20261209140000_coach_groups.sql` | written (C8.14 PR); not applied |
+| `20261209155000_coach_broadcasts.sql` (M9) | C8.12 | `supabase/rollback/20261209155000_coach_broadcasts.sql` | applied 2026-12-10 (prod 20261210121317) |
+
+#### M11: `20261209140000_coach_groups.sql`
+
+1. **Flag to flip first:** none required. Clubs are not behind `coach_v2`, but roster v2 features still respect the flag as today.
+2. **Safe with the flag off:** yes. `coach_groups` rows stay; legacy Plan Mode RPCs are replaced but mirrored from the default club. Apps without the clubs UI keep using Story 1.7 paths when M11 is not applied.
+3. **Rollback file:** `supabase/rollback/20261209140000_coach_groups.sql`. Restores Story 1.7 / 1.8 / M5a function bodies, drops club RPCs, reinstates one-active-invite-per-coach (deactivating extra club invites first). Keeps `coach_groups`, `group_id` columns and values.
+4. **When not to roll back:** while M9 (`coach_broadcasts`, C8.12) is applied — it reads `coach_groups` and link `group_id`. Roll M9 back first.
+5. **After the rollback, the app:** club screens fail load; join consent drops the club line; Plan Mode locks again at the RPC. Default-club invite through Story 1.7 keeps working.
+6. **Verified:** CI runs `supabase/tests/coach_groups.sql` on a throwaway database (migration applied twice, then test).
+
+#### M9: `20261209155000_coach_broadcasts.sql`
+
+1. **Flag to flip first:** none required to apply the file. Pushes still need `coach_v2` and `coach_v2_push`, the same as other coach notifications.
+2. **Safe with the flag off:** yes. The tables stay. Clients that call the RPCs before the file is applied get "function not found" and show no messages.
+3. **Rollback file:** `supabase/rollback/20261209155000_coach_broadcasts.sql`. Restores C7.7's `purge_coach_data_for_deleted_account` and drops the broadcast RPCs. Keeps `coach_broadcasts`, `coach_broadcast_reads` and their rows.
+4. **When not to roll back:** no later migration depends on it yet. Roll this file back before rolling back M11.
+5. **After the rollback, the app:** the composer and the athlete lists get "function not found" and show nothing. A message already on the phone stays until the next refresh.
+6. **Account deletion:** the migration's purge deletes the athlete's reads and the coach's messages. After rollback, deleting a coach still removes messages through the `coach_profiles` cascade, and deleting an athlete still removes their reads when `auth.users` goes.
+7. **Verified:** CI runs `supabase/tests/coach_broadcasts.sql` on a throwaway database (migration applied twice, then test). Not applied to production or staging.
+
+### Batches D, F and M10
 
 Rows are added when Nadav picks those stories after TF-2.
 

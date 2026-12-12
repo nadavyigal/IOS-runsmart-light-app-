@@ -1,5 +1,4 @@
-Share your run with new Story and Feed images or a short route video, with a direct link to RunSmart on the App Store. Maps stay off until you choose to include them, and route endpoints are trimmed for privacy.
+RunSmart is now CoachRunner. Your account, plan and run history stay the same.
 
-Save a route once and compare repeat runs with your previous run, personal best, average pace and trend. Saved run reports now show maps and comparisons, including earlier matching runs.
-
-This update also improves reliability for signed-in coaching requests.
+- The CoachRunner name now shows across the app, including the source label on your run reports.
+- Bug fixes and reliability improvements.

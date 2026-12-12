@@ -118,14 +118,14 @@ final class CoachWorkoutEditTests: XCTestCase {
     }
 
     func testEditKeepsAnUnknownMenuTypeAndOffersIt() {
-        let workout = row(1, type: "hill", distance: 6)
+        let workout = row(1, type: "fartlek", distance: 6)
         let model = CoachWorkoutEditorModel(athleteID: athleteID, athleteName: "Yoni",
                                             edit: CoachWorkoutEditTarget(workout: workout, reload: { nil }),
                                             today: today, calendar: calendar, service: MockCoachWorkoutService(),
                                             coachID: { [coachID] in coachID })
-        XCTAssertEqual(model.draft.kind, .hill)
-        XCTAssertTrue(model.kinds.contains(.hill))
-        XCTAssertFalse(CoachWorkoutKind.menu.contains(.hill))
+        XCTAssertEqual(model.draft.kind, .fartlek)
+        XCTAssertTrue(model.kinds.contains(.fartlek))
+        XCTAssertFalse(CoachWorkoutKind.menu.contains(.fartlek))
     }
 
     func testUpdateKeepsStepsOnlyWhileTypeAndTargetAreUnchanged() {
@@ -159,7 +159,7 @@ final class CoachWorkoutEditTests: XCTestCase {
         let workout = row(2, revision: 4)
         let model = editor(workout, service: service)
         XCTAssertTrue(model.showsTakeOverLine)
-        XCTAssertEqual(CoachWorkoutCopy.takesOverAI, "Saving makes this your workout. \u{2068}RunSmart\u{2069} won't change it.")
+        XCTAssertEqual(CoachWorkoutCopy.takesOverAI, "Saving makes this your workout. \u{2068}CoachRunner\u{2069} won't change it.")
         XCTAssertTrue(model.title.hasPrefix("Edit "))
         model.draft.distanceText = "6"
         let result = await model.save()

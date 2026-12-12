@@ -118,10 +118,10 @@ struct PostRunLearningCardModel: Hashable {
         matchedBenchmark: Bool
     ) -> String {
         guard let run else {
-            return "RunSmart saved the activity draft, but no final run data was available."
+            return "CoachRunner saved the activity draft, but no final run data was available."
         }
 
-        let source = run.source.rawValue
+        let source = run.source.displayName
         if isShort {
             return "\(source) saved a short \(String(format: "%.1f", distanceKm)) km activity."
         }
@@ -346,7 +346,7 @@ struct PostRunLearningCard<Footer: View>: View {
                         .foregroundStyle(Color.accentPrimary)
                     Spacer()
                     StatusChip(
-                        text: coachAssistantActive ? "RunSmart" : (debrief.source != .fallback ? "AI" : "Coach"),
+                        text: coachAssistantActive ? "CoachRunner" : (debrief.source != .fallback ? "AI" : "Coach"),
                         tint: debrief.source != .fallback ? .accentPrimary : .textSecondary
                     )
                 }

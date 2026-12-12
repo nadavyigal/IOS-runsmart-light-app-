@@ -93,6 +93,24 @@ final class CoachPresenceTests: XCTestCase {
         XCTAssertEqual(PlanCoachHeader.make(coach: gate.coach, planMode: .group, goal: "Half marathon")?.coachName, "Dana")
     }
 
+    func testBlankCoachNameUsesFallbackInTodayAndPlan() throws {
+        for name in ["", "  \n\t"] {
+            let blank = CoachLink(id: UUID(), coachID: coachID, coachName: name, consentedAt: linkedAt)
+            let today = try XCTUnwrap(layer(blank, []))
+            XCTAssertEqual(today.coachName, "Your coach")
+            XCTAssertEqual(CoachPresenceCopy.coachedBy(today.coachName), "Coached by your coach")
+            XCTAssertEqual(CoachPresenceCopy.groupTitleNoGoal(today.coachName), "Your coach's plan")
+
+            let group = try XCTUnwrap(PlanCoachHeader.make(coach: blank, planMode: .group, goal: nil))
+            XCTAssertEqual(group.coachName, "Your coach")
+            XCTAssertEqual(group.titleText, "Your coach's plan")
+
+            let individual = try XCTUnwrap(PlanCoachHeader.make(coach: blank, planMode: .individual, goal: nil))
+            XCTAssertEqual(individual.titleText, "Your coach's plan for you")
+            XCTAssertEqual(individual.sublineText, "CoachRunner builds it, your coach supervises it")
+        }
+    }
+
     func testNothingRendersWhenUnlinked() {
         let (gate, stub) = presence(mode: .group)
         gate.apply(nil)
@@ -182,7 +200,7 @@ final class CoachPresenceTests: XCTestCase {
         await individual.waitForPlanMode()
         let individualHeader = PlanCoachHeader.make(coach: individual.coach, planMode: individual.planMode, goal: "10K")
         XCTAssertEqual(individualHeader?.titleText, "Dana's plan for you")
-        XCTAssertEqual(individualHeader?.sublineText, "RunSmart builds it, Dana supervises it")
+        XCTAssertEqual(individualHeader?.sublineText, "CoachRunner builds it, Dana supervises it")
     }
 
     func testGroupWithoutAGoalAndUnknownModeFallBack() {

@@ -9,13 +9,13 @@ enum RunShareExportFiles {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("RunSmartShares", isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         try? removeExpired(in: folder, now: Date())
-        return folder.appendingPathComponent("RunSmart-\(UUID().uuidString).\(suffix)")
+        return folder.appendingPathComponent("CoachRunner-\(UUID().uuidString).\(suffix)")
     }
 
     static func removeExpired(in folder: URL, now: Date) throws {
         let keys: Set<URLResourceKey> = [.contentModificationDateKey, .isRegularFileKey, .isSymbolicLinkKey]
         for file in try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: Array(keys)) {
-            guard file.lastPathComponent.hasPrefix("RunSmart-"), ["png", "mp4"].contains(file.pathExtension) else { continue }
+            guard file.lastPathComponent.hasPrefix("CoachRunner-"), ["png", "mp4"].contains(file.pathExtension) else { continue }
             let values = try file.resourceValues(forKeys: keys)
             guard values.isRegularFile == true, values.isSymbolicLink != true,
                   let date = values.contentModificationDate, now.timeIntervalSince(date) > maximumAge else { continue }

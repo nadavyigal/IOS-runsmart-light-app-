@@ -24,7 +24,7 @@ final class RunLiveActivityActionRouter {
 
 struct PauseRunLiveActivityIntent: LiveActivityIntent {
     static var title: LocalizedStringResource = "Pause or Resume Run"
-    static var description = IntentDescription("Toggles pause during a RunSmart recording.")
+    static var description = IntentDescription("Toggles pause during a CoachRunner recording.")
 
     @MainActor
     func perform() async throws -> some IntentResult {
@@ -35,7 +35,7 @@ struct PauseRunLiveActivityIntent: LiveActivityIntent {
 
 struct FinishRunLiveActivityIntent: LiveActivityIntent {
     static var title: LocalizedStringResource = "Finish Run"
-    static var description = IntentDescription("Opens RunSmart to finish and save the current run.")
+    static var description = IntentDescription("Opens CoachRunner to finish and save the current run.")
     static var openAppWhenRun: Bool = true
 
     @MainActor

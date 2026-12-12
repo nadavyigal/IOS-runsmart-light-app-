@@ -67,7 +67,7 @@ final class StravaTests: XCTestCase {
         XCTAssertTrue(gpx.contains(#"<trkpt lat="32.0000000" lon="34.7800000"><ele>12.3</ele><time>2027-01-15T08:00:00Z</time></trkpt>"#), gpx)
         XCTAssertTrue(gpx.contains("<type>running</type>"))
         XCTAssertTrue(gpx.hasPrefix(#"<?xml version="1.0" encoding="UTF-8"?>"#))
-        XCTAssertTrue(gpx.contains(#"<gpx version="1.1" creator="RunSmart" xmlns="http://www.topografix.com/GPX/1/1">"#))
+        XCTAssertTrue(gpx.contains(#"<gpx version="1.1" creator="CoachRunner" xmlns="http://www.topografix.com/GPX/1/1">"#))
     }
 
     func testGPXLeavesOutElevationWhenNotRecorded() {
@@ -344,7 +344,7 @@ final class StravaTests: XCTestCase {
         XCTAssertEqual(service.connectedAthleteName, "Dana R")
         XCTAssertEqual(store.load()?.accessToken, "a")
         XCTAssertEqual(String(decoding: transport.requests[0].httpBody ?? Data(), as: UTF8.self), #"{"action":"exchange","code":"CODE"}"#)
-        XCTAssertEqual(store.load()?.ownerUserID, "user-1", "the tokens are tied to the RunSmart user who connected")
+        XCTAssertEqual(store.load()?.ownerUserID, "user-1", "the tokens are tied to the CoachRunner user who connected")
     }
 
     func testConnectWithoutASupabaseSessionDoesNotOpenStrava() async {
@@ -360,7 +360,7 @@ final class StravaTests: XCTestCase {
         await service.connect()
         XCTAssertFalse(service.isConnected)
         XCTAssertEqual(authorizer.calls, 0)
-        XCTAssertEqual(service.lastMessage, "Sign in to RunSmart to connect Strava.")
+        XCTAssertEqual(service.lastMessage, "Sign in to CoachRunner to connect Strava.")
     }
 
     // MARK: Client upload

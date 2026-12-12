@@ -139,7 +139,7 @@ struct MyCoachView: View {
         guard note.isRunNote else {
             router.planFocusDate = note.weekStartDate(calendar: .current)
             router.activeSheet = nil
-            router.selectedTab = .plan
+            router.showMyPlan()
             return
         }
         openTask?.cancel()
@@ -193,6 +193,7 @@ struct MyCoachView: View {
                 }
             }
             feedbackList(link)
+            AthleteBroadcastToday(coachName: link.coachName, showsEmpty: true)
 
             // C7.14: only a linked v2 athlete has coach notifications. v2 off, or a link without v2, shows no row.
             if leaveIncludesV2Lines {

@@ -77,7 +77,7 @@ final class CoachAssistantTests: XCTestCase {
             XCTAssertEqual(CoachAssistantCopy.apply(swap.solo, assistant: true), swap.linked, swap.id)
             XCTAssertFalse(swap.linked.localizedCaseInsensitiveContains("your coach"), swap.id)
             XCTAssertFalse(swap.linked.localizedCaseInsensitiveContains("ai coach"), swap.id)
-            XCTAssertTrue(swap.linked.localizedCaseInsensitiveContains("runsmart"), swap.id)
+            XCTAssertTrue(swap.linked.localizedCaseInsensitiveContains("coachrunner"), swap.id)
         }
         for human in CoachAssistantCopy.humanCoachStrings {
             XCTAssertNil(CoachAssistantCopy.swaps.first { $0.solo == human })
@@ -85,7 +85,7 @@ final class CoachAssistantTests: XCTestCase {
         }
         XCTAssertEqual(CoachConsentCopy.invalidCode, "That code doesn't work. Check it with your coach.")
         XCTAssertEqual(CoachAssistantCopy.chatPrivacy(coachName: "Dana"), "Private to you. Dana can't see this chat.")
-        XCTAssertEqual(CoachAssistantCopy.debriefPrivacy, "RunSmart's notes · private to you")
+        XCTAssertEqual(CoachAssistantCopy.debriefPrivacy, "CoachRunner's notes · private to you")
     }
 
     private final class FakeLockProvider: CoachLockProvider {
