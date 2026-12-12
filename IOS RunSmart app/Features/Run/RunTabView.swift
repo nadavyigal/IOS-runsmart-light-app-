@@ -497,11 +497,29 @@ struct RunTabView: View {
     /// processing as any finished run, without taking over the screen the new run is using.
     private static func processRecoveredRunSilently(_ run: RecordedRun, services: any RunSmartServiceProviding) {
         NotificationCenter.default.post(name: .runSmartRunsDidChange, object: nil)
-        Task {
-            // Silent: no Health permission sheet while a new run is starting, and no summary to wait for.
+        processRecovery(store: .shared) {
             await services.saveToHealth(run, allowPermissionPrompt: false)
+        } process: {
             _ = await services.processCompletedActivity(run, trigger: .recovered)
+        } upload: {
             await StravaUploadCoordinator.shared.autoUploadIfEnabled(run)
+        }
+    }
+
+    @discardableResult
+    static func processRecovery(
+        store: RunSmartLocalStore,
+        export: @escaping () async -> Void,
+        process: @escaping () async -> Void,
+        upload: @escaping () async -> Void
+    ) -> Task<Void, Never> {
+        store.taskWithAccountPinned {
+            guard store.pinnedAccountIsCurrent else { return }
+            await export()
+            guard store.pinnedAccountIsCurrent else { return }
+            await process()
+            guard store.pinnedAccountIsCurrent else { return }
+            await upload()
         }
     }
 

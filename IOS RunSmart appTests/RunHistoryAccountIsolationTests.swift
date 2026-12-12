@@ -194,6 +194,135 @@ final class RunHistoryAccountIsolationTests: XCTestCase {
                        "B's next Health sync must not replay all history")
     }
 
+    // MARK: - Device operations suspended across a session change
+
+    private nonisolated func connected(_ provider: String) -> ConnectedDeviceStatus {
+        ConnectedDeviceStatus(provider: provider, state: .connected, lastSuccessfulSync: nil,
+                              permissions: [], message: "A connected")
+    }
+
+    private func switchToB() async {
+        await Task.yield()
+        signedIn = accountB
+    }
+
+    private func assertStatusOnlyForA(_ provider: String) {
+        XCTAssertEqual(signedIn, accountB)
+        XCTAssertEqual(store.loadDeviceStatuses().first { $0.provider == provider }?.state, .disconnected)
+        signedIn = accountA
+        XCTAssertEqual(store.loadDeviceStatuses().first { $0.provider == provider }, connected(provider))
+    }
+
+    func testGarminConnectKeepsStatusWithStartingAccount() async {
+        signedIn = accountA
+        var devices = ProductionRunSmartServices.DeviceOperations()
+        devices.connectGarmin = {
+            await self.switchToB()
+            return self.connected("Garmin Connect")
+        }
+        _ = await ProductionRunSmartServices(store: store, devices: devices).connect(provider: "Garmin Connect")
+        assertStatusOnlyForA("Garmin Connect")
+    }
+
+    func testGarminSyncKeepsRunReviewAndStatusWithStartingAccount() async {
+        signedIn = accountA
+        var run = makeRun()
+        run.source = .garmin
+        run.providerActivityID = "garmin-isolation"
+        var devices = ProductionRunSmartServices.DeviceOperations()
+        devices.syncGarmin = { [run] in
+            await self.switchToB()
+            return GarminSyncResult(status: self.connected("Garmin Connect"), runs: [run])
+        }
+        _ = await ProductionRunSmartServices(store: store, devices: devices).syncNow(provider: "Garmin Connect")
+        XCTAssertTrue(store.loadRuns().isEmpty)
+        XCTAssertNil(store.firstSyncReview(provider: .garmin))
+        assertStatusOnlyForA("Garmin Connect")
+        XCTAssertEqual(store.loadRuns().map(\.id), [run.id])
+        XCTAssertNotNil(store.firstSyncReview(provider: .garmin))
+    }
+
+    func testHealthAccessKeepsPermissionResultWithStartingAccount() async {
+        signedIn = accountA
+        var devices = ProductionRunSmartServices.DeviceOperations()
+        devices.requestAccess = {
+            await self.switchToB()
+            return self.connected("HealthKit")
+        }
+        _ = await ProductionRunSmartServices(store: store, devices: devices).requestHealthAccess()
+        assertStatusOnlyForA("HealthKit")
+    }
+
+    func testHealthConnectKeepsImportOnPermissionRequestAccount() async {
+        signedIn = accountA
+        var devices = ProductionRunSmartServices.DeviceOperations()
+        devices.requestAccess = {
+            await self.switchToB()
+            return self.connected("HealthKit")
+        }
+        devices.importHealth = { _ in
+            HealthKitImportResult(status: self.connected("HealthKit"), runs: [], wellness: nil, skippedDuplicates: 0)
+        }
+        _ = await ProductionRunSmartServices(store: store, devices: devices).connect(provider: "HealthKit")
+        XCTAssertNil(store.firstSyncReview(provider: .healthKit))
+        assertStatusOnlyForA("HealthKit")
+        XCTAssertNotNil(store.firstSyncReview(provider: .healthKit))
+    }
+
+    func testHealthSyncKeepsStagedRunReviewAndStatusWithStartingAccount() async {
+        signedIn = accountA
+        var run = makeRun()
+        run.source = .healthKit
+        var devices = ProductionRunSmartServices.DeviceOperations()
+        devices.importHealth = { [run] local in
+            await self.switchToB()
+            local.stageHealthImport(run)
+            return HealthKitImportResult(status: self.connected("HealthKit"), runs: [run], wellness: nil, skippedDuplicates: 0)
+        }
+        _ = await ProductionRunSmartServices(store: store, devices: devices).syncHealthData()
+        XCTAssertTrue(store.loadRuns().isEmpty)
+        XCTAssertNil(store.firstSyncReview(provider: .healthKit))
+        assertStatusOnlyForA("HealthKit")
+        XCTAssertEqual(store.loadRuns().map(\.id), [run.id])
+        XCTAssertNotNil(store.firstSyncReview(provider: .healthKit))
+    }
+
+    @MainActor
+    func testRecoveredRunStopsBeforeProcessingUnderAnotherAccount() async {
+        signedIn = accountA
+        let run = makeRun()
+        store.saveRun(run)
+        await RunTabView.processRecovery(store: store) {
+            await self.switchToB()
+        } process: {
+            XCTFail("Processing would reinsert A's run under B")
+        } upload: {
+            XCTFail("B must not upload A's run")
+        }.value
+        XCTAssertEqual(signedIn, accountB)
+        XCTAssertTrue(store.loadRuns().isEmpty)
+        signedIn = accountA
+        XCTAssertEqual(store.loadRuns().map(\.id), [run.id])
+    }
+
+    @MainActor
+    func testRecoveryKeepsInFlightWritesWithAAndSkipsUploadForB() async {
+        signedIn = accountA
+        let run = makeRun()
+        await RunTabView.processRecovery(store: store) {
+            await Task.yield()
+        } process: {
+            await self.switchToB()
+            self.store.saveRun(run)
+        } upload: {
+            XCTFail("B must not upload A's run")
+        }.value
+        XCTAssertEqual(signedIn, accountB)
+        XCTAssertTrue(store.loadRuns().isEmpty)
+        signedIn = accountA
+        XCTAssertEqual(store.loadRuns().map(\.id), [run.id])
+    }
+
     // MARK: - Helpers
 
     private func writeLegacyRuns(_ runs: [RecordedRun]) throws {

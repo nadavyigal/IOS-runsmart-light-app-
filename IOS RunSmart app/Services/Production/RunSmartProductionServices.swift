@@ -73,6 +73,18 @@ final class RunSmartLocalStore {
         return try await Self.$operationScope.withValue(currentScope) { try await operation() }
     }
 
+    /// Capture the owner before scheduling work that might start after a session change.
+    @MainActor
+    func taskWithAccountPinned(_ operation: @escaping @MainActor () async -> Void) -> Task<Void, Never> {
+        Self.$operationScope.withValue(scope) {
+            Task { await operation() }
+        }
+    }
+
+    /// A recovered run is already saved. Avoid starting remote work for a different
+    /// account if the session changed during the Health export.
+    var pinnedAccountIsCurrent: Bool { scope == currentScope }
+
     /// Where `key` is stored for `scope`: `runsmart.runs` becomes `runsmart.account.<user id>.runs`.
     static func scopedKey(_ key: String, scope: String) -> String {
         "runsmart.account.\(scope).\(key.dropFirst("runsmart.".count))"
@@ -1656,9 +1668,22 @@ extension HealthSyncing {
 }
 
 struct ProductionRunSmartServices: RunSmartServiceProviding, RouteProviding, DeviceSyncing, HealthSyncing {
-    private let store = RunSmartLocalStore.shared
-    private let garmin = GarminGatewayClient()
-    private let health = HealthKitSyncService()
+    struct DeviceOperations {
+        var connectGarmin = GarminGatewayClient().startConnect
+        var syncGarmin = GarminGatewayClient().syncActivities
+        var requestAccess = HealthKitSyncService().requestAccess
+        var importHealth: (RunSmartLocalStore) async -> HealthKitImportResult = {
+            await HealthKitSyncService().importHealthData(localStore: $0)
+        }
+    }
+
+    private let store: RunSmartLocalStore
+    private let devices: DeviceOperations
+
+    init(store: RunSmartLocalStore = .shared, devices: DeviceOperations = DeviceOperations()) {
+        self.store = store
+        self.devices = devices
+    }
 
     func todayRecommendation() async -> TodayRecommendation {
         let profile = store.loadOnboardingProfile() ?? .empty
@@ -2002,47 +2027,51 @@ struct ProductionRunSmartServices: RunSmartServiceProviding, RouteProviding, Dev
     }
 
     func connect(provider: String) async -> ConnectedDeviceStatus {
-        if provider == "Garmin Connect" {
-            let status = await garmin.startConnect()
+        await store.withAccountPinned {
+            if provider == "Garmin Connect" {
+                let status = await devices.connectGarmin()
+                store.saveDeviceStatus(status)
+                return status
+            }
+            if provider == "HealthKit" {
+                let status = await requestHealthAccess()
+                guard status.state == .connected else { return status }
+                return await syncHealthData()
+            }
+            let status = ConnectedDeviceStatus(provider: provider, state: .error, lastSuccessfulSync: nil, permissions: [], message: "Unsupported provider.")
             store.saveDeviceStatus(status)
             return status
         }
-        if provider == "HealthKit" {
-            let status = await requestHealthAccess()
-            guard status.state == .connected else { return status }
-            return await syncHealthData()
-        }
-        let status = ConnectedDeviceStatus(provider: provider, state: .error, lastSuccessfulSync: nil, permissions: [], message: "Unsupported provider.")
-        store.saveDeviceStatus(status)
-        return status
     }
 
     func syncNow(provider: String) async -> ConnectedDeviceStatus {
-        if provider == "Garmin Connect" {
-            let result = await garmin.syncActivities()
-            let existingIDs = Set(store.loadRuns().compactMap(\.providerActivityID))
-            let newRuns = result.runs
-                .sorted { $0.startedAt > $1.startedAt }
-                .filter { run in
-                    guard let pid = run.providerActivityID else { return true }
-                    return !existingIDs.contains(pid)
+        await store.withAccountPinned {
+            if provider == "Garmin Connect" {
+                let result = await devices.syncGarmin()
+                let existingIDs = Set(store.loadRuns().compactMap(\.providerActivityID))
+                let newRuns = result.runs
+                    .sorted { $0.startedAt > $1.startedAt }
+                    .filter { run in
+                        guard let pid = run.providerActivityID else { return true }
+                        return !existingIDs.contains(pid)
+                    }
+                for run in newRuns {
+                    _ = await processCompletedActivity(run)
                 }
-            for run in newRuns {
-                _ = await processCompletedActivity(run)
+                store.saveDeviceStatus(result.status)
+                saveFirstSyncReviewIfNeeded(
+                    provider: .garmin,
+                    status: result.status,
+                    importedRuns: newRuns,
+                    skippedDuplicateCount: max(0, result.runs.count - newRuns.count)
+                )
+                return result.status
             }
-            store.saveDeviceStatus(result.status)
-            saveFirstSyncReviewIfNeeded(
-                provider: .garmin,
-                status: result.status,
-                importedRuns: newRuns,
-                skippedDuplicateCount: max(0, result.runs.count - newRuns.count)
-            )
-            return result.status
+            if provider == "HealthKit" {
+                return await syncHealthData()
+            }
+            return ConnectedDeviceStatus(provider: provider, state: .error, lastSuccessfulSync: nil, permissions: [], message: "Unsupported provider.")
         }
-        if provider == "HealthKit" {
-            return await syncHealthData()
-        }
-        return ConnectedDeviceStatus(provider: provider, state: .error, lastSuccessfulSync: nil, permissions: [], message: "Unsupported provider.")
     }
 
     func disconnect(provider: String) async -> ConnectedDeviceStatus {
@@ -2052,37 +2081,41 @@ struct ProductionRunSmartServices: RunSmartServiceProviding, RouteProviding, Dev
     }
 
     func requestHealthAccess() async -> ConnectedDeviceStatus {
-        let status = await health.requestAccess()
-        store.saveDeviceStatus(status)
-        return status
+        await store.withAccountPinned {
+            let status = await devices.requestAccess()
+            store.saveDeviceStatus(status)
+            return status
+        }
     }
 
     func syncHealthData() async -> ConnectedDeviceStatus {
-        let result = await health.importHealthData(localStore: store)
-        store.saveDeviceStatus(result.status)
-        if !result.runs.isEmpty || !result.refreshedRuns.isEmpty {
-            // Imported history (often months of the same loops) only counts toward a saved
-            // route once it is matched against it.
-            await store.rematchStoredRuns()
-            await MainActor.run {
-                NotificationCenter.default.post(name: .runSmartRunsDidChange, object: nil)
+        await store.withAccountPinned {
+            let result = await devices.importHealth(store)
+            store.saveDeviceStatus(result.status)
+            if !result.runs.isEmpty || !result.refreshedRuns.isEmpty {
+                // Imported history (often months of the same loops) only counts toward a saved
+                // route once it is matched against it.
+                await store.rematchStoredRuns()
+                await MainActor.run {
+                    NotificationCenter.default.post(name: .runSmartRunsDidChange, object: nil)
+                }
             }
+            await MainActor.run {
+                NotificationCenter.default.post(name: .runSmartHealthDidChange, object: nil)
+            }
+            saveFirstSyncReviewIfNeeded(
+                provider: .healthKit,
+                status: result.status,
+                importedRuns: result.runs,
+                skippedDuplicateCount: result.skippedDuplicates
+            )
+            Analytics.trackHealthKitSyncCompleted(importedCount: result.runs.count)
+            return result.status
         }
-        await MainActor.run {
-            NotificationCenter.default.post(name: .runSmartHealthDidChange, object: nil)
-        }
-        saveFirstSyncReviewIfNeeded(
-            provider: .healthKit,
-            status: result.status,
-            importedRuns: result.runs,
-            skippedDuplicateCount: result.skippedDuplicates
-        )
-        Analytics.trackHealthKitSyncCompleted(importedCount: result.runs.count)
-        return result.status
     }
 
     func saveToHealth(_ run: RecordedRun, allowPermissionPrompt: Bool) async {
-        await health.save(run, allowPermissionPrompt: allowPermissionPrompt)
+        await HealthKitSyncService().save(run, allowPermissionPrompt: allowPermissionPrompt)
     }
 
     func firstSyncReview(provider: String) async -> FirstSyncReview? {
