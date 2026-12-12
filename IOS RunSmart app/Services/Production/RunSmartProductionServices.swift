@@ -58,7 +58,20 @@ final class RunSmartLocalStore {
         decoder.dateDecodingStrategy = .iso8601
     }
 
-    private var scope: String { accountID()?.lowercased() ?? Self.signedOutScope }
+    /// The account an in-flight operation started with (see `withAccountPinned`). Task-local, so
+    /// helpers it calls and tasks it starts inherit it; other operations do not see it.
+    @TaskLocal static var operationScope: String?
+
+    private var currentScope: String { accountID()?.lowercased() ?? Self.signedOutScope }
+    private var scope: String { Self.operationScope ?? currentScope }
+
+    /// Runs `operation` with every store read and write bound to the account signed in now.
+    /// An operation that awaits the network and then saves must use this: if another account
+    /// signs in meanwhile, its writes still go to the account that started it.
+    func withAccountPinned<T>(_ operation: () async throws -> T) async rethrows -> T {
+        if Self.operationScope != nil { return try await operation() }
+        return try await Self.$operationScope.withValue(currentScope) { try await operation() }
+    }
 
     /// Where `key` is stored for `scope`: `runsmart.runs` becomes `runsmart.account.<user id>.runs`.
     static func scopedKey(_ key: String, scope: String) -> String {
@@ -374,52 +387,54 @@ final class RunSmartLocalStore {
     /// benchmarked, or runs are imported. Attaches the run a route was saved from to that
     /// route, persists the results, and refreshes benchmark stats. Scoring runs off the main actor.
     func rematchStoredRuns(savedFrom sourceRun: RecordedRun? = nil, routeID: UUID? = nil) async {
-        let runs = visibleRuns(loadRuns())
-        let routes = loadSavedRoutes()
-        let benchmarkRouteIDs = Set(loadBenchmarkRoutes().map(\.savedRouteID))
-        let sourceRouteID = routes.contains(where: { $0.id == routeID }) ? routeID : nil
+        await withAccountPinned {
+            let runs = visibleRuns(loadRuns())
+            let routes = loadSavedRoutes()
+            let benchmarkRouteIDs = Set(loadBenchmarkRoutes().map(\.savedRouteID))
+            let sourceRouteID = routes.contains(where: { $0.id == routeID }) ? routeID : nil
 
-        // Saving a route with "benchmark" on calls this twice in a row; the second call
-        // sees the state the first one wrote, so scoring it again cannot change anything.
-        var matches: [UUID: RouteMatchResult] = [:]
-        if lastRematchedStateHash != Self.rematchStateHash(scope: scope, runs: runs, routes: routes, benchmarkRouteIDs: benchmarkRouteIDs) {
-            matches = await Task.detached(priority: .utility) {
-                RouteRematchService.updatedMatches(runs: runs, savedRoutes: routes, benchmarkRouteIDs: benchmarkRouteIDs)
-            }.value
-        }
-
-        var changed = applyRouteMatches(matches)
-        var sourceAttached = false
-        if let sourceRun, let sourceRouteID {
-            sourceAttached = attachRun(
-                sourceRun,
-                toSavedRoute: sourceRouteID,
-                savedRouteIDs: Set(routes.map(\.id)),
-                benchmarkRouteIDs: benchmarkRouteIDs
-            )
-            changed += sourceAttached ? 1 : 0
-        }
-
-        var runsAfter = runs.map { run -> RecordedRun in
-            var updated = run
-            if let match = matches[run.id] { updated.routeMatchResult = match }
-            return updated
-        }
-        if let sourceRun, let sourceRouteID, sourceAttached {
-            let exact = RouteMatchingService.exactMatch(routeID: sourceRouteID)
-            if let index = runsAfter.firstIndex(where: { Self.isSameStoredRun($0, sourceRun) }) {
-                runsAfter[index].routeMatchResult = exact
-            } else {
-                var attached = sourceRun
-                attached.routeMatchResult = exact
-                runsAfter.append(attached)
+            // Saving a route with "benchmark" on calls this twice in a row; the second call
+            // sees the state the first one wrote, so scoring it again cannot change anything.
+            var matches: [UUID: RouteMatchResult] = [:]
+            if lastRematchedStateHash != Self.rematchStateHash(scope: scope, runs: runs, routes: routes, benchmarkRouteIDs: benchmarkRouteIDs) {
+                matches = await Task.detached(priority: .utility) {
+                    RouteRematchService.updatedMatches(runs: runs, savedRoutes: routes, benchmarkRouteIDs: benchmarkRouteIDs)
+                }.value
             }
-        }
-        lastRematchedStateHash = Self.rematchStateHash(scope: scope, runs: runsAfter, routes: routes, benchmarkRouteIDs: benchmarkRouteIDs)
 
-        refreshBenchmarkStats()
-        if changed > 0 {
-            NotificationCenter.default.post(name: .runSmartRunsDidChange, object: nil)
+            var changed = applyRouteMatches(matches)
+            var sourceAttached = false
+            if let sourceRun, let sourceRouteID {
+                sourceAttached = attachRun(
+                    sourceRun,
+                    toSavedRoute: sourceRouteID,
+                    savedRouteIDs: Set(routes.map(\.id)),
+                    benchmarkRouteIDs: benchmarkRouteIDs
+                )
+                changed += sourceAttached ? 1 : 0
+            }
+
+            var runsAfter = runs.map { run -> RecordedRun in
+                var updated = run
+                if let match = matches[run.id] { updated.routeMatchResult = match }
+                return updated
+            }
+            if let sourceRun, let sourceRouteID, sourceAttached {
+                let exact = RouteMatchingService.exactMatch(routeID: sourceRouteID)
+                if let index = runsAfter.firstIndex(where: { Self.isSameStoredRun($0, sourceRun) }) {
+                    runsAfter[index].routeMatchResult = exact
+                } else {
+                    var attached = sourceRun
+                    attached.routeMatchResult = exact
+                    runsAfter.append(attached)
+                }
+            }
+            lastRematchedStateHash = Self.rematchStateHash(scope: scope, runs: runsAfter, routes: routes, benchmarkRouteIDs: benchmarkRouteIDs)
+
+            refreshBenchmarkStats()
+            if changed > 0 {
+                NotificationCenter.default.post(name: .runSmartRunsDidChange, object: nil)
+            }
         }
     }
 

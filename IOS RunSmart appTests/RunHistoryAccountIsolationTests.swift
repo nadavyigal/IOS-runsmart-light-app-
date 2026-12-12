@@ -155,6 +155,32 @@ final class RunHistoryAccountIsolationTests: XCTestCase {
         XCTAssertEqual(store.loadRuns().map(\.id), [bRun.id])
     }
 
+    func testOperationStartedByAKeepsWritingToAAfterBSignsInDuringAnAwait() async {
+        signedIn = accountA
+        let run = makeRun()
+
+        await store.withAccountPinned {
+            await Task.yield() // the network call
+            signedIn = accountB // B signs in while A's operation is suspended
+            store.saveRun(run)
+            XCTAssertEqual(store.loadRuns().map(\.id), [run.id], "Reads inside the operation stay on A")
+        }
+
+        XCTAssertTrue(store.loadRuns().isEmpty, "B never gets A's run")
+        signedIn = accountA
+        XCTAssertEqual(store.loadRuns().map(\.id), [run.id])
+    }
+
+    func testOperationPinnedWhileSignedOutDoesNotWriteIntoTheNextAccount() async {
+        signedIn = nil
+        await store.withAccountPinned {
+            await Task.yield()
+            signedIn = accountB
+            store.saveSavedRoute(makeRoute())
+        }
+        XCTAssertTrue(store.loadSavedRoutes().isEmpty)
+    }
+
     func testDeletingAnAccountKeepsAnotherAccountsHealthAnchor() {
         let keyA = HealthKitAnchoredImport.accountKey(for: UUID(uuidString: accountA))
         let keyB = HealthKitAnchoredImport.accountKey(for: UUID(uuidString: accountB))

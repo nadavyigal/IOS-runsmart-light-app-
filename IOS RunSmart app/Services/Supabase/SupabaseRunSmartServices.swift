@@ -723,11 +723,13 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
     static let analyticsGarminActivityLimit = 400
 
     func recordedRun(forReportRunID runID: String) async -> RecordedRun? {
-        await store.rematchStoredRuns()
-        if let stored = RunReportRunResolver.resolve(runID: runID, runs: store.visibleRuns(store.loadRuns()), savedRoutes: store.loadSavedRoutes(), benchmarkRouteIDs: store.benchmarkRouteIDs()) {
-            return stored
+        return await store.withAccountPinned {
+            await store.rematchStoredRuns()
+            if let stored = RunReportRunResolver.resolve(runID: runID, runs: store.visibleRuns(store.loadRuns()), savedRoutes: store.loadSavedRoutes(), benchmarkRouteIDs: store.benchmarkRouteIDs()) {
+                return stored
+            }
+            return RunReportRunResolver.resolve(runID: runID, runs: await recentRuns(limit: 100), savedRoutes: store.loadSavedRoutes(), benchmarkRouteIDs: store.benchmarkRouteIDs())
         }
-        return RunReportRunResolver.resolve(runID: runID, runs: await recentRuns(limit: 100), savedRoutes: store.loadSavedRoutes(), benchmarkRouteIDs: store.benchmarkRouteIDs())
     }
 
     private func recentRuns(limit: Int) async -> [RecordedRun] {
@@ -757,43 +759,45 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
     }
 
     func saveManualRun(kind: WorkoutKind, date: Date, distanceKm: Double, durationMinutes: Int, averageHeartRateBPM: Int?, notes: String) async -> RecordedRun {
-        let movingTime = TimeInterval(max(1, durationMinutes) * 60)
-        let distanceMeters = max(0.1, distanceKm) * 1_000
-        var run = RecordedRun(
-            id: UUID(),
-            providerActivityID: nil,
-            source: .runSmart,
-            startedAt: date,
-            endedAt: date.addingTimeInterval(movingTime),
-            distanceMeters: distanceMeters,
-            movingTimeSeconds: movingTime,
-            averagePaceSecondsPerKm: movingTime / max(distanceKm, 0.1),
-            averageHeartRateBPM: averageHeartRateBPM,
-            routePoints: [],
-            syncedAt: Date()
-        )
+        return await store.withAccountPinned {
+            let movingTime = TimeInterval(max(1, durationMinutes) * 60)
+            let distanceMeters = max(0.1, distanceKm) * 1_000
+            var run = RecordedRun(
+                id: UUID(),
+                providerActivityID: nil,
+                source: .runSmart,
+                startedAt: date,
+                endedAt: date.addingTimeInterval(movingTime),
+                distanceMeters: distanceMeters,
+                movingTimeSeconds: movingTime,
+                averagePaceSecondsPerKm: movingTime / max(distanceKm, 0.1),
+                averageHeartRateBPM: averageHeartRateBPM,
+                routePoints: [],
+                syncedAt: Date()
+            )
 
-        if let userID = currentUserID {
-            let identity = await planRepo.identity(authUserID: userID)
-            do {
-                try await supabase
-                    .from("runs")
-                    .upsert(DBRunInsert(run: run, identity: identity, kind: kind, notes: notes), onConflict: "source_provider,source_activity_id")
-                    .execute()
-                run.syncedAt = Date()
-            } catch {
-                if !(error is CancellationError) {
-                    print("[SupabaseServices] saveManualRun Supabase error:", error)
+            if let userID = currentUserID {
+                let identity = await planRepo.identity(authUserID: userID)
+                do {
+                    try await supabase
+                        .from("runs")
+                        .upsert(DBRunInsert(run: run, identity: identity, kind: kind, notes: notes), onConflict: "source_provider,source_activity_id")
+                        .execute()
+                    run.syncedAt = Date()
+                } catch {
+                    if !(error is CancellationError) {
+                        print("[SupabaseServices] saveManualRun Supabase error:", error)
+                    }
+                    run.syncedAt = nil
                 }
+            } else {
                 run.syncedAt = nil
             }
-        } else {
-            run.syncedAt = nil
-        }
 
-        store.saveRun(run)
-        await postRunsChanged()
-        return run
+            store.saveRun(run)
+            await postRunsChanged()
+            return run
+        }
     }
 
     /// C7.3: effort is shared with a human coach only while v2 is on, the athlete has an
@@ -982,21 +986,23 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
     }
 
     func savedRoutes() async -> [SavedRoute] {
-        guard let userID = currentUserID else { return store.loadSavedRoutes() }
-        let remote: [SavedRoute]
-        if remoteRouteTablesUnavailable {
-            remote = []
-        } else {
-            do {
-                remote = try await routeRemote.fetchSavedRoutes(userID: userID)
-            } catch {
-                remoteRouteTablesUnavailable = true
+        return await store.withAccountPinned {
+            guard let userID = currentUserID else { return store.loadSavedRoutes() }
+            let remote: [SavedRoute]
+            if remoteRouteTablesUnavailable {
                 remote = []
+            } else {
+                do {
+                    remote = try await routeRemote.fetchSavedRoutes(userID: userID)
+                } catch {
+                    remoteRouteTablesUnavailable = true
+                    remote = []
+                }
             }
+            let merged = RouteSync.merge(remote: remote, local: store.loadSavedRoutes())
+            for route in merged { store.saveSavedRoute(route) }
+            return merged
         }
-        let merged = RouteSync.merge(remote: remote, local: store.loadSavedRoutes())
-        for route in merged { store.saveSavedRoute(route) }
-        return merged
     }
 
     func saveRoute(_ route: SavedRoute) async -> Bool {
@@ -1008,26 +1014,30 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
     }
 
     private func persistRoute(_ route: SavedRoute, savedFrom run: RecordedRun?) async -> Bool {
-        store.saveSavedRoute(route)
-        if let userID = currentUserID {
-            try? await routeRemote.upsertRoute(route, userID: userID)
+        return await store.withAccountPinned {
+            store.saveSavedRoute(route)
+            if let userID = currentUserID {
+                try? await routeRemote.upsertRoute(route, userID: userID)
+            }
+            await store.rematchStoredRuns(savedFrom: run, routeID: route.id)
+            postRouteChange()
+            return true
         }
-        await store.rematchStoredRuns(savedFrom: run, routeID: route.id)
-        postRouteChange()
-        return true
     }
 
     func deleteRoute(_ routeID: UUID) async -> Bool {
-        let removed = store.removeSavedRoute(routeID)
-        if removed {
-            if let userID = currentUserID {
-                try? await routeRemote.deleteRoute(id: routeID, userID: userID)
+        return await store.withAccountPinned {
+            let removed = store.removeSavedRoute(routeID)
+            if removed {
+                if let userID = currentUserID {
+                    try? await routeRemote.deleteRoute(id: routeID, userID: userID)
+                }
+                // Runs attached to the deleted route move to the best remaining one.
+                await store.rematchStoredRuns()
+                postRouteChange()
             }
-            // Runs attached to the deleted route move to the best remaining one.
-            await store.rematchStoredRuns()
-            postRouteChange()
+            return removed
         }
-        return removed
     }
 
     func updateRoute(_ route: SavedRoute) async -> Bool {
@@ -1042,58 +1052,64 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
     }
 
     func benchmarkRoutes() async -> [BenchmarkRoute] {
-        guard let userID = currentUserID else { return store.loadBenchmarkRoutes() }
-        let remoteEntries: [(id: UUID, savedRouteID: UUID, enabledAt: Date)]
-        if remoteRouteTablesUnavailable {
-            remoteEntries = []
-        } else {
-            do {
-                remoteEntries = try await routeRemote.fetchBenchmarkEntries(userID: userID)
-            } catch {
-                remoteRouteTablesUnavailable = true
+        return await store.withAccountPinned {
+            guard let userID = currentUserID else { return store.loadBenchmarkRoutes() }
+            let remoteEntries: [(id: UUID, savedRouteID: UUID, enabledAt: Date)]
+            if remoteRouteTablesUnavailable {
                 remoteEntries = []
+            } else {
+                do {
+                    remoteEntries = try await routeRemote.fetchBenchmarkEntries(userID: userID)
+                } catch {
+                    remoteRouteTablesUnavailable = true
+                    remoteEntries = []
+                }
             }
+            let merged = RouteSync.mergeBenchmarks(remoteEntries: remoteEntries, local: store.loadBenchmarkRoutes())
+            for benchmark in merged { store.saveBenchmarkRoute(benchmark) }
+            return merged
         }
-        let merged = RouteSync.mergeBenchmarks(remoteEntries: remoteEntries, local: store.loadBenchmarkRoutes())
-        for benchmark in merged { store.saveBenchmarkRoute(benchmark) }
-        return merged
     }
 
     func enableBenchmark(for routeID: UUID) async -> Bool {
-        let routes = store.loadSavedRoutes()
-        guard routes.contains(where: { $0.id == routeID }) else { return false }
-        let benchmarkID = UUID()
-        let enabledAt = Date()
-        let benchmark = BenchmarkRoute(
-            id: benchmarkID,
-            savedRouteID: routeID,
-            enabledAt: enabledAt,
-            historicalRunCount: 0,
-            personalBestSeconds: nil,
-            personalBestDate: nil,
-            averagePaceSecondsPerKm: nil,
-            averageDurationSeconds: nil
-        )
-        store.saveBenchmarkRoute(benchmark)
-        if let userID = currentUserID {
-            try? await routeRemote.upsertBenchmark(id: benchmarkID, savedRouteID: routeID, enabledAt: enabledAt, userID: userID)
+        return await store.withAccountPinned {
+            let routes = store.loadSavedRoutes()
+            guard routes.contains(where: { $0.id == routeID }) else { return false }
+            let benchmarkID = UUID()
+            let enabledAt = Date()
+            let benchmark = BenchmarkRoute(
+                id: benchmarkID,
+                savedRouteID: routeID,
+                enabledAt: enabledAt,
+                historicalRunCount: 0,
+                personalBestSeconds: nil,
+                personalBestDate: nil,
+                averagePaceSecondsPerKm: nil,
+                averageDurationSeconds: nil
+            )
+            store.saveBenchmarkRoute(benchmark)
+            if let userID = currentUserID {
+                try? await routeRemote.upsertBenchmark(id: benchmarkID, savedRouteID: routeID, enabledAt: enabledAt, userID: userID)
+            }
+            await store.rematchStoredRuns()
+            postRouteChange()
+            return true
         }
-        await store.rematchStoredRuns()
-        postRouteChange()
-        return true
     }
 
     func disableBenchmark(for routeID: UUID) async -> Bool {
-        let removed = store.removeBenchmarkRoute(routeID)
-        if removed {
-            if let userID = currentUserID {
-                try? await routeRemote.deleteBenchmark(savedRouteID: routeID, userID: userID)
+        return await store.withAccountPinned {
+            let removed = store.removeBenchmarkRoute(routeID)
+            if removed {
+                if let userID = currentUserID {
+                    try? await routeRemote.deleteBenchmark(savedRouteID: routeID, userID: userID)
+                }
+                // Runs attached to this benchmark move to the best remaining one.
+                await store.rematchStoredRuns()
+                postRouteChange()
             }
-            // Runs attached to this benchmark move to the best remaining one.
-            await store.rematchStoredRuns()
-            postRouteChange()
+            return removed
         }
-        return removed
     }
 
     // MARK: DeviceSyncing
@@ -1118,46 +1134,48 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
     }
 
     func connect(provider: String) async -> ConnectedDeviceStatus {
-        guard provider == "Garmin Connect" else {
-            let status = await healthSync.requestAccess()
-            store.saveDeviceStatus(status)
-            guard status.state == .connected else { return status }
-            HealthKitConnectionIntent.save(true)
-            let synced = await syncHealthData()
-            Self.startHealthBackgroundDelivery()
-            return synced
-        }
-        do {
-            try await GarminBridge.shared.connect()
-        } catch let error as GarminError {
-            print("[SupabaseServices] Garmin connect error:", error)
-            if let userID = currentUserID {
-                var status = await fetchGarminConnection(userID: userID)
-                if status.state != .connected {
-                    status = ConnectedDeviceStatus(
-                        provider: status.provider,
-                        state: status.state,
-                        lastSuccessfulSync: status.lastSuccessfulSync,
-                        permissions: status.permissions,
-                        message: error.localizedDescription
-                    )
-                }
-                return status
+        return await store.withAccountPinned {
+            guard provider == "Garmin Connect" else {
+                let status = await healthSync.requestAccess()
+                store.saveDeviceStatus(status)
+                guard status.state == .connected else { return status }
+                HealthKitConnectionIntent.save(true)
+                let synced = await syncHealthData()
+                Self.startHealthBackgroundDelivery()
+                return synced
             }
-            return ConnectedDeviceStatus(
-                provider: provider,
-                state: .disconnected,
-                lastSuccessfulSync: nil,
-                permissions: [],
-                message: error.localizedDescription
-            )
-        } catch {
-            print("[SupabaseServices] Garmin connect error:", error)
+            do {
+                try await GarminBridge.shared.connect()
+            } catch let error as GarminError {
+                print("[SupabaseServices] Garmin connect error:", error)
+                if let userID = currentUserID {
+                    var status = await fetchGarminConnection(userID: userID)
+                    if status.state != .connected {
+                        status = ConnectedDeviceStatus(
+                            provider: status.provider,
+                            state: status.state,
+                            lastSuccessfulSync: status.lastSuccessfulSync,
+                            permissions: status.permissions,
+                            message: error.localizedDescription
+                        )
+                    }
+                    return status
+                }
+                return ConnectedDeviceStatus(
+                    provider: provider,
+                    state: .disconnected,
+                    lastSuccessfulSync: nil,
+                    permissions: [],
+                    message: error.localizedDescription
+                )
+            } catch {
+                print("[SupabaseServices] Garmin connect error:", error)
+            }
+            if let userID = currentUserID {
+                return await fetchGarminConnection(userID: userID)
+            }
+            return ConnectedDeviceStatus(provider: provider, state: .disconnected, lastSuccessfulSync: nil, permissions: [], message: nil)
         }
-        if let userID = currentUserID {
-            return await fetchGarminConnection(userID: userID)
-        }
-        return ConnectedDeviceStatus(provider: provider, state: .disconnected, lastSuccessfulSync: nil, permissions: [], message: nil)
     }
 
     func syncNow(provider: String) async -> ConnectedDeviceStatus {
@@ -1198,67 +1216,71 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
     }
 
     func disconnect(provider: String) async -> ConnectedDeviceStatus {
-        guard let userID = currentUserID else {
-            return ConnectedDeviceStatus(provider: provider, state: .disconnected, lastSuccessfulSync: nil, permissions: [], message: nil)
-        }
+        return await store.withAccountPinned {
+            guard let userID = currentUserID else {
+                return ConnectedDeviceStatus(provider: provider, state: .disconnected, lastSuccessfulSync: nil, permissions: [], message: nil)
+            }
 
-        if provider == "Garmin Connect" {
-            GarminBridge.shared.invalidateActivityCache()
-            do {
-                try await supabase
-                    .from("garmin_connections")
-                    .delete()
-                    .eq("auth_user_id", value: userID.uuidString)
-                    .execute()
-                try await supabase
-                    .from("garmin_tokens")
-                    .delete()
-                    .eq("auth_user_id", value: userID.uuidString)
-                    .execute()
-            } catch {
-                if !(error is CancellationError) {
-                    print("[SupabaseServices] Garmin disconnect error:", error)
+            if provider == "Garmin Connect" {
+                GarminBridge.shared.invalidateActivityCache()
+                do {
+                    try await supabase
+                        .from("garmin_connections")
+                        .delete()
+                        .eq("auth_user_id", value: userID.uuidString)
+                        .execute()
+                    try await supabase
+                        .from("garmin_tokens")
+                        .delete()
+                        .eq("auth_user_id", value: userID.uuidString)
+                        .execute()
+                } catch {
+                    if !(error is CancellationError) {
+                        print("[SupabaseServices] Garmin disconnect error:", error)
+                    }
+                    return ConnectedDeviceStatus(
+                        provider: provider,
+                        state: .error,
+                        lastSuccessfulSync: nil,
+                        permissions: [],
+                        message: error.localizedDescription
+                    )
                 }
                 return ConnectedDeviceStatus(
                     provider: provider,
-                    state: .error,
+                    state: .disconnected,
                     lastSuccessfulSync: nil,
                     permissions: [],
-                    message: error.localizedDescription
+                    message: "Garmin disconnected."
                 )
             }
-            return ConnectedDeviceStatus(
+
+            let disconnected = ConnectedDeviceStatus(
                 provider: provider,
                 state: .disconnected,
                 lastSuccessfulSync: nil,
                 permissions: [],
-                message: "Garmin disconnected."
+                message: "Disconnected"
             )
+            if provider == HealthKitSyncService.providerName {
+                HealthKitConnectionIntent.save(false)
+                HealthSyncGate.shared.disconnect()
+                store.saveDeviceStatus(disconnected)
+                HealthKitBackgroundDelivery.shared.stop()
+            }
+            return disconnected
         }
-
-        let disconnected = ConnectedDeviceStatus(
-            provider: provider,
-            state: .disconnected,
-            lastSuccessfulSync: nil,
-            permissions: [],
-            message: "Disconnected"
-        )
-        if provider == HealthKitSyncService.providerName {
-            HealthKitConnectionIntent.save(false)
-            HealthSyncGate.shared.disconnect()
-            store.saveDeviceStatus(disconnected)
-            HealthKitBackgroundDelivery.shared.stop()
-        }
-        return disconnected
     }
 
     // MARK: HealthSyncing
 
     func requestHealthAccess() async -> ConnectedDeviceStatus {
-        let status = await healthSync.requestAccess()
-        store.saveDeviceStatus(status)
-        if status.state == .connected { HealthKitConnectionIntent.save(true) }
-        return status
+        return await store.withAccountPinned {
+            let status = await healthSync.requestAccess()
+            store.saveDeviceStatus(status)
+            if status.state == .connected { HealthKitConnectionIntent.save(true) }
+            return status
+        }
     }
 
     func syncHealthData() async -> ConnectedDeviceStatus {
@@ -1307,127 +1329,129 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
     }
 
     private func importHealth(trigger: HealthKitImportTrigger) async -> ConnectedDeviceStatus {
-        let syncingUserID = currentUserID
-        let generation = HealthSyncGate.shared.connectionGeneration
-        // Same account and no Disconnect since the import started.
-        let isCurrent = { [weak self] in
-            self?.currentUserID == syncingUserID && HealthSyncGate.shared.connectionGeneration == generation
-        }
-        let result = await healthSync.importHealthData(
-            localStore: store,
-            completionOwnerID: syncingUserID,
-            trigger: trigger,
-            isCurrentAccount: isCurrent
-        )
-        var status = result.status
-        if trigger == .background {
-            Analytics.trackHealthKitBackgroundFetchResult(
-                imported: result.runs.count,
-                refreshed: result.refreshedRuns.count,
-                deleted: result.hiddenDeletedCount,
-                error: result.status.state == .error ? "read_failed" : nil
+        return await store.withAccountPinned {
+            let syncingUserID = currentUserID
+            let generation = HealthSyncGate.shared.connectionGeneration
+            // Same account and no Disconnect since the import started.
+            let isCurrent = { [weak self] in
+                self?.currentUserID == syncingUserID && HealthSyncGate.shared.connectionGeneration == generation
+            }
+            let result = await healthSync.importHealthData(
+                localStore: store,
+                completionOwnerID: syncingUserID,
+                trigger: trigger,
+                isCurrentAccount: isCurrent
             )
-        }
-        guard isCurrent() else { return status }
-        if result.hiddenDeletedCount > 0 {
-            store.refreshBenchmarkStats()
-            await postRunsChanged()
-        }
-        let syncedCount = await HealthKitImportProcessor.process(result,
-            upload: {
-                guard isCurrent() else { return 0 }
-                let uploaded = await self.upsertHealthKitRuns($0)
-                // Rows that just reached the server can take the links that were waiting on them.
-                if uploaded > 0, let syncingUserID {
-                    await self.retryPendingRunLinks(authUserID: syncingUserID)
-                }
-                return uploaded
-            },
-            complete: { run in
-                guard isCurrent() else { return false }
-                if run.plannedWorkoutID == nil, run.healthCompletionRecovery?.isPending == true {
-                    guard let userID = self.currentUserID,
-                          let current = self.store.loadRuns().first(where: { $0.id == run.id }),
-                          !self.store.isRunHidden(current) else { return false }
-                    return await HealthKitDeferredCompletion.process(current, ownerID: userID,
-                        loadWorkouts: {
-                            guard self.currentUserID == userID else { return nil }
-                            self.planRepo.invalidateActivePlanCache(authUserID: userID)
-                            guard let plan = await self.planRepo.activePlan(authUserID: userID),
-                                  self.currentUserID == userID else { return nil }
-                            return plan.workouts.map { $0.toWorkoutSummary() }
-                        },
-                        saveState: { expected, next in
-                            guard self.currentUserID == userID else { return false }
-                            return self.store.updateHealthCompletionRecovery(current, expected: expected, next: next)
-                        },
-                        complete: { exact in
-                            guard self.currentUserID == userID,
-                                  let completed = await self.completeMatchingWorkout(for: exact) else { return false }
-                            await MainActor.run { PushService.shared.cancelWorkoutReminder(workoutID: completed.id) }
-                            return true
-                        })
-                }
-                // The batched snapshot can be stale after the upload await. Reload, and skip a run
-                // the user hid or removed meanwhile. The write itself still awaits the network, so
-                // this narrows the race rather than closing it.
-                if run.plannedWorkoutID != nil {
-                    guard let current = self.store.loadRuns().first(where: { $0.id == run.id }),
-                          !self.store.isRunHidden(current) else { return false }
-                }
-                guard let completed = await self.completeMatchingWorkout(for: run) else { return false }
-                await MainActor.run { PushService.shared.cancelWorkoutReminder(workoutID: completed.id) }
-                return true
-            },
-            completeNewRuns: { runs in
-                guard let syncingUserID, isCurrent() else { return [:] }
-                let visible = runs.filter { !self.store.isRunHidden($0) }
-                let matches = await self.planRepo.completeMatchingWorkouts(authUserID: syncingUserID, for: visible)
-                guard isCurrent() else { return [:] }
-                await MainActor.run {
-                    for match in matches.values {
-                        PushService.shared.cancelWorkoutReminder(workoutID: match.id)
+            var status = result.status
+            if trigger == .background {
+                Analytics.trackHealthKitBackgroundFetchResult(
+                    imported: result.runs.count,
+                    refreshed: result.refreshedRuns.count,
+                    deleted: result.hiddenDeletedCount,
+                    error: result.status.state == .error ? "read_failed" : nil
+                )
+            }
+            guard isCurrent() else { return status }
+            if result.hiddenDeletedCount > 0 {
+                store.refreshBenchmarkStats()
+                await postRunsChanged()
+            }
+            let syncedCount = await HealthKitImportProcessor.process(result,
+                upload: {
+                    guard isCurrent() else { return 0 }
+                    let uploaded = await self.upsertHealthKitRuns($0)
+                    // Rows that just reached the server can take the links that were waiting on them.
+                    if uploaded > 0, let syncingUserID {
+                        await self.retryPendingRunLinks(authUserID: syncingUserID)
                     }
-                }
-                return matches
-            },
-            processNewest: { run, match in
-                guard isCurrent() else { return }
-                _ = await self.processCompletedActivity(run, trigger: .syncNewest) { _ in match }
-            },
-            refreshRuns: {
-                guard isCurrent() else { return }
-                await self.store.rematchStoredRuns()
-                await self.postRunsChanged()
-            },
-            notifyPlan: {
-                guard isCurrent() else { return }
-                // A workout Health just completed must leave the Watch schedule now, not on the
-                // next Today or Plan load.
-                await self.refreshAppleWorkoutExports()
-                guard isCurrent() else { return }
-                await MainActor.run { NotificationCenter.default.post(name: .runSmartPlanDidChange, object: nil) }
-            })
-        guard isCurrent() else { return status }
-        if let syncedCount {
-            status.message = "Imported \(result.runs.count) Health workouts. Refreshed \(result.refreshedRuns.count). Synced \(syncedCount) to CoachRunner."
+                    return uploaded
+                },
+                complete: { run in
+                    guard isCurrent() else { return false }
+                    if run.plannedWorkoutID == nil, run.healthCompletionRecovery?.isPending == true {
+                        guard let userID = self.currentUserID,
+                              let current = self.store.loadRuns().first(where: { $0.id == run.id }),
+                              !self.store.isRunHidden(current) else { return false }
+                        return await HealthKitDeferredCompletion.process(current, ownerID: userID,
+                            loadWorkouts: {
+                                guard self.currentUserID == userID else { return nil }
+                                self.planRepo.invalidateActivePlanCache(authUserID: userID)
+                                guard let plan = await self.planRepo.activePlan(authUserID: userID),
+                                      self.currentUserID == userID else { return nil }
+                                return plan.workouts.map { $0.toWorkoutSummary() }
+                            },
+                            saveState: { expected, next in
+                                guard self.currentUserID == userID else { return false }
+                                return self.store.updateHealthCompletionRecovery(current, expected: expected, next: next)
+                            },
+                            complete: { exact in
+                                guard self.currentUserID == userID,
+                                      let completed = await self.completeMatchingWorkout(for: exact) else { return false }
+                                await MainActor.run { PushService.shared.cancelWorkoutReminder(workoutID: completed.id) }
+                                return true
+                            })
+                    }
+                    // The batched snapshot can be stale after the upload await. Reload, and skip a run
+                    // the user hid or removed meanwhile. The write itself still awaits the network, so
+                    // this narrows the race rather than closing it.
+                    if run.plannedWorkoutID != nil {
+                        guard let current = self.store.loadRuns().first(where: { $0.id == run.id }),
+                              !self.store.isRunHidden(current) else { return false }
+                    }
+                    guard let completed = await self.completeMatchingWorkout(for: run) else { return false }
+                    await MainActor.run { PushService.shared.cancelWorkoutReminder(workoutID: completed.id) }
+                    return true
+                },
+                completeNewRuns: { runs in
+                    guard let syncingUserID, isCurrent() else { return [:] }
+                    let visible = runs.filter { !self.store.isRunHidden($0) }
+                    let matches = await self.planRepo.completeMatchingWorkouts(authUserID: syncingUserID, for: visible)
+                    guard isCurrent() else { return [:] }
+                    await MainActor.run {
+                        for match in matches.values {
+                            PushService.shared.cancelWorkoutReminder(workoutID: match.id)
+                        }
+                    }
+                    return matches
+                },
+                processNewest: { run, match in
+                    guard isCurrent() else { return }
+                    _ = await self.processCompletedActivity(run, trigger: .syncNewest) { _ in match }
+                },
+                refreshRuns: {
+                    guard isCurrent() else { return }
+                    await self.store.rematchStoredRuns()
+                    await self.postRunsChanged()
+                },
+                notifyPlan: {
+                    guard isCurrent() else { return }
+                    // A workout Health just completed must leave the Watch schedule now, not on the
+                    // next Today or Plan load.
+                    await self.refreshAppleWorkoutExports()
+                    guard isCurrent() else { return }
+                    await MainActor.run { NotificationCenter.default.post(name: .runSmartPlanDidChange, object: nil) }
+                })
+            guard isCurrent() else { return status }
+            if let syncedCount {
+                status.message = "Imported \(result.runs.count) Health workouts. Refreshed \(result.refreshedRuns.count). Synced \(syncedCount) to CoachRunner."
+            }
+            // Today's activity card (steps/calories/sleep) only refreshes on this notification — the
+            // run-import notifications above don't fire when only the daily wellness snapshot changed.
+            await MainActor.run {
+                NotificationCenter.default.post(name: .runSmartHealthDidChange, object: nil)
+            }
+            if HealthKitBackgroundStatusPolicy.shouldSaveDeviceStatus(trigger: trigger, status: status) {
+                store.saveDeviceStatus(status)
+            }
+            saveFirstSyncReviewIfNeeded(
+                provider: .healthKit,
+                status: status,
+                importedRuns: result.runs,
+                skippedDuplicateCount: result.skippedDuplicates
+            )
+            Analytics.trackHealthKitSyncCompleted(importedCount: result.runs.count)
+            return status
         }
-        // Today's activity card (steps/calories/sleep) only refreshes on this notification — the
-        // run-import notifications above don't fire when only the daily wellness snapshot changed.
-        await MainActor.run {
-            NotificationCenter.default.post(name: .runSmartHealthDidChange, object: nil)
-        }
-        if HealthKitBackgroundStatusPolicy.shouldSaveDeviceStatus(trigger: trigger, status: status) {
-            store.saveDeviceStatus(status)
-        }
-        saveFirstSyncReviewIfNeeded(
-            provider: .healthKit,
-            status: status,
-            importedRuns: result.runs,
-            skippedDuplicateCount: result.skippedDuplicates
-        )
-        Analytics.trackHealthKitSyncCompleted(importedCount: result.runs.count)
-        return status
     }
 
     func saveToHealth(_ run: RecordedRun, allowPermissionPrompt: Bool) async {
@@ -1873,35 +1897,37 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
         trigger: RunDebriefTrigger,
         complete: (RecordedRun) async -> WorkoutSummary?
     ) async -> PostActivityOutcome {
-        let canonical = saveRouteMatch(for: ActivityConsolidationService.canonicalRun(for: run, in: await recentRuns(limit: 100)))
-        await upsertCompletedRunIfPossible(canonical)
-        store.refreshBenchmarkStats()
-        async let reportTask = generateRunReportIfMissing(for: canonical)
-        async let completedTask = complete(canonical)
-        async let debriefTask = fetchRunDebrief(for: canonical, trigger: trigger)          // E6
-        let (report, completed, debrief) = await (reportTask, completedTask, debriefTask)
+        return await store.withAccountPinned {
+            let canonical = saveRouteMatch(for: ActivityConsolidationService.canonicalRun(for: run, in: await recentRuns(limit: 100)))
+            await upsertCompletedRunIfPossible(canonical)
+            store.refreshBenchmarkStats()
+            async let reportTask = generateRunReportIfMissing(for: canonical)
+            async let completedTask = complete(canonical)
+            async let debriefTask = fetchRunDebrief(for: canonical, trigger: trigger)          // E6
+            let (report, completed, debrief) = await (reportTask, completedTask, debriefTask)
 
-        Analytics.trackCompletedRunIfNeeded(
-            canonical,
-            runType: completed?.kind.rawValue ?? canonical.source.rawValue
-        )
+            Analytics.trackCompletedRunIfNeeded(
+                canonical,
+                runType: completed?.kind.rawValue ?? canonical.source.rawValue
+            )
 
-        await MainActor.run {
-            NotificationCenter.default.post(name: .runSmartRunsDidChange, object: nil)
-            NotificationCenter.default.post(name: .runSmartReportsDidChange, object: nil)
-            NotificationCenter.default.post(name: .runSmartPlanDidChange, object: nil)
-            if let completed {
-                PushService.shared.cancelWorkoutReminder(workoutID: completed.id)
+            await MainActor.run {
+                NotificationCenter.default.post(name: .runSmartRunsDidChange, object: nil)
+                NotificationCenter.default.post(name: .runSmartReportsDidChange, object: nil)
+                NotificationCenter.default.post(name: .runSmartPlanDidChange, object: nil)
+                if let completed {
+                    PushService.shared.cancelWorkoutReminder(workoutID: completed.id)
+                }
             }
-        }
 
-        return PostActivityOutcome(
-            canonicalRun: canonical,
-            report: report,
-            completedWorkout: completed,
-            didCompletePlannedWorkout: completed != nil,
-            debrief: debrief                               // E6: AI post-run debrief
-        )
+            return PostActivityOutcome(
+                canonicalRun: canonical,
+                report: report,
+                completedWorkout: completed,
+                didCompletePlannedWorkout: completed != nil,
+                debrief: debrief                               // E6: AI post-run debrief
+            )
+        }
     }
 
     func matchRoute(for run: RecordedRun) async -> RouteMatchResult? {
@@ -2404,64 +2430,68 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
 
     private func upsertCompletedRunIfPossible(_ run: RecordedRun, expectedOwnerID: UUID? = nil,
                                              ignoreDuplicates: Bool = false) async {
-        guard let userID = currentUserID, expectedOwnerID == nil || userID == expectedOwnerID else { return }
-        let identity = await planRepo.identity(authUserID: userID)
-        guard currentUserID == userID else { return }
+        await store.withAccountPinned {
+            guard let userID = currentUserID, expectedOwnerID == nil || userID == expectedOwnerID else { return }
+            let identity = await planRepo.identity(authUserID: userID)
+            guard currentUserID == userID else { return }
 
-        do {
-            try await supabase
-                .from("runs")
-                .upsert(
-                    DBRunInsert(run: run, identity: identity, kind: .easy, notes: "Completed activity from \(run.source.rawValue)"),
-                    onConflict: "source_provider,source_activity_id",
-                    ignoreDuplicates: ignoreDuplicates
-                )
-                .execute()
-            // The runner may have set effort, title or notes while the upsert ran: change only the sync time.
-            store.markRunSynced(run)
-            await retryPendingRunLinks(authUserID: userID)
-        } catch {
-            if !(error is CancellationError) {
-                print("[SupabaseServices] completed run upsert error:", error)
+            do {
+                try await supabase
+                    .from("runs")
+                    .upsert(
+                        DBRunInsert(run: run, identity: identity, kind: .easy, notes: "Completed activity from \(run.source.rawValue)"),
+                        onConflict: "source_provider,source_activity_id",
+                        ignoreDuplicates: ignoreDuplicates
+                    )
+                    .execute()
+                // The runner may have set effort, title or notes while the upsert ran: change only the sync time.
+                store.markRunSynced(run)
+                await retryPendingRunLinks(authUserID: userID)
+            } catch {
+                if !(error is CancellationError) {
+                    print("[SupabaseServices] completed run upsert error:", error)
+                }
             }
         }
     }
 
     private func upsertHealthKitRuns(_ runs: [RecordedRun]) async -> Int {
-        guard let userID = currentUserID, !runs.isEmpty else { return 0 }
-        let identity = await planRepo.identity(authUserID: userID)
-        let inserts = runs.map {
-            DBRunInsert(run: $0, identity: identity, kind: .easy, notes: "Imported from Apple Health")
-        }
+        return await store.withAccountPinned {
+            guard let userID = currentUserID, !runs.isEmpty else { return 0 }
+            let identity = await planRepo.identity(authUserID: userID)
+            let inserts = runs.map {
+                DBRunInsert(run: $0, identity: identity, kind: .easy, notes: "Imported from Apple Health")
+            }
 
-        do {
-            try await supabase
-                .from("runs")
-                .upsert(inserts, onConflict: "source_provider,source_activity_id")
-                .execute()
-            for run in runs { store.markRunSynced(run) }
-            return runs.count
-        } catch {
-            if error is CancellationError { return 0 }
-            print("[SupabaseServices] HealthKit bulk run upsert error, retrying per run:", error)
-        }
-
-        var synced = 0
-        for (run, insert) in zip(runs, inserts) {
             do {
                 try await supabase
                     .from("runs")
-                    .upsert(insert, onConflict: "source_provider,source_activity_id")
+                    .upsert(inserts, onConflict: "source_provider,source_activity_id")
                     .execute()
-                store.markRunSynced(run)
-                synced += 1
+                for run in runs { store.markRunSynced(run) }
+                return runs.count
             } catch {
-                if !(error is CancellationError) {
-                    print("[SupabaseServices] HealthKit run upsert error:", error)
+                if error is CancellationError { return 0 }
+                print("[SupabaseServices] HealthKit bulk run upsert error, retrying per run:", error)
+            }
+
+            var synced = 0
+            for (run, insert) in zip(runs, inserts) {
+                do {
+                    try await supabase
+                        .from("runs")
+                        .upsert(insert, onConflict: "source_provider,source_activity_id")
+                        .execute()
+                    store.markRunSynced(run)
+                    synced += 1
+                } catch {
+                    if !(error is CancellationError) {
+                        print("[SupabaseServices] HealthKit run upsert error:", error)
+                    }
                 }
             }
+            return synced
         }
-        return synced
     }
 
     private func latestGarminMetrics(userID: UUID) async -> DBGarminDailyMetrics? {

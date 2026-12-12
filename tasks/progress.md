@@ -4,7 +4,7 @@ Current Phase: 1.3.1 (57) in TestFlight; App Store submission held until this fi
 Active Story: PR: local run history stored per signed-in account; old rows go to the account signed in at update.
 Next Recommended Story: Founder two-account check on simulator or device, merge, new build. Then restore history from the server runs table.
 Blockers: Two-account sign-in check not run by the agent (production login). Weight setting still shared per phone.
-Last Validation: Simulator build passed; full unit suite 1954 tests, 0 failed (52 skipped); new copy seen in simulator.
+Last Validation: Codex P1 fixed (operations keep their starting account across awaits); full suite 1960 tests, 0 failed, 52 skipped.
 Last Updated: 2026-12-12
 
 # 2026-12-12: CoachRunner 1.3.1 App Store screenshots (6.9 and 6.1-inch)
