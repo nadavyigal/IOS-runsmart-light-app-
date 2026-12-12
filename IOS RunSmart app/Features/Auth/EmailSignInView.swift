@@ -110,7 +110,7 @@ struct EmailSignInView: View {
             .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
             .disabled(!model.canSubmit)
 
-            Text("Your plan and runs sync to this account, so they survive a reinstall.")
+            Text("Your plan is saved to this account. Run history stays on this iPhone for now.")
                 .font(.caption2)
                 .foregroundStyle(Color.mutedText)
                 .multilineTextAlignment(.center)

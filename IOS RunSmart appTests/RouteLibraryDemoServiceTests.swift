@@ -17,7 +17,7 @@ final class RouteLibraryDemoServiceTests: XCTestCase {
         "runsmart.savedRoutes",
         "runsmart.benchmarkRoutes",
         "runsmart.demo.routesSeeded",
-    ]
+    ].map(RunSmartLocalStore.shared.storageKey)
     private var defaultsSnapshot: [String: Any] = [:]
 
     override func setUp() {

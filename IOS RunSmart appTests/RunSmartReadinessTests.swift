@@ -2093,7 +2093,7 @@ final class RunSmartReadinessTests: XCTestCase {
     @MainActor
     func testRunRecorderResumeExcludesMovementWhilePausedAndPersistsOnce() throws {
         let defaults = UserDefaults.standard
-        let keys = ["runsmart.runs", "runsmart.hiddenRuns"]
+        let keys = ["runsmart.runs", "runsmart.hiddenRuns"].map(RunSmartLocalStore.shared.storageKey)
         let savedValues = keys.map { defaults.object(forKey: $0) }
         defer {
             for (key, value) in zip(keys, savedValues) { defaults.set(value, forKey: key) }
