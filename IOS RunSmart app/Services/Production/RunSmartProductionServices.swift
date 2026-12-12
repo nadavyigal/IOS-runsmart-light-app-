@@ -85,6 +85,32 @@ final class RunSmartLocalStore {
     /// account if the session changed during the Health export.
     var pinnedAccountIsCurrent: Bool { scope == currentScope }
 
+    /// The account signed in now (or `signed-out`), ignoring any operation pin.
+    var currentAccountScope: String { currentScope }
+
+    /// Whether `userID` is the account this operation belongs to. Remote work checks this before
+    /// using the session's identity or token, so an operation A started never acts as B.
+    func operationBelongs(to userID: UUID?) -> Bool {
+        scope == (userID?.uuidString.lowercased() ?? Self.signedOutScope)
+    }
+
+    /// Synchronous work bound to `ownerScope` (a run recorded by one account and saved after a switch).
+    /// A nil owner means the account signed in now.
+    func performPinned<T>(to ownerScope: String?, _ operation: () throws -> T) rethrows -> T {
+        guard let ownerScope else { return try operation() }
+        return try Self.$operationScope.withValue(ownerScope) { try operation() }
+    }
+
+    /// Accounts deleted in this process. An operation still in flight for one of them must not
+    /// recreate its history after `clearUserData` removed it.
+    private let revokedLock = NSLock()
+    private var revokedScopes = Set<String>()
+
+    private func isRevoked(_ scope: String) -> Bool {
+        revokedLock.lock(); defer { revokedLock.unlock() }
+        return revokedScopes.contains(scope)
+    }
+
     /// Where `key` is stored for `scope`: `runsmart.runs` becomes `runsmart.account.<user id>.runs`.
     static func scopedKey(_ key: String, scope: String) -> String {
         "runsmart.account.\(scope).\(key.dropFirst("runsmart.".count))"
@@ -524,6 +550,7 @@ final class RunSmartLocalStore {
     }
 
     private func save<Value: Encodable>(_ value: Value, key: String) {
+        if Self.accountScopedKeys.contains(key), isRevoked(scope) { return }
         guard let data = try? encoder.encode(value) else { return }
         defaults.set(data, forKey: storageKey(key))
     }
@@ -538,6 +565,11 @@ final class RunSmartLocalStore {
     func clearUserData(accountID deletedAccountID: String? = nil) {
         RunnerWeightStore.shared.clearUserData()
         let deletedScope = deletedAccountID?.lowercased() ?? scope
+        if deletedScope != Self.signedOutScope {
+            revokedLock.lock()
+            revokedScopes.insert(deletedScope)
+            revokedLock.unlock()
+        }
         for key in Self.accountScopedKeys {
             defaults.removeObject(forKey: Self.scopedKey(key, scope: deletedScope))
         }
@@ -590,6 +622,15 @@ final class RunRecorder: NSObject, ObservableObject, CLLocationManagerDelegate {
     /// An unfinished run found on disk at launch (the app was killed or crashed mid-run).
     /// The Run tab asks the runner to resume, save or discard it.
     @Published private(set) var pendingRecovery: RunSessionCheckpoint?
+    /// The account that started the run in progress. Its finish and its checkpoint stay with
+    /// that account even if another one signs in before the run is saved.
+    private(set) var runOwnerScope: String?
+    /// Owner of `lastSavedRun`. The Run tab processes, exports and uploads a saved run only
+    /// while its owner is signed in.
+    private(set) var lastSavedRunOwnerScope: String?
+    var lastSavedRunBelongsToCurrentAccount: Bool {
+        (lastSavedRunOwnerScope ?? store.currentAccountScope) == store.currentAccountScope
+    }
     /// Completed full kilometers of the run in progress. Recomputed only when the accepted
     /// distance crosses a new kilometer, so the live screen never re-walks the whole route
     /// on every redraw.
@@ -691,8 +732,30 @@ final class RunRecorder: NSObject, ObservableObject, CLLocationManagerDelegate {
         manager.showsBackgroundLocationIndicator = true
         updatePhaseForAuthorization()
         if phase != .recording, phase != .paused {
-            pendingRecovery = checkpointStore.load()
+            refreshPendingRecoveryForCurrentAccount()
         }
+        accountObserver = NotificationCenter.default.addObserver(
+            forName: .runSmartAccountDidChange, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.refreshPendingRecoveryForCurrentAccount() }
+        }
+    }
+
+    private var accountObserver: NSObjectProtocol?
+
+    /// Offers the unfinished run only to the account that recorded it. Another account sees no
+    /// prompt, and the checkpoint stays on disk for its owner. Call again after an account change.
+    func refreshPendingRecoveryForCurrentAccount() {
+        guard phase != .recording, phase != .paused else { return }
+        guard let checkpoint = checkpointStore.load() else {
+            pendingRecovery = nil
+            return
+        }
+        pendingRecovery = Self.isOwnedByCurrentAccount(checkpoint, store: store) ? checkpoint : nil
+    }
+
+    private static func isOwnedByCurrentAccount(_ checkpoint: RunSessionCheckpoint, store: RunSmartLocalStore) -> Bool {
+        (checkpoint.ownerScope ?? store.currentAccountScope) == store.currentAccountScope
     }
 
     var distanceLabel: String { String(format: "%.2f", distanceMeters / 1_000) }
@@ -739,7 +802,13 @@ final class RunRecorder: NSObject, ObservableObject, CLLocationManagerDelegate {
         if pendingRecovery != nil, let recovered = saveRecoveredRun() {
             onRecoveredRunAutoSaved?(recovered)
         }
+        // Another account's unfinished run would be overwritten by this run's checkpoint:
+        // save it into its owner's history first, with no processing as the current account.
+        if let foreign = checkpointStore.load(), !Self.isOwnedByCurrentAccount(foreign, store: store) {
+            _ = saveRun(from: foreign)
+        }
         resetCurrentRun()
+        runOwnerScope = store.currentAccountScope
         phase = .acquiringLocation
         beginAcquiringClock()
         setTrackingPower(low: false)
@@ -932,7 +1001,8 @@ final class RunRecorder: NSObject, ObservableObject, CLLocationManagerDelegate {
         let finishDetail = String(format: "%.2f kilometers. ", run.distanceMeters / 1_000) + "Moving time " + RunCueSchedule.duration(run.movingTimeSeconds)
         let tone = CoachingToneStore.load()
         LocalRunCueService.shared.announce(CoachCueSpeech.line(for: .finished(detail: finishDetail), tone: tone), tone: tone)
-        store.saveRun(run)
+        store.performPinned(to: runOwnerScope) { store.saveRun(run) }
+        lastSavedRunOwnerScope = runOwnerScope
         checkpointStore.delete()
         activeWorkoutTitle = nil
         activeGuideSteps = nil
@@ -986,8 +1056,10 @@ final class RunRecorder: NSObject, ObservableObject, CLLocationManagerDelegate {
     func resumeRecoveredRun(startLocationUpdates: Bool = true) {
         guard let checkpoint = pendingRecovery, canResumeRecoveredRun else { return }
         guard phase != .recording, phase != .paused else { return }
+        guard Self.isOwnedByCurrentAccount(checkpoint, store: store) else { return }
         shouldStartAfterPermission = false
         resetCurrentRun()
+        runOwnerScope = checkpoint.ownerScope ?? store.currentAccountScope
         startedAt = checkpoint.startedAt
         accumulatedPausedSeconds = checkpoint.accumulatedPausedSeconds
         pauseIntervals = checkpoint.pauseIntervals ?? []
@@ -1015,6 +1087,15 @@ final class RunRecorder: NSObject, ObservableObject, CLLocationManagerDelegate {
     @discardableResult
     func saveRecoveredRun() -> RecordedRun? {
         guard let checkpoint = pendingRecovery else { return nil }
+        let run = saveRun(from: checkpoint)
+        pendingRecovery = nil
+        lastSavedRun = run
+        resolveTerminalPhase()
+        return run
+    }
+
+    /// Builds the run as it stood at `checkpoint` and saves it to the checkpoint owner's history.
+    private func saveRun(from checkpoint: RunSessionCheckpoint) -> RecordedRun {
         let endedAt = max(checkpoint.savedAt, checkpoint.routePoints.last?.timestamp ?? checkpoint.savedAt)
         let moving = Self.movingDuration(
             startedAt: checkpoint.startedAt,
@@ -1035,11 +1116,10 @@ final class RunRecorder: NSObject, ObservableObject, CLLocationManagerDelegate {
             pauseIntervals: recoveredPauseIntervals,
             plannedTitle: checkpoint.workoutTitle
         )
-        store.saveRun(run)
+        let owner = checkpoint.ownerScope ?? store.currentAccountScope
+        store.performPinned(to: owner) { store.saveRun(run) }
+        lastSavedRunOwnerScope = owner
         checkpointStore.delete()
-        pendingRecovery = nil
-        lastSavedRun = run
-        resolveTerminalPhase()
         return run
     }
 
@@ -1066,7 +1146,8 @@ final class RunRecorder: NSObject, ObservableObject, CLLocationManagerDelegate {
             workoutTitle: activeWorkoutTitle,
             savedAt: now,
             pauseIntervals: pauseIntervals,
-            workoutGuide: workoutGuide
+            workoutGuide: workoutGuide,
+            ownerScope: runOwnerScope
         )
     }
 

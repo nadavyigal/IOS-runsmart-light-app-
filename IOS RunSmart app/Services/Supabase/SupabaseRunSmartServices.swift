@@ -104,176 +104,204 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
     private let routeRemote: RouteRemoteStoring = SupabaseRouteRemoteStore()
     private var remoteRouteTablesUnavailable = false
 
-    private var currentUserID: UUID? { supabase.auth.currentUser?.id }
+    /// The signed-in user, but only while it is the account the running operation belongs to.
+    /// After a switch mid-operation this is nil, so remote work is skipped instead of acting as B.
+    private var currentUserID: UUID? {
+        guard let id = supabase.auth.currentUser?.id, store.operationBelongs(to: id) else { return nil }
+        return id
+    }
+
+    struct SessionOwnerMismatch: Error {}
+
+    /// The session, only if it belongs to the account the running operation belongs to.
+    private func ownedSession() async throws -> Session {
+        let session = try await supabase.auth.session
+        guard store.operationBelongs(to: session.user.id) else { throw SessionOwnerMismatch() }
+        return session
+    }
 
     // MARK: TodayProviding
 
     func todayRecommendation() async -> TodayRecommendation {
-        guard let userID = currentUserID else {
-            return TodayRecommendation.placeholder
+        return await store.withAccountPinned {
+            guard let userID = currentUserID else {
+                return TodayRecommendation.placeholder
+            }
+
+            async let profileTask = fetchProfile(userID: userID)
+            async let metricsTask = latestGarminMetrics(userID: userID)
+            async let streakTask = fetchStreak(userID: userID)
+
+            let (dbProfile, metrics, streak) = await (profileTask, metricsTask, streakTask)
+            guard dbProfile != nil else { return TodayRecommendation.placeholder }
+
+            let activePlan = await planRepo.activePlan(authUserID: userID)
+            let todayWorkout = activePlan?.uncompletedTodayWorkout ?? activePlan?.nextActionableWorkout
+
+            // Real recovery inputs only; 0 (shown as "--") when there are none.
+            let (readiness, readinessLabel) = ReadinessScore.today(
+                bodyBattery: metrics?.bodyBattery,
+                health: store.loadHealthKitDailySnapshot()
+            )
+
+            let coachMessage = await latestCoachMessage(profileID: userID)
+                ?? "Ready for your next run. Let's make today count."
+
+            let weeklyDone = String(format: "%.1f", Double(activePlan?.completedKmThisWeek ?? 0.0))
+            let weeklyTotal = String(format: "%.1f", Double(activePlan?.totalKmThisWeek ?? 0.0))
+            let weekGoalKm = activePlan?.totalKmThisWeek
+            Task { @MainActor in RunSmartWidgetSnapshotWriter.shared.recordWeekGoal(kilometers: weekGoalKm) }
+            let streakDays = streak?.currentStreak ?? 0
+            let healthSnapshot = store.loadHealthKitDailySnapshot()
+            let sleepHours = metrics?.sleepDurationS.map {
+                let totalSeconds = Int($0)
+                return String(format: "%dh %02dm", Int32(totalSeconds / 3600), Int32((totalSeconds % 3600) / 60))
+            } ?? healthSnapshot?.sleepSeconds.map(formatDuration) ?? "--"
+            let resolvedHRV = HRVResolver.resolve(
+                garminDirect: metrics?.hrv.map { HRVReading(value: $0, source: .garmin) },
+                healthKit: healthSnapshot?.hrvMilliseconds.map { HRVReading(value: $0, source: healthSnapshot?.hrvSource ?? .unknown) }
+            )
+            let hrvLabel: String
+            if let hrv = resolvedHRV?.value {
+                hrvLabel = hrv > 50 ? "Stable" : "Lower"
+            } else {
+                hrvLabel = "--"
+            }
+
+            let planWeekIndex: Int? = {
+                guard let plan = activePlan?.plan,
+                      let startDate = ISO8601DateFormatter.shortDate.date(from: plan.startDate) else { return nil }
+                return Calendar.current.dateComponents([.weekOfYear], from: startDate, to: Date()).weekOfYear
+            }()
+
+            let generatedRationale = TodayRationaleBuilder.rationale(
+                bodyBattery: metrics?.bodyBattery,
+                hrv: metrics?.hrv,
+                sleepSeconds: healthSnapshot?.sleepSeconds,
+                workoutTitle: todayWorkout?.workoutTitle ?? "Rest Day",
+                isRestDay: todayWorkout == nil,
+                planWeekIndex: planWeekIndex
+            )
+
+            let safetyExplanation = SafetyExplanationBuilder.explanation(
+                readiness: readiness,
+                bodyBattery: metrics?.bodyBattery,
+                hrv: resolvedHRV?.value,
+                workoutTitle: todayWorkout?.workoutTitle ?? "Rest Day",
+                isRestDay: todayWorkout == nil
+            )
+
+            return TodayRecommendation(
+                readiness: readiness,
+                readinessLabel: readinessLabel,
+                workoutTitle: todayWorkout?.workoutTitle ?? "Rest Day",
+                distance: todayWorkout.map { String(format: "%.1f km", $0.distance) } ?? "--",
+                pace: todayWorkout?.paceLabel ?? "--:--",
+                elevation: "--",
+                coachMessage: coachMessage,
+                weeklyProgress: "\(weeklyDone) / \(weeklyTotal) km",
+                streak: "\(streakDays) days",
+                recovery: sleepHours,
+                hrv: hrvLabel,
+                rationale: generatedRationale,
+                safetyExplanation: safetyExplanation
+            )
         }
-
-        async let profileTask = fetchProfile(userID: userID)
-        async let metricsTask = latestGarminMetrics(userID: userID)
-        async let streakTask = fetchStreak(userID: userID)
-
-        let (dbProfile, metrics, streak) = await (profileTask, metricsTask, streakTask)
-        guard dbProfile != nil else { return TodayRecommendation.placeholder }
-
-        let activePlan = await planRepo.activePlan(authUserID: userID)
-        let todayWorkout = activePlan?.uncompletedTodayWorkout ?? activePlan?.nextActionableWorkout
-
-        // Real recovery inputs only; 0 (shown as "--") when there are none.
-        let (readiness, readinessLabel) = ReadinessScore.today(
-            bodyBattery: metrics?.bodyBattery,
-            health: store.loadHealthKitDailySnapshot()
-        )
-
-        let coachMessage = await latestCoachMessage(profileID: userID)
-            ?? "Ready for your next run. Let's make today count."
-
-        let weeklyDone = String(format: "%.1f", Double(activePlan?.completedKmThisWeek ?? 0.0))
-        let weeklyTotal = String(format: "%.1f", Double(activePlan?.totalKmThisWeek ?? 0.0))
-        let weekGoalKm = activePlan?.totalKmThisWeek
-        Task { @MainActor in RunSmartWidgetSnapshotWriter.shared.recordWeekGoal(kilometers: weekGoalKm) }
-        let streakDays = streak?.currentStreak ?? 0
-        let healthSnapshot = store.loadHealthKitDailySnapshot()
-        let sleepHours = metrics?.sleepDurationS.map {
-            let totalSeconds = Int($0)
-            return String(format: "%dh %02dm", Int32(totalSeconds / 3600), Int32((totalSeconds % 3600) / 60))
-        } ?? healthSnapshot?.sleepSeconds.map(formatDuration) ?? "--"
-        let resolvedHRV = HRVResolver.resolve(
-            garminDirect: metrics?.hrv.map { HRVReading(value: $0, source: .garmin) },
-            healthKit: healthSnapshot?.hrvMilliseconds.map { HRVReading(value: $0, source: healthSnapshot?.hrvSource ?? .unknown) }
-        )
-        let hrvLabel: String
-        if let hrv = resolvedHRV?.value {
-            hrvLabel = hrv > 50 ? "Stable" : "Lower"
-        } else {
-            hrvLabel = "--"
-        }
-
-        let planWeekIndex: Int? = {
-            guard let plan = activePlan?.plan,
-                  let startDate = ISO8601DateFormatter.shortDate.date(from: plan.startDate) else { return nil }
-            return Calendar.current.dateComponents([.weekOfYear], from: startDate, to: Date()).weekOfYear
-        }()
-
-        let generatedRationale = TodayRationaleBuilder.rationale(
-            bodyBattery: metrics?.bodyBattery,
-            hrv: metrics?.hrv,
-            sleepSeconds: healthSnapshot?.sleepSeconds,
-            workoutTitle: todayWorkout?.workoutTitle ?? "Rest Day",
-            isRestDay: todayWorkout == nil,
-            planWeekIndex: planWeekIndex
-        )
-
-        let safetyExplanation = SafetyExplanationBuilder.explanation(
-            readiness: readiness,
-            bodyBattery: metrics?.bodyBattery,
-            hrv: resolvedHRV?.value,
-            workoutTitle: todayWorkout?.workoutTitle ?? "Rest Day",
-            isRestDay: todayWorkout == nil
-        )
-
-        return TodayRecommendation(
-            readiness: readiness,
-            readinessLabel: readinessLabel,
-            workoutTitle: todayWorkout?.workoutTitle ?? "Rest Day",
-            distance: todayWorkout.map { String(format: "%.1f km", $0.distance) } ?? "--",
-            pace: todayWorkout?.paceLabel ?? "--:--",
-            elevation: "--",
-            coachMessage: coachMessage,
-            weeklyProgress: "\(weeklyDone) / \(weeklyTotal) km",
-            streak: "\(streakDays) days",
-            recovery: sleepHours,
-            hrv: hrvLabel,
-            rationale: generatedRationale,
-            safetyExplanation: safetyExplanation
-        )
     }
 
     // MARK: PlanProviding
 
     func weeklyPlan() async -> [WorkoutSummary] {
-        guard let userID = currentUserID else { return [] }
-        guard let activePlan = await planRepo.activePlan(authUserID: userID) else { return [] }
-        await AppleWorkoutService.shared.reconcile(workouts: activePlan.workouts.map { $0.toWorkoutSummary() })
-        return activePlan.currentWeekWorkouts.primaryWorkoutPerDay().map { $0.toWorkoutSummary() }
+        return await store.withAccountPinned {
+            guard let userID = currentUserID else { return [] }
+            guard let activePlan = await planRepo.activePlan(authUserID: userID) else { return [] }
+            await AppleWorkoutService.shared.reconcile(workouts: activePlan.workouts.map { $0.toWorkoutSummary() })
+            return activePlan.currentWeekWorkouts.primaryWorkoutPerDay().map { $0.toWorkoutSummary() }
+        }
     }
 
     func activeTrainingPlan() async -> TrainingPlanSnapshot? {
-        guard let userID = currentUserID else { return nil }
-        guard let activePlan = await planRepo.activePlan(authUserID: userID) else { return nil }
-        let plan = activePlan.plan
-        let startDate = ISO8601DateFormatter.shortDate.date(from: plan.startDate) ?? Date()
-        let endDate = ISO8601DateFormatter.shortDate.date(from: plan.endDate) ?? Date()
-        return TrainingPlanSnapshot(
-            id: plan.id,
-            title: plan.title,
-            startDate: startDate,
-            endDate: endDate,
-            totalWeeks: plan.totalWeeks,
-            planType: plan.planType
-        )
+        return await store.withAccountPinned {
+            guard let userID = currentUserID else { return nil }
+            guard let activePlan = await planRepo.activePlan(authUserID: userID) else { return nil }
+            let plan = activePlan.plan
+            let startDate = ISO8601DateFormatter.shortDate.date(from: plan.startDate) ?? Date()
+            let endDate = ISO8601DateFormatter.shortDate.date(from: plan.endDate) ?? Date()
+            return TrainingPlanSnapshot(
+                id: plan.id,
+                title: plan.title,
+                startDate: startDate,
+                endDate: endDate,
+                totalWeeks: plan.totalWeeks,
+                planType: plan.planType
+            )
+        }
     }
 
     func planWorkouts(from startDate: Date, to endDate: Date) async -> [WorkoutSummary] {
-        guard let userID = currentUserID else { return [] }
-        let workouts = await planRepo.planWorkouts(authUserID: userID, from: startDate, to: endDate)
-        return workouts.primaryWorkoutPerDay().map { $0.toWorkoutSummary() }
+        return await store.withAccountPinned {
+            guard let userID = currentUserID else { return [] }
+            let workouts = await planRepo.planWorkouts(authUserID: userID, from: startDate, to: endDate)
+            return workouts.primaryWorkoutPerDay().map { $0.toWorkoutSummary() }
+        }
     }
 
     /// `activeTrainingPlan()` swallows errors and caches for 30 s, so its nil
     /// cannot tell "no plan" from "lookup failed". This asks every owner key
     /// without the cache and treats any failure as unknown.
     func isActivePlanConfirmedMissing() async -> Bool {
-        guard let userID = currentUserID else { return false }
-        return await planRepo.activePlanPresence(authUserID: userID) == false
+        return await store.withAccountPinned {
+            guard let userID = currentUserID else { return false }
+            return await planRepo.activePlanPresence(authUserID: userID) == false
+        }
     }
 
     func nextWorkouts(limit: Int) async -> [WorkoutSummary] {
-        guard let userID = currentUserID else { return [] }
-        guard let activePlan = await planRepo.activePlan(authUserID: userID) else { return [] }
-        let today = Calendar.current.startOfDay(for: Date())
-        return activePlan.workouts
-            .filter { w in
-                guard let date = w.scheduledDateAsDate else { return false }
-                return date >= today && !w.completed
-            }
-            .primaryWorkoutPerDay()
-            .prefix(limit)
-            .map { $0.toWorkoutSummary() }
+        return await store.withAccountPinned {
+            guard let userID = currentUserID else { return [] }
+            guard let activePlan = await planRepo.activePlan(authUserID: userID) else { return [] }
+            let today = Calendar.current.startOfDay(for: Date())
+            return activePlan.workouts
+                .filter { w in
+                    guard let date = w.scheduledDateAsDate else { return false }
+                    return date >= today && !w.completed
+                }
+                .primaryWorkoutPerDay()
+                .prefix(limit)
+                .map { $0.toWorkoutSummary() }
+        }
     }
 
     func saveTrainingGoal(_ request: TrainingGoalRequest) async -> Bool {
-        guard let userID = currentUserID else { return false }
-        // C8.5 AC 7: a coach-published plan keeps its goal. Nothing is saved and the P5 block shows.
-        if request.groupPlanAthleteID == nil, await activePlanIsCoachPublished(userID) {
-            CoachLockNotices.post(.planLocked)
-            return false
-        }
-        let saved = await planRepo.saveTrainingGoal(authUserID: userID, request: request)
-        guard saved else { return false }
-
-        await MainActor.run {
-            NotificationCenter.default.post(name: .runSmartPlanGenerationStatusDidChange, object: RunSmartPlanGenerationStatus.generating)
-            NotificationCenter.default.post(name: .runSmartPlanDidChange, object: nil)
-        }
-
-        Task(priority: .userInitiated) { [weak self] in
-            guard let self else { return }
-            let failure = await self.generateTrainingPlan(request)
-            await MainActor.run {
-                NotificationCenter.default.post(
-                    name: .runSmartPlanGenerationStatusDidChange,
-                    object: failure == nil ? RunSmartPlanGenerationStatus.amended : RunSmartPlanGenerationStatus.failed,
-                    userInfo: failure.map { [PlanGenerationFailureReason.userInfoKey: $0] }
-                )
+        return await store.withAccountPinned {
+            guard let userID = currentUserID else { return false }
+            // C8.5 AC 7: a coach-published plan keeps its goal. Nothing is saved and the P5 block shows.
+            if request.groupPlanAthleteID == nil, await activePlanIsCoachPublished(userID) {
+                CoachLockNotices.post(.planLocked)
+                return false
             }
-        }
+            let saved = await planRepo.saveTrainingGoal(authUserID: userID, request: request)
+            guard saved else { return false }
 
-        return true
+            await MainActor.run {
+                NotificationCenter.default.post(name: .runSmartPlanGenerationStatusDidChange, object: RunSmartPlanGenerationStatus.generating)
+                NotificationCenter.default.post(name: .runSmartPlanDidChange, object: nil)
+            }
+
+            Task(priority: .userInitiated) { [weak self] in
+                guard let self else { return }
+                let failure = await self.generateTrainingPlan(request)
+                await MainActor.run {
+                    NotificationCenter.default.post(
+                        name: .runSmartPlanGenerationStatusDidChange,
+                        object: failure == nil ? RunSmartPlanGenerationStatus.amended : RunSmartPlanGenerationStatus.failed,
+                        userInfo: failure.map { [PlanGenerationFailureReason.userInfoKey: $0] }
+                    )
+                }
+            }
+
+            return true
+        }
     }
 
     func regenerateTrainingPlan(_ request: TrainingGoalRequest) async -> Bool {
@@ -288,125 +316,129 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
 
     /// Builds and saves a plan. Returns nil on success, otherwise why it failed.
     private func generateTrainingPlan(_ request: TrainingGoalRequest) async -> PlanGenerationFailureReason? {
-        guard let userID = currentUserID,
-              request.groupPlanAthleteID == nil || request.groupPlanAthleteID == userID,
-              let token = try? await supabase.auth.session.accessToken else {
-            return .noSession
-        }
+        return await store.withAccountPinned {
+            guard let userID = currentUserID,
+                  request.groupPlanAthleteID == nil || request.groupPlanAthleteID == userID,
+                  let token = try? await ownedSession().accessToken else {
+                return .noSession
+            }
 
-        do {
-            let recent = await recentRuns(limit: 50)
-            let planAverageWeeklyKm = TrainingDataBaseline.planAverageWeeklyKm(
-                saved: request.averageWeeklyDistanceKm,
-                runs: recent
-            )
-            let recentSevenDayKm = recentWeeklyKm(runs: recent)
-            let weeklyVolumeKm = planAverageWeeklyKm ?? recentSevenDayKm
-            let identity = await planRepo.identity(authUserID: userID)
-            let payload = RunSmartDTO.GeneratePlanRequest(
-                userContext: .init(
-                    userId: identity.numericUserID,
-                    goal: request.webPlanGoal,
-                    experience: request.supabaseExperience,
-                    age: request.age,
-                    daysPerWeek: request.weeklyRunDays,
-                    preferredTimes: request.preferredDays.isEmpty ? ["morning"] : request.preferredDays,
-                    coachingStyle: request.supabaseCoachingStyle,
-                    averageWeeklyKm: weeklyVolumeKm,
-                    trainingDataSource: request.trainingDataSource?.rawValue
-                ),
-                trainingHistory: .init(
-                    weeklyVolumeKm: weeklyVolumeKm,
-                    consistencyScore: min(100, recent.count * 10),
-                    recentRuns: recent.prefix(10).map { run in
+            do {
+                let recent = await recentRuns(limit: 50)
+                let planAverageWeeklyKm = TrainingDataBaseline.planAverageWeeklyKm(
+                    saved: request.averageWeeklyDistanceKm,
+                    runs: recent
+                )
+                let recentSevenDayKm = recentWeeklyKm(runs: recent)
+                let weeklyVolumeKm = planAverageWeeklyKm ?? recentSevenDayKm
+                let identity = await planRepo.identity(authUserID: userID)
+                let payload = RunSmartDTO.GeneratePlanRequest(
+                    userContext: .init(
+                        userId: identity.numericUserID,
+                        goal: request.webPlanGoal,
+                        experience: request.supabaseExperience,
+                        age: request.age,
+                        daysPerWeek: request.weeklyRunDays,
+                        preferredTimes: request.preferredDays.isEmpty ? ["morning"] : request.preferredDays,
+                        coachingStyle: request.supabaseCoachingStyle,
+                        averageWeeklyKm: weeklyVolumeKm,
+                        trainingDataSource: request.trainingDataSource?.rawValue
+                    ),
+                    trainingHistory: .init(
+                        weeklyVolumeKm: weeklyVolumeKm,
+                        consistencyScore: min(100, recent.count * 10),
+                        recentRuns: recent.prefix(10).map { run in
+                            .init(
+                                date: ISO8601DateFormatter.shortDate.string(from: run.startedAt),
+                                distanceKm: run.distanceMeters / 1_000,
+                                durationMinutes: max(1, Int(run.movingTimeSeconds / 60)),
+                                avgPace: RunRecorder.paceLabel(secondsPerKm: run.averagePaceSecondsPerKm),
+                                rpe: run.rpe,
+                                notes: run.source.rawValue
+                            )
+                        }
+                    ),
+                    goals: .init(primaryGoal: .init(
+                        title: request.goal,
+                        goalType: request.webPlanGoal,
+                        category: request.supabaseGoal,
+                        target: request.goal,
+                        deadline: ISO8601DateFormatter.shortDate.string(from: request.targetDate),
+                        progressPercentage: 0
+                    )),
+                    challenge: request.challenge.map {
                         .init(
-                            date: ISO8601DateFormatter.shortDate.string(from: run.startedAt),
-                            distanceKm: run.distanceMeters / 1_000,
-                            durationMinutes: max(1, Int(run.movingTimeSeconds / 60)),
-                            avgPace: RunRecorder.paceLabel(secondsPerKm: run.averagePaceSecondsPerKm),
-                            rpe: run.rpe,
-                            notes: run.source.rawValue
+                            slug: $0.slug,
+                            name: $0.name,
+                            category: $0.category,
+                            difficulty: $0.difficulty,
+                            durationDays: $0.durationDays,
+                            workoutPattern: $0.workoutPattern,
+                            coachTone: $0.coachTone,
+                            targetAudience: $0.targetAudience,
+                            promise: $0.promise
                         )
-                    }
-                ),
-                goals: .init(primaryGoal: .init(
-                    title: request.goal,
-                    goalType: request.webPlanGoal,
-                    category: request.supabaseGoal,
-                    target: request.goal,
-                    deadline: ISO8601DateFormatter.shortDate.string(from: request.targetDate),
-                    progressPercentage: 0
-                )),
-                challenge: request.challenge.map {
-                    .init(
-                        slug: $0.slug,
-                        name: $0.name,
-                        category: $0.category,
-                        difficulty: $0.difficulty,
-                        durationDays: $0.durationDays,
-                        workoutPattern: $0.workoutPattern,
-                        coachTone: $0.coachTone,
-                        targetAudience: $0.targetAudience,
-                        promise: $0.promise
+                    },
+                    targetDistance: request.resolvedTargetDistance,
+                    totalWeeks: request.planWeekCount ?? planWeeks(until: request.targetDate),
+                    planPreferences: .init(
+                        trainingDays: request.preferredDays,
+                        availableDays: request.preferredDays,
+                        longRunDay: request.preferredDays.last,
+                        trainingVolume: "progressive",
+                        difficulty: "balanced"
                     )
-                },
-                targetDistance: request.resolvedTargetDistance,
-                totalWeeks: request.planWeekCount ?? planWeeks(until: request.targetDate),
-                planPreferences: .init(
-                    trainingDays: request.preferredDays,
-                    availableDays: request.preferredDays,
-                    longRunDay: request.preferredDays.last,
-                    trainingVolume: "progressive",
-                    difficulty: "balanced"
                 )
-            )
 
-            let body = try JSONEncoder().encode(payload)
-            let client = URLSessionRunSmartAPIClient(accessToken: token)
-            let response = try await client.send(
-                RunSmartAPI.Endpoint(path: "api/generate-plan", method: .post, body: body),
-                as: RunSmartDTO.GeneratePlanResponse.self
-            )
-
-            guard let generated = response.plan else {
-                print("[SupabaseServices] generate-plan returned no plan:", response.error ?? "unknown")
-                return PlanGenerationFailureReason.classify(response)
-            }
-
-            guard request.groupPlanAthleteID == nil || currentUserID == userID else { return .noSession }
-            let persistFailure = await planRepo.persistGeneratedPlan(
-                authUserID: userID,
-                request: request,
-                generated: generated,
-                startDate: request.planStartDate ?? Date()
-            )
-            if persistFailure == nil {
-                await refreshAppleWorkoutExports()
-                Analytics.trackPlanGenerated(
-                    planType: request.goal,
-                    durationWeeks: planWeeks(until: request.targetDate) ?? 0
+                let body = try JSONEncoder().encode(payload)
+                let client = URLSessionRunSmartAPIClient(accessToken: token)
+                let response = try await client.send(
+                    RunSmartAPI.Endpoint(path: "api/generate-plan", method: .post, body: body),
+                    as: RunSmartDTO.GeneratePlanResponse.self
                 )
-                await MainActor.run {
-                    NotificationCenter.default.post(name: .runSmartPlanDidChange, object: nil)
+
+                guard let generated = response.plan else {
+                    print("[SupabaseServices] generate-plan returned no plan:", response.error ?? "unknown")
+                    return PlanGenerationFailureReason.classify(response)
                 }
+
+                guard request.groupPlanAthleteID == nil || currentUserID == userID else { return .noSession }
+                let persistFailure = await planRepo.persistGeneratedPlan(
+                    authUserID: userID,
+                    request: request,
+                    generated: generated,
+                    startDate: request.planStartDate ?? Date()
+                )
+                if persistFailure == nil {
+                    await refreshAppleWorkoutExports()
+                    Analytics.trackPlanGenerated(
+                        planType: request.goal,
+                        durationWeeks: planWeeks(until: request.targetDate) ?? 0
+                    )
+                    await MainActor.run {
+                        NotificationCenter.default.post(name: .runSmartPlanDidChange, object: nil)
+                    }
+                }
+                return persistFailure
+            } catch {
+                if !(error is CancellationError) {
+                    print("[SupabaseServices] regenerateTrainingPlan error:", error)
+                }
+                return PlanGenerationFailureReason.classify(error)
             }
-            return persistFailure
-        } catch {
-            if !(error is CancellationError) {
-                print("[SupabaseServices] regenerateTrainingPlan error:", error)
-            }
-            return PlanGenerationFailureReason.classify(error)
         }
     }
 
     private func refreshAppleWorkoutExports() async {
-        guard let userID = currentUserID else { return }
-        planRepo.invalidateActivePlanCache(authUserID: userID)
-        // An account switch during the plan fetch must not push the previous account's
-        // schedule to the Watch.
-        guard let active = await planRepo.activePlan(authUserID: userID),
-              currentUserID == userID else { return }
-        await AppleWorkoutService.shared.reconcile(workouts: active.workouts.map { $0.toWorkoutSummary() })
+        await store.withAccountPinned {
+            guard let userID = currentUserID else { return }
+            planRepo.invalidateActivePlanCache(authUserID: userID)
+            // An account switch during the plan fetch must not push the previous account's
+            // schedule to the Watch.
+            guard let active = await planRepo.activePlan(authUserID: userID),
+                  currentUserID == userID else { return }
+            await AppleWorkoutService.shared.reconcile(workouts: active.workouts.map { $0.toWorkoutSummary() })
+        }
     }
 
     func moveWorkout(workoutID: UUID, to date: Date) async -> Bool {
@@ -463,20 +495,22 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
     }
 
     func applyFlexWeek(_ outcome: FlexWeekOutcome) async -> Bool {
-        guard let userID = currentUserID else { return false }
-        let applied = await planRepo.applyFlexWeek(authUserID: userID, outcome: outcome)
-        guard applied else { return false }
-        await refreshAppleWorkoutExports()
+        return await store.withAccountPinned {
+            guard let userID = currentUserID else { return false }
+            let applied = await planRepo.applyFlexWeek(authUserID: userID, outcome: outcome)
+            guard applied else { return false }
+            await refreshAppleWorkoutExports()
 
-        let notificationsEnabled = UserDefaults.standard.object(forKey: "runsmart.notifications.enabled") as? Bool ?? false
-        let planAdjustmentConfirmationsEnabled = UserDefaults.standard.object(forKey: "runsmart.notifications.planAdjustmentConfirmations") as? Bool ?? true
-        let tomorrowWorkout = Self.tomorrowWorkout(from: outcome.restructuredWeek)
-        await PushService.shared.schedulePlanAdjustmentConfirmation(
-            workout: tomorrowWorkout,
-            notificationsEnabled: notificationsEnabled,
-            planAdjustmentConfirmationsEnabled: planAdjustmentConfirmationsEnabled
-        )
-        return true
+            let notificationsEnabled = UserDefaults.standard.object(forKey: "runsmart.notifications.enabled") as? Bool ?? false
+            let planAdjustmentConfirmationsEnabled = UserDefaults.standard.object(forKey: "runsmart.notifications.planAdjustmentConfirmations") as? Bool ?? true
+            let tomorrowWorkout = Self.tomorrowWorkout(from: outcome.restructuredWeek)
+            await PushService.shared.schedulePlanAdjustmentConfirmation(
+                workout: tomorrowWorkout,
+                notificationsEnabled: notificationsEnabled,
+                planAdjustmentConfirmationsEnabled: planAdjustmentConfirmationsEnabled
+            )
+            return true
+        }
     }
 
     private static func tomorrowWorkout(from week: [PlannedWorkout]) -> WorkoutSummary? {
@@ -486,67 +520,73 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
     }
 
     func saveSuggestedWorkout(_ suggestion: StructuredNextWorkout, from report: RunReportDetail) async -> Bool {
-        guard let userID = currentUserID else { return false }
-        let saved = await planRepo.saveSuggestedWorkout(authUserID: userID, suggestion: suggestion, report: report)
-        if saved {
-            await MainActor.run {
-                NotificationCenter.default.post(name: .runSmartPlanDidChange, object: nil)
+        return await store.withAccountPinned {
+            guard let userID = currentUserID else { return false }
+            let saved = await planRepo.saveSuggestedWorkout(authUserID: userID, suggestion: suggestion, report: report)
+            if saved {
+                await MainActor.run {
+                    NotificationCenter.default.post(name: .runSmartPlanDidChange, object: nil)
+                }
             }
+            return saved
         }
-        return saved
     }
 
     func addOwnWorkout(_ draft: CoachWorkoutDraft, calendar: Calendar) async -> OwnWorkoutSaveResult {
-        guard let userID = currentUserID else { return .failed }
-        let result = await planRepo.addOwnWorkout(authUserID: userID, draft: draft, calendar: calendar)
-        if result == .saved {
-            await MainActor.run {
-                NotificationCenter.default.post(name: .runSmartPlanDidChange, object: nil)
+        return await store.withAccountPinned {
+            guard let userID = currentUserID else { return .failed }
+            let result = await planRepo.addOwnWorkout(authUserID: userID, draft: draft, calendar: calendar)
+            if result == .saved {
+                await MainActor.run {
+                    NotificationCenter.default.post(name: .runSmartPlanDidChange, object: nil)
+                }
             }
+            return result
         }
-        return result
     }
 
     // MARK: CoachChatting
 
     func recentMessages() async -> [CoachMessage] {
-        guard let userID = currentUserID else { return [] }
-        do {
-            let conversations: [DBConversation] = try await supabase
-                .from("conversations")
-                .select()
-                .eq("profile_id", value: userID.uuidString)
-                .order("created_at", ascending: false)
-                .limit(1)
-                .execute()
-                .value
+        return await store.withAccountPinned {
+            guard let userID = currentUserID else { return [] }
+            do {
+                let conversations: [DBConversation] = try await supabase
+                    .from("conversations")
+                    .select()
+                    .eq("profile_id", value: userID.uuidString)
+                    .order("created_at", ascending: false)
+                    .limit(1)
+                    .execute()
+                    .value
 
-            guard let conv = conversations.first else { return [] }
+                guard let conv = conversations.first else { return [] }
 
-            let messages: [DBMessage] = try await supabase
-                .rpc(
-                    "coach_messages_for_conversation",
-                    params: DBCoachMessagesForConversationParams(
-                        conversationID: conv.id.uuidString,
-                        limit: 10,
-                        assistantOnly: false
+                let messages: [DBMessage] = try await supabase
+                    .rpc(
+                        "coach_messages_for_conversation",
+                        params: DBCoachMessagesForConversationParams(
+                            conversationID: conv.id.uuidString,
+                            limit: 10,
+                            assistantOnly: false
+                        )
                     )
-                )
-                .execute()
-                .value
+                    .execute()
+                    .value
 
-            return messages.reversed().map { msg in
-                CoachMessage(
-                    text: msg.content,
-                    time: formatRelativeTime(msg.createdAt),
-                    isUser: msg.role == "user"
-                )
+                return messages.reversed().map { msg in
+                    CoachMessage(
+                        text: msg.content,
+                        time: formatRelativeTime(msg.createdAt),
+                        isUser: msg.role == "user"
+                    )
+                }
+            } catch {
+                if !(error is CancellationError) {
+                    print("[SupabaseServices] recentMessages error:", error)
+                }
+                return []
             }
-        } catch {
-            if !(error is CancellationError) {
-                print("[SupabaseServices] recentMessages error:", error)
-            }
-            return []
         }
     }
 
@@ -555,45 +595,47 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
     }
 
     func send(message: String, context: TrainingContextSnapshot) async -> CoachMessage {
-        let fallback = TrainingContextCoachResponder.response(to: message, context: context)
-        let clientMessageID = UUID().uuidString
-        guard let userID = currentUserID,
-              let authSession = try? await supabase.auth.session, authSession.user.id == userID else {
-            return fallback
-        }
-
-        do {
-            let live = try await sendLiveCoachMessage(
-                message,
-                context: context,
-                clientMessageID: clientMessageID,
-                accessToken: authSession.accessToken,
-                athleteID: authSession.user.id
-            )
-            return live
-        } catch {
-            if !(error is CancellationError) {
-                print("[SupabaseServices] live coach endpoint unavailable, using fallback:", error)
+        return await store.withAccountPinned {
+            let fallback = TrainingContextCoachResponder.response(to: message, context: context)
+            let clientMessageID = UUID().uuidString
+            guard let userID = currentUserID,
+                  let authSession = try? await ownedSession(), authSession.user.id == userID else {
+                return fallback
             }
-        }
 
-        do {
-            let conversation = try await coachConversation(for: userID)
-            try await insertCoachTurn(
-                conversationID: conversation.id,
-                userMessage: message,
-                assistantMessage: fallback.text,
-                authUserID: userID.uuidString,
-                clientMessageID: clientMessageID,
-                source: "fallback",
-                entryPoint: context.entryPoint.rawValue
-            )
-            return fallback
-        } catch {
-            if !(error is CancellationError) {
-                print("[SupabaseServices] send coach message persistence error:", error)
+            do {
+                let live = try await sendLiveCoachMessage(
+                    message,
+                    context: context,
+                    clientMessageID: clientMessageID,
+                    accessToken: authSession.accessToken,
+                    athleteID: authSession.user.id
+                )
+                return live
+            } catch {
+                if !(error is CancellationError) {
+                    print("[SupabaseServices] live coach endpoint unavailable, using fallback:", error)
+                }
             }
-            return fallback
+
+            do {
+                let conversation = try await coachConversation(for: userID)
+                try await insertCoachTurn(
+                    conversationID: conversation.id,
+                    userMessage: message,
+                    assistantMessage: fallback.text,
+                    authUserID: userID.uuidString,
+                    clientMessageID: clientMessageID,
+                    source: "fallback",
+                    entryPoint: context.entryPoint.rawValue
+                )
+                return fallback
+            } catch {
+                if !(error is CancellationError) {
+                    print("[SupabaseServices] send coach message persistence error:", error)
+                }
+                return fallback
+            }
         }
     }
 
@@ -641,29 +683,31 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
     // MARK: ProfileProviding
 
     func runnerProfile() async -> RunnerProfile {
-        guard let userID = currentUserID,
-              let profile = await fetchProfile(userID: userID) else {
-            return RunnerProfile(name: "Runner", goal: "--", streak: "--", level: "--", totalRuns: 0, totalDistance: 0, totalTime: "--")
+        return await store.withAccountPinned {
+            guard let userID = currentUserID,
+                  let profile = await fetchProfile(userID: userID) else {
+                return RunnerProfile(name: "Runner", goal: "--", streak: "--", level: "--", totalRuns: 0, totalDistance: 0, totalTime: "--")
+            }
+
+            async let streakTask = fetchStreak(userID: userID)
+            async let runsTask = recentRuns(limit: 250)
+            let (streak, runs) = await (streakTask, runsTask)
+
+            let totalRuns = runs.count
+            let totalMeters = runs.reduce(0.0) { $0 + $1.distanceMeters }
+            let totalSeconds = runs.reduce(0.0) { $0 + $1.movingTimeSeconds }
+            let totalTime = formatTotalTime(seconds: totalSeconds)
+
+            return RunnerProfile(
+                name: RunnerName.label(profile.name),
+                goal: profile.goal.capitalized,
+                streak: "\(streak?.currentStreak ?? 0) day streak",
+                level: profile.experience.capitalized,
+                totalRuns: totalRuns,
+                totalDistance: Int(totalMeters / 1000),
+                totalTime: totalTime
+            )
         }
-
-        async let streakTask = fetchStreak(userID: userID)
-        async let runsTask = recentRuns(limit: 250)
-        let (streak, runs) = await (streakTask, runsTask)
-
-        let totalRuns = runs.count
-        let totalMeters = runs.reduce(0.0) { $0 + $1.distanceMeters }
-        let totalSeconds = runs.reduce(0.0) { $0 + $1.movingTimeSeconds }
-        let totalTime = formatTotalTime(seconds: totalSeconds)
-
-        return RunnerProfile(
-            name: RunnerName.label(profile.name),
-            goal: profile.goal.capitalized,
-            streak: "\(streak?.currentStreak ?? 0) day streak",
-            level: profile.experience.capitalized,
-            totalRuns: totalRuns,
-            totalDistance: Int(totalMeters / 1000),
-            totalTime: totalTime
-        )
     }
 
     private func formatTotalTime(seconds: Double) -> String {
@@ -738,24 +782,28 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
     }
 
     private func storedAndGarminRuns(garminLimit: Int) async -> [RecordedRun] {
-        var runs = store.visibleRuns(store.loadRuns())
-        if let userID = currentUserID {
-            let activities = await GarminBridge.shared.recentActivities(authUserID: userID, limit: garminLimit)
-            let garminRuns = await GarminImportProcessor.normalizedRuns(
-                from: activities,
-                isHidden: store.isRunHidden,
-                routePointLoader: { _ in [] }
-            )
-            runs.append(contentsOf: garminRuns)
+        return await store.withAccountPinned {
+            var runs = store.visibleRuns(store.loadRuns())
+            if let userID = currentUserID {
+                let activities = await GarminBridge.shared.recentActivities(authUserID: userID, limit: garminLimit)
+                let garminRuns = await GarminImportProcessor.normalizedRuns(
+                    from: activities,
+                    isHidden: store.isRunHidden,
+                    routePointLoader: { _ in [] }
+                )
+                runs.append(contentsOf: garminRuns)
+            }
+            return runs
         }
-        return runs
     }
 
     private func garminDeviceNameFallback() async -> String? {
-        guard let userID = currentUserID else { return nil }
-        let status = await fetchGarminConnection(userID: userID)
-        guard status.state == .connected else { return nil }
-        return status.deviceName
+        return await store.withAccountPinned {
+            guard let userID = currentUserID else { return nil }
+            let status = await fetchGarminConnection(userID: userID)
+            guard status.state == .connected else { return nil }
+            return status.deviceName
+        }
     }
 
     func saveManualRun(kind: WorkoutKind, date: Date, distanceKm: Double, durationMinutes: Int, averageHeartRateBPM: Int?, notes: String) async -> RecordedRun {
@@ -804,24 +852,28 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
     /// active link and has accepted the v2 copy (`AthleteRunSharingService`). Otherwise it
     /// stays on this device.
     func updateRunRPE(_ run: RecordedRun, rpe: Int?) async -> RecordedRun {
-        let updated = store.updateRunRPE(run, rpe: rpe)
-        await postRunsChanged()
-        if run.rpe != updated.rpe {
-            await AthleteRunSharingService.shared.record(.rpe(updated.rpe), for: updated)
+        return await store.withAccountPinned {
+            let updated = store.updateRunRPE(run, rpe: rpe)
+            await postRunsChanged()
+            if run.rpe != updated.rpe {
+                await AthleteRunSharingService.shared.record(.rpe(updated.rpe), for: updated)
+            }
+            return updated
         }
-        return updated
     }
 
     /// The title stays on this device. The athlete's note is shared with a human coach only
     /// under the same rules as effort, into `runs.athlete_note`; `runs.notes` holds a system
     /// source note and is never written from here. Without sharing, nothing is sent.
     func updateRunDetails(_ run: RecordedRun, title: String?, notes: String?) async -> RecordedRun {
-        let updated = store.updateRunDetails(run, title: title, notes: notes)
-        await postRunsChanged()
-        if run.notes != updated.notes {
-            await AthleteRunSharingService.shared.record(.note(updated.notes), for: updated)
+        return await store.withAccountPinned {
+            let updated = store.updateRunDetails(run, title: title, notes: notes)
+            await postRunsChanged()
+            if run.notes != updated.notes {
+                await AthleteRunSharingService.shared.record(.note(updated.notes), for: updated)
+            }
+            return updated
         }
-        return updated
     }
 
     /// C7.3 AC5: "Hide note from {Coach}". Kept on this device, and sent while sharing.
@@ -831,38 +883,42 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
 
     /// C7.3: reads consent, runs the one-time RPE backfill and flushes the sharing outbox.
     func refreshRunSharing(v2Enabled: Bool, linkID: UUID?, coachName: String?) async {
-        await AthleteRunSharingService.shared.refresh(
-            v2Enabled: v2Enabled,
-            userID: currentUserID,
-            linkID: linkID,
-            coachName: coachName,
-            localRuns: store.visibleRuns(store.loadRuns())
-        )
+        await store.withAccountPinned {
+            await AthleteRunSharingService.shared.refresh(
+                v2Enabled: v2Enabled,
+                userID: currentUserID,
+                linkID: linkID,
+                coachName: coachName,
+                localRuns: store.visibleRuns(store.loadRuns())
+            )
+        }
     }
 
     func removeRun(_ run: RecordedRun) async -> Bool {
-        let removedLocally = store.removeRun(run)
+        return await store.withAccountPinned {
+            let removedLocally = store.removeRun(run)
 
-        guard run.source == .runSmart else {
-            await postRunsChanged()
-            return removedLocally
-        }
-
-        do {
-            _ = try await supabase
-                .from("runs")
-                .delete()
-                .eq("source_provider", value: "runsmart_ios")
-                .eq("source_activity_id", value: run.id.uuidString)
-                .execute()
-            await postRunsChanged()
-            return true
-        } catch {
-            if !(error is CancellationError) {
-                print("[SupabaseServices] removeRun Supabase error:", error)
+            guard run.source == .runSmart else {
+                await postRunsChanged()
+                return removedLocally
             }
-            await postRunsChanged()
-            return removedLocally
+
+            do {
+                _ = try await supabase
+                    .from("runs")
+                    .delete()
+                    .eq("source_provider", value: "runsmart_ios")
+                    .eq("source_activity_id", value: run.id.uuidString)
+                    .execute()
+                await postRunsChanged()
+                return true
+            } catch {
+                if !(error is CancellationError) {
+                    print("[SupabaseServices] removeRun Supabase error:", error)
+                }
+                await postRunsChanged()
+                return removedLocally
+            }
         }
     }
 
@@ -871,34 +927,36 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
     // MARK: RouteProviding
 
     func routeSuggestions() async -> [RouteSuggestion] {
-        guard let userID = currentUserID else { return [] }
-        let fallbackDeviceName = await garminDeviceNameFallback()
-        let activities = await GarminBridge.shared.recentActivities(authUserID: userID, limit: 30)
-            .filter { activity in
-                guard let run = activity.toRecordedRun() else { return false }
-                return !store.isRunHidden(run)
-            }
-        return GarminDistanceBucket.representativeActivities(from: activities)
-            .sorted(by: { $0.key < $1.key })
-            .compactMap { (bucket, activity) -> RouteSuggestion? in
-                guard let m = activity.distanceM else { return nil }
-                let km = m / 1000
-                let elevation = Int(activity.elevationGainM ?? 0)
-                let durationS = activity.durationS ?? (km * 360)
-                return RouteSuggestion(
-                    id: "garmin-\(activity.id)",
-                    name: "\(bucket)K Loop",
-                    distanceKm: km,
-                    elevationGainMeters: elevation,
-                    estimatedDurationMinutes: Int(durationS / 60),
-                    points: [],
-                    kind: .past,
-                    sourceAttribution: RunSmartAttribution.garminDeviceLabel(
-                        deviceName: activity.deviceName,
-                        fallbackGarminDeviceName: fallbackDeviceName
+        return await store.withAccountPinned {
+            guard let userID = currentUserID else { return [] }
+            let fallbackDeviceName = await garminDeviceNameFallback()
+            let activities = await GarminBridge.shared.recentActivities(authUserID: userID, limit: 30)
+                .filter { activity in
+                    guard let run = activity.toRecordedRun() else { return false }
+                    return !store.isRunHidden(run)
+                }
+            return GarminDistanceBucket.representativeActivities(from: activities)
+                .sorted(by: { $0.key < $1.key })
+                .compactMap { (bucket, activity) -> RouteSuggestion? in
+                    guard let m = activity.distanceM else { return nil }
+                    let km = m / 1000
+                    let elevation = Int(activity.elevationGainM ?? 0)
+                    let durationS = activity.durationS ?? (km * 360)
+                    return RouteSuggestion(
+                        id: "garmin-\(activity.id)",
+                        name: "\(bucket)K Loop",
+                        distanceKm: km,
+                        elevationGainMeters: elevation,
+                        estimatedDurationMinutes: Int(durationS / 60),
+                        points: [],
+                        kind: .past,
+                        sourceAttribution: RunSmartAttribution.garminDeviceLabel(
+                            deviceName: activity.deviceName,
+                            fallbackGarminDeviceName: fallbackDeviceName
+                        )
                     )
-                )
-            }
+                }
+        }
     }
 
     func nearbyLoopRoutes(around coordinate: CLLocationCoordinate2D, distancesKm: [Double]) async -> [RouteSuggestion] {
@@ -917,72 +975,74 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
     }
 
     func rankedRouteSuggestions(targetDistanceKm: Double?) async -> [RouteSuggestion] {
-        let saved = store.loadSavedRoutes()
-        let benchmarks = store.loadBenchmarkRoutes()
-        let benchmarkRouteIDs = Set(benchmarks.map(\.savedRouteID))
-        let calendar = Calendar.current
-        var suggestions: [RouteSuggestion] = []
+        return await store.withAccountPinned {
+            let saved = store.loadSavedRoutes()
+            let benchmarks = store.loadBenchmarkRoutes()
+            let benchmarkRouteIDs = Set(benchmarks.map(\.savedRouteID))
+            let calendar = Calendar.current
+            var suggestions: [RouteSuggestion] = []
 
-        for route in saved {
-            let isBenchmark = benchmarkRouteIDs.contains(route.id)
-            let kind: RouteKind = isBenchmark ? .benchmark : .saved
-            let reason = RouteSuggestionRanker.reason(
-                kind: kind, distanceKm: route.distanceKm,
-                targetDistanceKm: targetDistanceKm,
-                isFavorite: route.isFavorite, daysSinceLastRun: nil
-            )
-            suggestions.append(RouteSuggestion(
-                id: route.id.uuidString, name: route.name,
-                distanceKm: route.distanceKm,
-                elevationGainMeters: route.elevationGainMeters,
-                estimatedDurationMinutes: max(1, Int((route.distanceKm * 360.0).rounded()) / 60),
-                points: route.points, kind: kind,
-                recommendationReason: reason,
-                savedRouteID: route.id, isFavorite: route.isFavorite
-            ))
-        }
-
-        if let userID = currentUserID {
-            let fallbackDeviceName = await garminDeviceNameFallback()
-            let activities = await GarminBridge.shared.recentActivities(authUserID: userID, limit: 30)
-                .filter { activity in
-                    guard let run = activity.toRecordedRun() else { return false }
-                    return !store.isRunHidden(run)
-                }
-            let pickedByBucket = GarminDistanceBucket.representativeActivities(from: activities)
-            for (bucket, activity) in pickedByBucket.sorted(by: { $0.key < $1.key }) {
-                guard let m = activity.distanceM else { continue }
-                let km = m / 1000
-                let days: Int? = {
-                    guard let start = activity.startTime else { return nil }
-                    let fmt = ISO8601DateFormatter()
-                    fmt.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-                    let date = fmt.date(from: start) ?? ISO8601DateFormatter().date(from: start)
-                    return date.flatMap { calendar.dateComponents([.day], from: $0, to: Date()).day }
-                }()
+            for route in saved {
+                let isBenchmark = benchmarkRouteIDs.contains(route.id)
+                let kind: RouteKind = isBenchmark ? .benchmark : .saved
                 let reason = RouteSuggestionRanker.reason(
-                    kind: .past, distanceKm: km,
+                    kind: kind, distanceKm: route.distanceKm,
                     targetDistanceKm: targetDistanceKm,
-                    isFavorite: false, daysSinceLastRun: days
+                    isFavorite: route.isFavorite, daysSinceLastRun: nil
                 )
                 suggestions.append(RouteSuggestion(
-                    id: "garmin-\(activity.id)",
-                    name: "\(bucket)K Loop",
-                    distanceKm: km,
-                    elevationGainMeters: Int(activity.elevationGainM ?? 0),
-                    estimatedDurationMinutes: max(1, Int((activity.durationS ?? (km * 360)) / 60)),
-                    points: [], kind: .past,
-                    recommendationReason: reason, savedRouteID: nil, isFavorite: false,
-                    sourceAttribution: RunSmartAttribution.garminDeviceLabel(
-                        deviceName: activity.deviceName,
-                        fallbackGarminDeviceName: fallbackDeviceName
-                    )
+                    id: route.id.uuidString, name: route.name,
+                    distanceKm: route.distanceKm,
+                    elevationGainMeters: route.elevationGainMeters,
+                    estimatedDurationMinutes: max(1, Int((route.distanceKm * 360.0).rounded()) / 60),
+                    points: route.points, kind: kind,
+                    recommendationReason: reason,
+                    savedRouteID: route.id, isFavorite: route.isFavorite
                 ))
             }
-        }
 
-        let filtered = RouteSuggestionRanker.filter(suggestions, targetDistanceKm: targetDistanceKm)
-        return RouteSuggestionRanker.rank(filtered, targetDistanceKm: targetDistanceKm)
+            if let userID = currentUserID {
+                let fallbackDeviceName = await garminDeviceNameFallback()
+                let activities = await GarminBridge.shared.recentActivities(authUserID: userID, limit: 30)
+                    .filter { activity in
+                        guard let run = activity.toRecordedRun() else { return false }
+                        return !store.isRunHidden(run)
+                    }
+                let pickedByBucket = GarminDistanceBucket.representativeActivities(from: activities)
+                for (bucket, activity) in pickedByBucket.sorted(by: { $0.key < $1.key }) {
+                    guard let m = activity.distanceM else { continue }
+                    let km = m / 1000
+                    let days: Int? = {
+                        guard let start = activity.startTime else { return nil }
+                        let fmt = ISO8601DateFormatter()
+                        fmt.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+                        let date = fmt.date(from: start) ?? ISO8601DateFormatter().date(from: start)
+                        return date.flatMap { calendar.dateComponents([.day], from: $0, to: Date()).day }
+                    }()
+                    let reason = RouteSuggestionRanker.reason(
+                        kind: .past, distanceKm: km,
+                        targetDistanceKm: targetDistanceKm,
+                        isFavorite: false, daysSinceLastRun: days
+                    )
+                    suggestions.append(RouteSuggestion(
+                        id: "garmin-\(activity.id)",
+                        name: "\(bucket)K Loop",
+                        distanceKm: km,
+                        elevationGainMeters: Int(activity.elevationGainM ?? 0),
+                        estimatedDurationMinutes: max(1, Int((activity.durationS ?? (km * 360)) / 60)),
+                        points: [], kind: .past,
+                        recommendationReason: reason, savedRouteID: nil, isFavorite: false,
+                        sourceAttribution: RunSmartAttribution.garminDeviceLabel(
+                            deviceName: activity.deviceName,
+                            fallbackGarminDeviceName: fallbackDeviceName
+                        )
+                    ))
+                }
+            }
+
+            let filtered = RouteSuggestionRanker.filter(suggestions, targetDistanceKm: targetDistanceKm)
+            return RouteSuggestionRanker.rank(filtered, targetDistanceKm: targetDistanceKm)
+        }
     }
 
     func savedRoutes() async -> [SavedRoute] {
@@ -1041,14 +1101,16 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
     }
 
     func updateRoute(_ route: SavedRoute) async -> Bool {
-        var updated = route
-        updated.updatedAt = Date()
-        store.saveSavedRoute(updated)
-        if let userID = currentUserID {
-            try? await routeRemote.upsertRoute(updated, userID: userID)
+        return await store.withAccountPinned {
+            var updated = route
+            updated.updatedAt = Date()
+            store.saveSavedRoute(updated)
+            if let userID = currentUserID {
+                try? await routeRemote.upsertRoute(updated, userID: userID)
+            }
+            postRouteChange()
+            return true
         }
-        postRouteChange()
-        return true
     }
 
     func benchmarkRoutes() async -> [BenchmarkRoute] {
@@ -1115,22 +1177,24 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
     // MARK: DeviceSyncing
 
     func deviceStatuses() async -> [ConnectedDeviceStatus] {
-        guard let userID = currentUserID else {
-            return [
-                ConnectedDeviceStatus(provider: "Garmin Connect", state: .disconnected, lastSuccessfulSync: nil, permissions: [], message: nil),
-                ConnectedDeviceStatus(provider: "HealthKit", state: .disconnected, lastSuccessfulSync: nil, permissions: [], message: "Tap Connect to grant HealthKit access.")
-            ]
-        }
+        return await store.withAccountPinned {
+            guard let userID = currentUserID else {
+                return [
+                    ConnectedDeviceStatus(provider: "Garmin Connect", state: .disconnected, lastSuccessfulSync: nil, permissions: [], message: nil),
+                    ConnectedDeviceStatus(provider: "HealthKit", state: .disconnected, lastSuccessfulSync: nil, permissions: [], message: "Tap Connect to grant HealthKit access.")
+                ]
+            }
 
-        let garmin = await fetchGarminConnection(userID: userID)
-        let health = store.loadDeviceStatuses().first(where: { $0.provider == "HealthKit" }) ?? ConnectedDeviceStatus(
-            provider: "HealthKit",
-            state: .disconnected,
-            lastSuccessfulSync: nil,
-            permissions: [],
-            message: "Tap Connect to grant HealthKit access."
-        )
-        return [garmin, health]
+            let garmin = await fetchGarminConnection(userID: userID)
+            let health = store.loadDeviceStatuses().first(where: { $0.provider == "HealthKit" }) ?? ConnectedDeviceStatus(
+                provider: "HealthKit",
+                state: .disconnected,
+                lastSuccessfulSync: nil,
+                permissions: [],
+                message: "Tap Connect to grant HealthKit access."
+            )
+            return [garmin, health]
+        }
     }
 
     func connect(provider: String) async -> ConnectedDeviceStatus {
@@ -1179,40 +1243,42 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
     }
 
     func syncNow(provider: String) async -> ConnectedDeviceStatus {
-        guard let userID = currentUserID else {
-            return ConnectedDeviceStatus(provider: provider, state: .disconnected, lastSuccessfulSync: nil, permissions: [], message: nil)
-        }
-        if provider == "Garmin Connect" {
-            let status = await fetchGarminConnection(userID: userID)
-            let activities = await GarminBridge.shared.recentActivities(authUserID: userID, limit: 10)
-            let runs = await GarminImportProcessor.normalizedRuns(
-                from: activities,
-                isHidden: store.isRunHidden,
-                routePointLoader: { activityID in
-                    await GarminBridge.shared.activityRoutePoints(activityID: activityID, authUserID: userID)
+        return await store.withAccountPinned {
+            guard let userID = currentUserID else {
+                return ConnectedDeviceStatus(provider: provider, state: .disconnected, lastSuccessfulSync: nil, permissions: [], message: nil)
+            }
+            if provider == "Garmin Connect" {
+                let status = await fetchGarminConnection(userID: userID)
+                let activities = await GarminBridge.shared.recentActivities(authUserID: userID, limit: 10)
+                let runs = await GarminImportProcessor.normalizedRuns(
+                    from: activities,
+                    isHidden: store.isRunHidden,
+                    routePointLoader: { activityID in
+                        await GarminBridge.shared.activityRoutePoints(activityID: activityID, authUserID: userID)
+                    }
+                )
+                let existingIDs = Set(store.loadRuns().compactMap(\.providerActivityID))
+                let newRuns = runs.filter { run in
+                    guard let providerID = run.providerActivityID else { return true }
+                    return !existingIDs.contains(providerID)
                 }
-            )
-            let existingIDs = Set(store.loadRuns().compactMap(\.providerActivityID))
-            let newRuns = runs.filter { run in
-                guard let providerID = run.providerActivityID else { return true }
-                return !existingIDs.contains(providerID)
+                for run in newRuns {
+                    _ = await processCompletedActivity(run, trigger: .importRun)
+                }
+                saveFirstSyncReviewIfNeeded(
+                    provider: .garmin,
+                    status: status,
+                    importedRuns: newRuns,
+                    skippedDuplicateCount: max(0, runs.count - newRuns.count)
+                )
+                Analytics.trackGarminSyncCompleted(
+                    importedCount: newRuns.count,
+                    skippedCount: max(0, runs.count - newRuns.count)
+                )
+                return status
             }
-            for run in newRuns {
-                _ = await processCompletedActivity(run, trigger: .importRun)
-            }
-            saveFirstSyncReviewIfNeeded(
-                provider: .garmin,
-                status: status,
-                importedRuns: newRuns,
-                skippedDuplicateCount: max(0, runs.count - newRuns.count)
-            )
-            Analytics.trackGarminSyncCompleted(
-                importedCount: newRuns.count,
-                skippedCount: max(0, runs.count - newRuns.count)
-            )
-            return status
+            return await syncHealthData()
         }
-        return await syncHealthData()
     }
 
     func disconnect(provider: String) async -> ConnectedDeviceStatus {
@@ -1310,26 +1376,33 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
     }
 
     func syncHealthData(trigger: HealthKitImportTrigger) async -> ConnectedDeviceStatus {
-        let gate = HealthSyncGate.shared
-        guard HealthSyncGate.allows(trigger: trigger, signedInUserID: currentUserID), gate.claim(trigger: trigger) else {
-            return store.loadDeviceStatuses().first { $0.provider == HealthKitSyncService.providerName }
-                ?? ConnectedDeviceStatus(provider: HealthKitSyncService.providerName, state: .disconnected,
-                                         lastSuccessfulSync: nil, permissions: [], message: "Not synced")
-        }
-        let status = await importHealth(trigger: trigger)
-        // A wake or tap that arrived during the import may name a workout its read did not see.
-        while let next = gate.finish() {
-            guard HealthSyncGate.allows(trigger: next, signedInUserID: currentUserID) else {
-                gate.release()
-                break
+        return await store.withAccountPinned {
+            let gate = HealthSyncGate.shared
+            guard HealthSyncGate.allows(trigger: trigger, signedInUserID: currentUserID), gate.claim(trigger: trigger) else {
+                return store.loadDeviceStatuses().first { $0.provider == HealthKitSyncService.providerName }
+                    ?? ConnectedDeviceStatus(provider: HealthKitSyncService.providerName, state: .disconnected,
+                                             lastSuccessfulSync: nil, permissions: [], message: "Not synced")
             }
-            _ = await importHealth(trigger: next)
+            let status = await importHealth(trigger: trigger)
+            // A wake or tap that arrived during the import may name a workout its read did not see.
+            while let next = gate.finish() {
+                guard HealthSyncGate.allows(trigger: next, signedInUserID: currentUserID) else {
+                    gate.release()
+                    break
+                }
+                _ = await importHealth(trigger: next)
+            }
+            return status
         }
-        return status
     }
 
     private func importHealth(trigger: HealthKitImportTrigger) async -> ConnectedDeviceStatus {
         return await store.withAccountPinned {
+            // Resumed after a permission prompt or other await with another account signed in:
+            // never import A's Health history with B's anchor or B's identity.
+            guard store.pinnedAccountIsCurrent else {
+                return ConnectedDeviceStatus(provider: "HealthKit", state: .disconnected, lastSuccessfulSync: nil, permissions: [], message: nil)
+            }
             let syncingUserID = currentUserID
             let generation = HealthSyncGate.shared.connectionGeneration
             // Same account and no Disconnect since the import started.
@@ -1455,17 +1528,23 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
     }
 
     func saveToHealth(_ run: RecordedRun, allowPermissionPrompt: Bool) async {
-        await healthSync.save(run, allowPermissionPrompt: allowPermissionPrompt)
+        await store.withAccountPinned {
+            await healthSync.save(run, allowPermissionPrompt: allowPermissionPrompt)
+        }
     }
 
     func firstSyncReview(provider: String) async -> FirstSyncReview? {
-        guard let provider = FirstSyncReviewProvider(serviceName: provider) else { return nil }
-        return store.firstSyncReview(provider: provider)
+        return await store.withAccountPinned {
+            guard let provider = FirstSyncReviewProvider(serviceName: provider) else { return nil }
+            return store.firstSyncReview(provider: provider)
+        }
     }
 
     func markFirstSyncReviewSeen(provider: String) async {
-        guard let provider = FirstSyncReviewProvider(serviceName: provider) else { return }
-        store.markFirstSyncReviewSeen(provider: provider)
+        await store.withAccountPinned {
+            guard let provider = FirstSyncReviewProvider(serviceName: provider) else { return }
+            store.markFirstSyncReviewSeen(provider: provider)
+        }
     }
 
     private func saveFirstSyncReviewIfNeeded(
@@ -1519,12 +1598,14 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
     }
 
     func runReport(for run: RecordedRun) async -> RunReportDetail? {
-        for runID in Self.reportRunIDCandidates(for: run) {
-            if let cached = store.cachedRunReport(runID: runID) {
-                return cached
+        return await store.withAccountPinned {
+            for runID in Self.reportRunIDCandidates(for: run) {
+                if let cached = store.cachedRunReport(runID: runID) {
+                    return cached
+                }
             }
+            return nil
         }
-        return nil
     }
 
     func generateRunReportIfMissing(for run: RecordedRun) async -> RunReportDetail? {
@@ -1541,7 +1622,7 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
                 .fallbackRunReport(for: run, recentRuns: recent, upcomingWorkouts: upcoming)
                 .withGarminDeviceFallback(for: run, fallbackGarminDeviceName: fallbackGarminDeviceName)
             // Another account signed in meanwhile: never request with its session.
-            guard store.pinnedAccountIsCurrent, let authSession = try? await supabase.auth.session else {
+            guard store.pinnedAccountIsCurrent, let authSession = try? await ownedSession() else {
                 await cacheRunReport(fallback)
                 return fallback
             }
@@ -1583,179 +1664,119 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
     }
 
     private func fetchRunDebrief(for run: RecordedRun, trigger: RunDebriefTrigger) async -> PostRunDebriefModel {
-        // Opt-in on-device debrief first (live runs only), then the cloud coach, then the fixed fallback.
-        let authSession = try? await supabase.auth.session
-        let optedIn = OnDeviceDebrief.isOptedIn()
-        let plan = OnDeviceDebrief.generatorPlan(
-            optedIn: optedIn,
-            ready: OnDeviceDebrief.isReady,
-            remoteEnabled: OnDeviceDebrief.remoteEnabled,
-            coachLinked: CoachContextSource.shared.context(for: currentUserID).linkActive,
-            hasSession: authSession != nil,
-            trigger: trigger
-        )
-        let generators: [any RunDebriefGenerating] = plan.compactMap { kind in
-            switch kind {
-            case .onDevice:
-                return OnDeviceDebrief.makeGenerator()
-            case .cloud:
-                guard let authSession else { return nil }
-                return CloudRunDebriefGenerator(authUserID: authSession.user.id, accessToken: authSession.accessToken)
+        return await store.withAccountPinned {
+            // Opt-in on-device debrief first (live runs only), then the cloud coach, then the fixed fallback.
+            let authSession = try? await ownedSession()
+            let optedIn = OnDeviceDebrief.isOptedIn()
+            let plan = OnDeviceDebrief.generatorPlan(
+                optedIn: optedIn,
+                ready: OnDeviceDebrief.isReady,
+                remoteEnabled: OnDeviceDebrief.remoteEnabled,
+                coachLinked: CoachContextSource.shared.context(for: currentUserID).linkActive,
+                hasSession: authSession != nil,
+                trigger: trigger
+            )
+            let generators: [any RunDebriefGenerating] = plan.compactMap { kind in
+                switch kind {
+                case .onDevice:
+                    return OnDeviceDebrief.makeGenerator()
+                case .cloud:
+                    guard let authSession else { return nil }
+                    return CloudRunDebriefGenerator(authUserID: authSession.user.id, accessToken: authSession.accessToken)
+                }
             }
+            return await RunDebriefSession.produce(
+                run: run,
+                trigger: trigger,
+                generators: generators,
+                onDeviceOptedIn: optedIn,
+                onDeviceUnavailable: OnDeviceDebrief.unavailableReason,
+                makeInput: { await self.runDebriefInput(for: run) },
+                persist: { model in await self.persistDebrief(model, for: run) },
+                compare: { input in
+                    #if DEBUG
+                    Task { await RunDebriefCompare.record(run: run, input: input, generators: generators) }
+                    #endif
+                }
+            )
         }
-        return await RunDebriefSession.produce(
-            run: run,
-            trigger: trigger,
-            generators: generators,
-            onDeviceOptedIn: optedIn,
-            onDeviceUnavailable: OnDeviceDebrief.unavailableReason,
-            makeInput: { await self.runDebriefInput(for: run) },
-            persist: { model in await self.persistDebrief(model, for: run) },
-            compare: { input in
-                #if DEBUG
-                Task { await RunDebriefCompare.record(run: run, input: input, generators: generators) }
-                #endif
-            }
-        )
     }
 
     private func runDebriefInput(for run: RecordedRun) async -> RunDebriefInput {
-        let distanceKm = run.distanceMeters / 1_000.0
-        let paceMinPerKm: Double? = distanceKm > 0 && run.movingTimeSeconds > 0
-            ? (run.movingTimeSeconds / 60.0) / distanceKm
-            : nil
+        return await store.withAccountPinned {
+            let distanceKm = run.distanceMeters / 1_000.0
+            let paceMinPerKm: Double? = distanceKm > 0 && run.movingTimeSeconds > 0
+                ? (run.movingTimeSeconds / 60.0) / distanceKm
+                : nil
 
-        let sevenDaysAgo = Date().addingTimeInterval(-7 * 24 * 3600)
-        let recentCount = store.loadRuns()
-            .filter { $0.startedAt >= sevenDaysAgo }
-            .count
+            let sevenDaysAgo = Date().addingTimeInterval(-7 * 24 * 3600)
+            let recentCount = store.loadRuns()
+                .filter { $0.startedAt >= sevenDaysAgo }
+                .count
 
-        // Planned type comes from the cached active plan (same match rule as completeMatchingWorkout),
-        // so the debrief can run in parallel with workout completion.
-        var plannedKind: WorkoutKind?
-        if let userID = currentUserID, let plan = await planRepo.activePlan(authUserID: userID) {
-            plannedKind = TrainingPlanRepository.bestWorkoutMatch(
-                for: run,
-                in: plan.workouts.filter { !$0.completed }.map { $0.toWorkoutSummary() }
-            )?.kind
+            // Planned type comes from the cached active plan (same match rule as completeMatchingWorkout),
+            // so the debrief can run in parallel with workout completion.
+            var plannedKind: WorkoutKind?
+            if let userID = currentUserID, let plan = await planRepo.activePlan(authUserID: userID) {
+                plannedKind = TrainingPlanRepository.bestWorkoutMatch(
+                    for: run,
+                    in: plan.workouts.filter { !$0.completed }.map { $0.toWorkoutSummary() }
+                )?.kind
+            }
+
+            return RunDebriefInput(
+                distanceKm: distanceKm,
+                durationSeconds: Int(run.movingTimeSeconds),
+                averagePaceMinPerKm: paceMinPerKm,
+                averageHeartRateBPM: run.averageHeartRateBPM,
+                workoutType: Self.debriefWorkoutType(planned: plannedKind, for: run),
+                recentRunsLast7Days: recentCount,
+                metrics: {
+                    let history = store.visibleRuns(store.loadRuns())
+                    return RunDebriefMetrics.make(
+                        run: run,
+                        history: history,
+                        thresholds: TrainingThresholdStore.shared.resolved(runs: history)
+                    )
+                }()
+            )
         }
-
-        return RunDebriefInput(
-            distanceKm: distanceKm,
-            durationSeconds: Int(run.movingTimeSeconds),
-            averagePaceMinPerKm: paceMinPerKm,
-            averageHeartRateBPM: run.averageHeartRateBPM,
-            workoutType: Self.debriefWorkoutType(planned: plannedKind, for: run),
-            recentRunsLast7Days: recentCount,
-            metrics: {
-                let history = store.visibleRuns(store.loadRuns())
-                return RunDebriefMetrics.make(
-                    run: run,
-                    history: history,
-                    thresholds: TrainingThresholdStore.shared.resolved(runs: history)
-                )
-            }()
-        )
     }
 
     func generateWeeklySummary() async -> WeeklyProgressSummary? {
-        let currentKey = WeeklyProgressSummary.currentISOWeekKey()
-        let cacheKey = "runsmart.weekly_summary.\(currentKey)"
+        return await store.withAccountPinned {
+            let currentKey = WeeklyProgressSummary.currentISOWeekKey()
+            let cacheKey = "runsmart.weekly_summary.\(currentKey)"
 
-        // Return cached summary if it exists for this week
-        if let cached = UserDefaults.standard.data(forKey: cacheKey),
-           let summary = try? JSONDecoder().decode(WeeklyProgressSummary.self, from: cached) {
-            return summary
-        }
-
-        // Gather week stats from local store
-        let cal = Calendar(identifier: .iso8601)
-        let weekStartComponents = cal.dateComponents([.yearForWeekOfYear, .weekOfYear], from: Date())
-        guard let weekStart = cal.date(from: weekStartComponents) else {
-            print("[SupabaseServices] weekly_summary: could not compute ISO week start, skipping")
-            return nil
-        }
-        let allRuns = store.visibleRuns(store.loadRuns())
-        let weekRuns = allRuns.filter { $0.startedAt >= weekStart }
-
-        // Guard: no card if zero runs this week
-        guard !weekRuns.isEmpty else { return nil }
-
-        let totalDistanceKm = weekRuns.reduce(0.0) { $0 + $1.distanceMeters / 1_000.0 }
-
-        // Previous week distance for step-up context
-        let prevWeekStart = cal.date(byAdding: .weekOfYear, value: -1, to: weekStart) ?? weekStart
-        let prevWeekRuns = allRuns.filter { $0.startedAt >= prevWeekStart && $0.startedAt < weekStart }
-        let prevDistanceKm = prevWeekRuns.isEmpty ? nil :
-            prevWeekRuns.reduce(0.0) { $0 + $1.distanceMeters / 1_000.0 }
-
-        // Fetch from AI
-        guard let authSession = try? await supabase.auth.session else {
-            let fallback = WeeklyProgressSummary.fallback(
-                runsCompleted: weekRuns.count,
-                totalDistanceKm: totalDistanceKm
-            )
-            cacheWeeklySummary(fallback, forKey: cacheKey)
-            return fallback
-        }
-
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withFullDate]
-        let weekStartISO = formatter.string(from: weekStart)
-
-        let request = RunSmartDTO.WeeklySummaryRequestDTO(
-            weekStartDate: weekStartISO,
-            runsCompleted: weekRuns.count,
-            runsPlanned: 0,
-            totalDistanceKm: totalDistanceKm,
-            prevWeekDistanceKm: prevDistanceKm,
-            planPhase: nil,
-            isRecoveryWeek: false,
-            readinessAverage: nil,
-            limitations: []
-        )
-        guard let body = try? CoachRequestJSON.encode(request, coach: CoachContextSource.shared.context(for: authSession.user.id)) else {
-            print("[SupabaseServices] weekly_summary: failed to encode request, using fallback")
-            let fallback = WeeklyProgressSummary.fallback(
-                runsCompleted: weekRuns.count,
-                totalDistanceKm: totalDistanceKm
-            )
-            cacheWeeklySummary(fallback, forKey: cacheKey)
-            return fallback
-        }
-
-        let client = URLSessionRunSmartAPIClient(
-            baseURL: SupabaseManager.functionsBaseURL,
-            accessToken: authSession.accessToken,
-            additionalHeaders: ["apikey": SupabaseManager.supabasePublishableKey]
-        )
-
-        do {
-            let response: RunSmartDTO.WeeklySummaryResponseDTO = try await withThrowingTaskGroup(of: RunSmartDTO.WeeklySummaryResponseDTO.self) { group in
-                group.addTask {
-                    try await client.send(
-                        RunSmartAPI.Endpoint(path: "coach_message", method: .post, body: body),
-                        as: RunSmartDTO.WeeklySummaryResponseDTO.self
-                    )
-                }
-                group.addTask {
-                    try await Task.sleep(nanoseconds: 5_000_000_000)  // iOS 13+ compatible
-                    throw WeeklySummaryTimeoutError()
-                }
-                do {
-                    guard let result = try await group.next() else { throw WeeklySummaryTimeoutError() }
-                    group.cancelAll()
-                    return result
-                } catch {
-                    group.cancelAll()
-                    throw error
-                }
+            // Return cached summary if it exists for this week
+            if let cached = UserDefaults.standard.data(forKey: cacheKey),
+               let summary = try? JSONDecoder().decode(WeeklyProgressSummary.self, from: cached) {
+                return summary
             }
-            let headline = response.headline.trimmingCharacters(in: .whitespacesAndNewlines)
-            let narrative = response.narrative.trimmingCharacters(in: .whitespacesAndNewlines)
-            let forwardLook = response.forwardLook.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !headline.isEmpty, !narrative.isEmpty, !forwardLook.isEmpty else {
-                print("[SupabaseServices] weekly_summary: AI response missing required fields, using fallback")
+
+            // Gather week stats from local store
+            let cal = Calendar(identifier: .iso8601)
+            let weekStartComponents = cal.dateComponents([.yearForWeekOfYear, .weekOfYear], from: Date())
+            guard let weekStart = cal.date(from: weekStartComponents) else {
+                print("[SupabaseServices] weekly_summary: could not compute ISO week start, skipping")
+                return nil
+            }
+            let allRuns = store.visibleRuns(store.loadRuns())
+            let weekRuns = allRuns.filter { $0.startedAt >= weekStart }
+
+            // Guard: no card if zero runs this week
+            guard !weekRuns.isEmpty else { return nil }
+
+            let totalDistanceKm = weekRuns.reduce(0.0) { $0 + $1.distanceMeters / 1_000.0 }
+
+            // Previous week distance for step-up context
+            let prevWeekStart = cal.date(byAdding: .weekOfYear, value: -1, to: weekStart) ?? weekStart
+            let prevWeekRuns = allRuns.filter { $0.startedAt >= prevWeekStart && $0.startedAt < weekStart }
+            let prevDistanceKm = prevWeekRuns.isEmpty ? nil :
+                prevWeekRuns.reduce(0.0) { $0 + $1.distanceMeters / 1_000.0 }
+
+            // Fetch from AI
+            guard let authSession = try? await ownedSession() else {
                 let fallback = WeeklyProgressSummary.fallback(
                     runsCompleted: weekRuns.count,
                     totalDistanceKm: totalDistanceKm
@@ -1763,32 +1784,98 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
                 cacheWeeklySummary(fallback, forKey: cacheKey)
                 return fallback
             }
-            let summary = WeeklyProgressSummary(
-                headline: headline,
-                narrative: narrative,
-                forwardLook: forwardLook,
-                weekLabel: response.weekLabel.trimmingCharacters(in: .whitespacesAndNewlines),
-                generatedDate: Date(),
-                isoWeekKey: currentKey,
-                source: .ai
-            )
-            cacheWeeklySummary(summary, forKey: cacheKey)
-            return summary
-        } catch {
-            switch error {
-            case is WeeklySummaryTimeoutError:
-                print("[SupabaseServices] weekly_summary timed out after 5s, using fallback")
-            case is CancellationError:
-                return nil  // parent task was cancelled — don't cache stale fallback
-            default:
-                print("[SupabaseServices] weekly_summary fallback:", error)
-            }
-            let fallback = WeeklyProgressSummary.fallback(
+
+            let formatter = ISO8601DateFormatter()
+            formatter.formatOptions = [.withFullDate]
+            let weekStartISO = formatter.string(from: weekStart)
+
+            let request = RunSmartDTO.WeeklySummaryRequestDTO(
+                weekStartDate: weekStartISO,
                 runsCompleted: weekRuns.count,
-                totalDistanceKm: totalDistanceKm
+                runsPlanned: 0,
+                totalDistanceKm: totalDistanceKm,
+                prevWeekDistanceKm: prevDistanceKm,
+                planPhase: nil,
+                isRecoveryWeek: false,
+                readinessAverage: nil,
+                limitations: []
             )
-            cacheWeeklySummary(fallback, forKey: cacheKey)
-            return fallback
+            guard let body = try? CoachRequestJSON.encode(request, coach: CoachContextSource.shared.context(for: authSession.user.id)) else {
+                print("[SupabaseServices] weekly_summary: failed to encode request, using fallback")
+                let fallback = WeeklyProgressSummary.fallback(
+                    runsCompleted: weekRuns.count,
+                    totalDistanceKm: totalDistanceKm
+                )
+                cacheWeeklySummary(fallback, forKey: cacheKey)
+                return fallback
+            }
+
+            let client = URLSessionRunSmartAPIClient(
+                baseURL: SupabaseManager.functionsBaseURL,
+                accessToken: authSession.accessToken,
+                additionalHeaders: ["apikey": SupabaseManager.supabasePublishableKey]
+            )
+
+            do {
+                let response: RunSmartDTO.WeeklySummaryResponseDTO = try await withThrowingTaskGroup(of: RunSmartDTO.WeeklySummaryResponseDTO.self) { group in
+                    group.addTask {
+                        try await client.send(
+                            RunSmartAPI.Endpoint(path: "coach_message", method: .post, body: body),
+                            as: RunSmartDTO.WeeklySummaryResponseDTO.self
+                        )
+                    }
+                    group.addTask {
+                        try await Task.sleep(nanoseconds: 5_000_000_000)  // iOS 13+ compatible
+                        throw WeeklySummaryTimeoutError()
+                    }
+                    do {
+                        guard let result = try await group.next() else { throw WeeklySummaryTimeoutError() }
+                        group.cancelAll()
+                        return result
+                    } catch {
+                        group.cancelAll()
+                        throw error
+                    }
+                }
+                let headline = response.headline.trimmingCharacters(in: .whitespacesAndNewlines)
+                let narrative = response.narrative.trimmingCharacters(in: .whitespacesAndNewlines)
+                let forwardLook = response.forwardLook.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !headline.isEmpty, !narrative.isEmpty, !forwardLook.isEmpty else {
+                    print("[SupabaseServices] weekly_summary: AI response missing required fields, using fallback")
+                    let fallback = WeeklyProgressSummary.fallback(
+                        runsCompleted: weekRuns.count,
+                        totalDistanceKm: totalDistanceKm
+                    )
+                    cacheWeeklySummary(fallback, forKey: cacheKey)
+                    return fallback
+                }
+                let summary = WeeklyProgressSummary(
+                    headline: headline,
+                    narrative: narrative,
+                    forwardLook: forwardLook,
+                    weekLabel: response.weekLabel.trimmingCharacters(in: .whitespacesAndNewlines),
+                    generatedDate: Date(),
+                    isoWeekKey: currentKey,
+                    source: .ai
+                )
+                cacheWeeklySummary(summary, forKey: cacheKey)
+                return summary
+            } catch {
+                switch error {
+                case is WeeklySummaryTimeoutError:
+                    print("[SupabaseServices] weekly_summary timed out after 5s, using fallback")
+                case is CancellationError:
+                    return nil  // parent task was cancelled — don't cache stale fallback
+                default:
+                    print("[SupabaseServices] weekly_summary fallback:", error)
+                }
+                let fallback = WeeklyProgressSummary.fallback(
+                    runsCompleted: weekRuns.count,
+                    totalDistanceKm: totalDistanceKm
+                )
+                cacheWeeklySummary(fallback, forKey: cacheKey)
+                return fallback
+            }
         }
     }
 
@@ -1804,89 +1891,93 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
     }
 
     private func unfilteredFlexCurrentWeek(_ request: FlexWeekRequest) async -> FlexWeekOutcome {
-        guard let authSession = try? await supabase.auth.session else {
-            let coach = CoachContextSource.shared.context(for: currentUserID)
-            if let cached = FlexWeekServiceSupport.cachedOutcome(for: request, userID: currentUserID) {
-                return cached
-            }
-            return FlexWeekServiceSupport.deterministicOutcome(for: request, source: .offlineQueued, assistant: coach.linkActive)
-        }
-
-        let coach = CoachContextSource.shared.context(for: authSession.user.id)
-        let requestDTO = FlexWeekServiceSupport.buildRequestDTO(from: request)
-        guard let body = try? CoachRequestJSON.encode(requestDTO, coach: coach) else {
-            return FlexWeekServiceSupport.deterministicOutcome(for: request, assistant: coach.linkActive)
-        }
-
-        let client = URLSessionRunSmartAPIClient(
-            baseURL: SupabaseManager.functionsBaseURL,
-            accessToken: authSession.accessToken,
-            additionalHeaders: ["apikey": SupabaseManager.supabasePublishableKey]
-        )
-
-        do {
-            let response: RunSmartDTO.FlexWeekResponseDTO = try await withThrowingTaskGroup(of: RunSmartDTO.FlexWeekResponseDTO.self) { group in
-                group.addTask {
-                    try await client.send(
-                        RunSmartAPI.Endpoint(path: "coach_message", method: .post, body: body),
-                        as: RunSmartDTO.FlexWeekResponseDTO.self
-                    )
+        return await store.withAccountPinned {
+            guard let authSession = try? await ownedSession() else {
+                let coach = CoachContextSource.shared.context(for: currentUserID)
+                if let cached = FlexWeekServiceSupport.cachedOutcome(for: request, userID: currentUserID) {
+                    return cached
                 }
-                group.addTask {
-                    try await Task.sleep(nanoseconds: 6_500_000_000)
-                    throw FlexWeekTimeoutError()
-                }
-                do {
-                    guard let result = try await group.next() else { throw FlexWeekTimeoutError() }
-                    group.cancelAll()
-                    return result
-                } catch {
-                    group.cancelAll()
-                    throw error
-                }
+                return FlexWeekServiceSupport.deterministicOutcome(for: request, source: .offlineQueued, assistant: coach.linkActive)
             }
 
-            if let outcome = FlexWeekServiceSupport.outcome(from: response, originalWeek: request.currentWeek) {
-                FlexWeekServiceSupport.cacheResponse(response, for: request, userID: currentUserID)
-                return outcome
-            }
-
-            print("[SupabaseServices] flex_week: AI response failed validation, using fallback")
-            return FlexWeekServiceSupport.deterministicOutcome(for: request, assistant: coach.linkActive)
-        } catch {
-            switch error {
-            case is FlexWeekTimeoutError:
-                print("[SupabaseServices] flex_week timed out after 4s, using fallback")
-            case is CancellationError:
+            let coach = CoachContextSource.shared.context(for: authSession.user.id)
+            let requestDTO = FlexWeekServiceSupport.buildRequestDTO(from: request)
+            guard let body = try? CoachRequestJSON.encode(requestDTO, coach: coach) else {
                 return FlexWeekServiceSupport.deterministicOutcome(for: request, assistant: coach.linkActive)
-            default:
-                print("[SupabaseServices] flex_week fallback:", error)
             }
-            return FlexWeekServiceSupport.deterministicOutcome(for: request, assistant: coach.linkActive)
+
+            let client = URLSessionRunSmartAPIClient(
+                baseURL: SupabaseManager.functionsBaseURL,
+                accessToken: authSession.accessToken,
+                additionalHeaders: ["apikey": SupabaseManager.supabasePublishableKey]
+            )
+
+            do {
+                let response: RunSmartDTO.FlexWeekResponseDTO = try await withThrowingTaskGroup(of: RunSmartDTO.FlexWeekResponseDTO.self) { group in
+                    group.addTask {
+                        try await client.send(
+                            RunSmartAPI.Endpoint(path: "coach_message", method: .post, body: body),
+                            as: RunSmartDTO.FlexWeekResponseDTO.self
+                        )
+                    }
+                    group.addTask {
+                        try await Task.sleep(nanoseconds: 6_500_000_000)
+                        throw FlexWeekTimeoutError()
+                    }
+                    do {
+                        guard let result = try await group.next() else { throw FlexWeekTimeoutError() }
+                        group.cancelAll()
+                        return result
+                    } catch {
+                        group.cancelAll()
+                        throw error
+                    }
+                }
+
+                if let outcome = FlexWeekServiceSupport.outcome(from: response, originalWeek: request.currentWeek) {
+                    FlexWeekServiceSupport.cacheResponse(response, for: request, userID: currentUserID)
+                    return outcome
+                }
+
+                print("[SupabaseServices] flex_week: AI response failed validation, using fallback")
+                return FlexWeekServiceSupport.deterministicOutcome(for: request, assistant: coach.linkActive)
+            } catch {
+                switch error {
+                case is FlexWeekTimeoutError:
+                    print("[SupabaseServices] flex_week timed out after 4s, using fallback")
+                case is CancellationError:
+                    return FlexWeekServiceSupport.deterministicOutcome(for: request, assistant: coach.linkActive)
+                default:
+                    print("[SupabaseServices] flex_week fallback:", error)
+                }
+                return FlexWeekServiceSupport.deterministicOutcome(for: request, assistant: coach.linkActive)
+            }
         }
     }
 
     private func persistDebrief(_ debrief: PostRunDebriefModel, for run: RecordedRun) async {
-        guard let userID = currentUserID else { return }
-        do {
-            try await supabase
-                .from("run_debriefs")
-                .upsert(
-                    DBRunDebriefUpsert(
-                        authUserID: userID.uuidString,
-                        runID: run.id.uuidString,
-                        headline: debrief.headline,
-                        debrief: debrief.debrief,
-                        tomorrow: debrief.tomorrow,
-                        planImpact: debrief.planImpact,
-                        source: debrief.source.rawValue
-                    ),
-                    onConflict: "auth_user_id,run_id"
-                )
-                .execute()
-        } catch {
-            if !(error is CancellationError) {
-                print("[SupabaseServices] persistDebrief error:", error)
+        await store.withAccountPinned {
+            guard let userID = currentUserID else { return }
+            do {
+                try await supabase
+                    .from("run_debriefs")
+                    .upsert(
+                        DBRunDebriefUpsert(
+                            authUserID: userID.uuidString,
+                            runID: run.id.uuidString,
+                            headline: debrief.headline,
+                            debrief: debrief.debrief,
+                            tomorrow: debrief.tomorrow,
+                            planImpact: debrief.planImpact,
+                            source: debrief.source.rawValue
+                        ),
+                        onConflict: "auth_user_id,run_id"
+                    )
+                    .execute()
+            } catch {
+                if !(error is CancellationError) {
+                    print("[SupabaseServices] persistDebrief error:", error)
+                }
             }
         }
     }
@@ -1938,16 +2029,20 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
     }
 
     func matchRoute(for run: RecordedRun) async -> RouteMatchResult? {
-        RouteMatchingService.match(run: run, savedRoutes: store.loadSavedRoutes(), benchmarkRouteIDs: store.benchmarkRouteIDs())
+        return await store.withAccountPinned {
+            RouteMatchingService.match(run: run, savedRoutes: store.loadSavedRoutes(), benchmarkRouteIDs: store.benchmarkRouteIDs())
+        }
     }
 
     func benchmarkComparison(for run: RecordedRun) async -> BenchmarkRouteComparison? {
-        BenchmarkRouteAnalyticsService.comparison(
-            for: run,
-            runs: store.visibleRuns(store.loadRuns()),
-            savedRoutes: store.loadSavedRoutes(),
-            benchmarkRoutes: store.loadBenchmarkRoutes()
-        )
+        return await store.withAccountPinned {
+            BenchmarkRouteAnalyticsService.comparison(
+                for: run,
+                runs: store.visibleRuns(store.loadRuns()),
+                savedRoutes: store.loadSavedRoutes(),
+                benchmarkRoutes: store.loadBenchmarkRoutes()
+            )
+        }
     }
 
     private func saveRouteMatch(for run: RecordedRun) -> RecordedRun {
@@ -1971,127 +2066,137 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
     }
 
     func activeChallenge() async -> ChallengeSummary {
-        guard let userID = currentUserID else { return .loading }
-        return await challengeRepo.activeChallenge(authUserID: userID)
+        return await store.withAccountPinned {
+            guard let userID = currentUserID else { return .loading }
+            return await challengeRepo.activeChallenge(authUserID: userID)
+        }
     }
 
     func todayHealthSummary() async -> HealthDailySummary {
-        // Steps / active calories / sleep read from Apple HealthKit (attributed "Apple Health" in UI).
-        guard let health = store.loadHealthKitDailySnapshot() else { return .empty }
-        return HealthDailySummary(
-            steps: health.steps,
-            activeCalories: health.activeEnergyKilocalories.map { Int($0.rounded()) },
-            sleepSeconds: health.sleepSeconds
-        )
+        return await store.withAccountPinned {
+            // Steps / active calories / sleep read from Apple HealthKit (attributed "Apple Health" in UI).
+            guard let health = store.loadHealthKitDailySnapshot() else { return .empty }
+            return HealthDailySummary(
+                steps: health.steps,
+                activeCalories: health.activeEnergyKilocalories.map { Int($0.rounded()) },
+                sleepSeconds: health.sleepSeconds
+            )
+        }
     }
 
     func recoverySnapshot() async -> RecoverySnapshot {
-        guard let userID = currentUserID else { return .loading }
-        let health = store.loadHealthKitDailySnapshot()
-        guard let metrics = await latestGarminMetrics(userID: userID) else {
-            guard let health else { return .loading }
-            let sleep = health.sleepSeconds.map(formatDuration) ?? "—"
+        return await store.withAccountPinned {
+            guard let userID = currentUserID else { return .loading }
+            let health = store.loadHealthKitDailySnapshot()
+            guard let metrics = await latestGarminMetrics(userID: userID) else {
+                guard let health else { return .loading }
+                let sleep = health.sleepSeconds.map(formatDuration) ?? "—"
+                let resolvedHRV = HRVResolver.resolve(
+                    garminDirect: nil,
+                    healthKit: health.hrvMilliseconds.map { HRVReading(value: $0, source: health.hrvSource) }
+                )
+                let hrv = resolvedHRV.map { String(format: "%.0f ms", $0.value) } ?? "—"
+                let readiness = healthReadiness(from: health)
+                return RecoverySnapshot(
+                    readiness: readiness,
+                    // Body battery is a Garmin measurement; Apple Health has none.
+                    bodyBattery: 0,
+                    sleep: sleep,
+                    hrv: hrv,
+                    hrvSource: resolvedHRV?.source ?? .unknown,
+                    stress: health.restingHeartRateBPM.map { "\($0) bpm resting" } ?? "—",
+                    recommendation: "Recovery data synced from Apple Health."
+                )
+            }
             let resolvedHRV = HRVResolver.resolve(
-                garminDirect: nil,
-                healthKit: health.hrvMilliseconds.map { HRVReading(value: $0, source: health.hrvSource) }
+                garminDirect: metrics.hrv.map { HRVReading(value: $0, source: .garmin) },
+                healthKit: health?.hrvMilliseconds.map { HRVReading(value: $0, source: health?.hrvSource ?? .unknown) }
             )
-            let hrv = resolvedHRV.map { String(format: "%.0f ms", $0.value) } ?? "—"
-            let readiness = healthReadiness(from: health)
             return RecoverySnapshot(
-                readiness: readiness,
-                // Body battery is a Garmin measurement; Apple Health has none.
-                bodyBattery: 0,
-                sleep: sleep,
-                hrv: hrv,
+                readiness: metrics.bodyBattery ?? 0,
+                bodyBattery: metrics.bodyBattery ?? 0,
+                sleep: metrics.sleepDurationS.map { String(format: "%dh %02dm", Int32($0 / 3600), Int32(($0 % 3600) / 60)) } ?? "—",
+                hrv: resolvedHRV.map { String(format: "%.0f ms", $0.value) } ?? "—",
                 hrvSource: resolvedHRV?.source ?? .unknown,
-                stress: health.restingHeartRateBPM.map { "\($0) bpm resting" } ?? "—",
-                recommendation: "Recovery data synced from Apple Health."
+                stress: "—",
+                recommendation: (metrics.bodyBattery ?? 0) >= 50 ? "Recovery data synced from Garmin." : "Keep this one easy until recovery improves.",
+                includesGarminDeviceSourcedData: true
             )
         }
-        let resolvedHRV = HRVResolver.resolve(
-            garminDirect: metrics.hrv.map { HRVReading(value: $0, source: .garmin) },
-            healthKit: health?.hrvMilliseconds.map { HRVReading(value: $0, source: health?.hrvSource ?? .unknown) }
-        )
-        return RecoverySnapshot(
-            readiness: metrics.bodyBattery ?? 0,
-            bodyBattery: metrics.bodyBattery ?? 0,
-            sleep: metrics.sleepDurationS.map { String(format: "%dh %02dm", Int32($0 / 3600), Int32(($0 % 3600) / 60)) } ?? "—",
-            hrv: resolvedHRV.map { String(format: "%.0f ms", $0.value) } ?? "—",
-            hrvSource: resolvedHRV?.source ?? .unknown,
-            stress: "—",
-            recommendation: (metrics.bodyBattery ?? 0) >= 50 ? "Recovery data synced from Garmin." : "Keep this one easy until recovery improves.",
-            includesGarminDeviceSourcedData: true
-        )
     }
 
     func wellnessSnapshot() async -> WellnessSnapshot {
-        guard let userID = currentUserID else { return .empty }
+        return await store.withAccountPinned {
+            guard let userID = currentUserID else { return .empty }
 
-        async let metricsTask = latestGarminMetrics(userID: userID)
-        async let checkinTask = latestMorningCheckin(userID: userID)
-        let (metrics, checkin) = await (metricsTask, checkinTask)
+            async let metricsTask = latestGarminMetrics(userID: userID)
+            async let checkinTask = latestMorningCheckin(userID: userID)
+            let (metrics, checkin) = await (metricsTask, checkinTask)
 
-        if let checkin {
-            return WellnessSnapshot(
-                calories: metrics?.steps.map { "\($0) steps" } ?? "—",
-                hydration: metrics?.bodyBattery.map { "\($0) body battery" } ?? "—",
-                soreness: checkin.soreness.map { "\($0)/10" } ?? "—",
-                mood: checkin.mood ?? "—",
-                checkInStatus: "Manual check-in saved for \(checkin.checkinDate)."
-            )
+            if let checkin {
+                return WellnessSnapshot(
+                    calories: metrics?.steps.map { "\($0) steps" } ?? "—",
+                    hydration: metrics?.bodyBattery.map { "\($0) body battery" } ?? "—",
+                    soreness: checkin.soreness.map { "\($0)/10" } ?? "—",
+                    mood: checkin.mood ?? "—",
+                    checkInStatus: "Manual check-in saved for \(checkin.checkinDate)."
+                )
+            }
+
+            if let metrics {
+                let sleep = metrics.sleepDurationS.map { String(format: "%dh %02dm sleep", Int32($0 / 3600), Int32(($0 % 3600) / 60)) } ?? "Garmin synced"
+                return WellnessSnapshot(
+                    calories: metrics.steps.map { "\($0) steps" } ?? "—",
+                    hydration: metrics.bodyBattery.map { "\($0) body battery" } ?? "—",
+                    soreness: "Garmin",
+                    mood: metrics.stress.map { String(format: "Stress %.0f", $0) } ?? "—",
+                    checkInStatus: sleep
+                )
+            }
+
+            if let health = store.loadHealthKitDailySnapshot() {
+                return WellnessSnapshot(
+                    calories: health.steps.map { "\($0) steps" } ?? "—",
+                    hydration: health.activeEnergyKilocalories.map { String(format: "%.0f kcal active", $0) } ?? "—",
+                    soreness: "Apple Health",
+                    mood: health.restingHeartRateBPM.map { "\($0) bpm resting" } ?? "—",
+                    checkInStatus: health.sleepSeconds.map { "\(formatDuration($0)) sleep from Health." } ?? "Apple Health synced."
+                )
+            }
+
+            return .empty
         }
-
-        if let metrics {
-            let sleep = metrics.sleepDurationS.map { String(format: "%dh %02dm sleep", Int32($0 / 3600), Int32(($0 % 3600) / 60)) } ?? "Garmin synced"
-            return WellnessSnapshot(
-                calories: metrics.steps.map { "\($0) steps" } ?? "—",
-                hydration: metrics.bodyBattery.map { "\($0) body battery" } ?? "—",
-                soreness: "Garmin",
-                mood: metrics.stress.map { String(format: "Stress %.0f", $0) } ?? "—",
-                checkInStatus: sleep
-            )
-        }
-
-        if let health = store.loadHealthKitDailySnapshot() {
-            return WellnessSnapshot(
-                calories: health.steps.map { "\($0) steps" } ?? "—",
-                hydration: health.activeEnergyKilocalories.map { String(format: "%.0f kcal active", $0) } ?? "—",
-                soreness: "Apple Health",
-                mood: health.restingHeartRateBPM.map { "\($0) bpm resting" } ?? "—",
-                checkInStatus: health.sleepSeconds.map { "\(formatDuration($0)) sleep from Health." } ?? "Apple Health synced."
-            )
-        }
-
-        return .empty
     }
 
     func wellnessTrendSeries(days: Int = 7) async -> WellnessTrendSeries {
-        guard let userID = currentUserID else { return .empty }
-        let metrics = await GarminBridge.shared.dailyMetrics(authUserID: userID, lastDays: max(1, days))
-        let garminSeries = WellnessTrendMapper.series(from: metrics, maxDays: max(1, days))
-        if !garminSeries.days.isEmpty {
-            return garminSeries
+        return await store.withAccountPinned {
+            guard let userID = currentUserID else { return .empty }
+            let metrics = await GarminBridge.shared.dailyMetrics(authUserID: userID, lastDays: max(1, days))
+            let garminSeries = WellnessTrendMapper.series(from: metrics, maxDays: max(1, days))
+            if !garminSeries.days.isEmpty {
+                return garminSeries
+            }
+            guard let health = store.loadHealthKitDailySnapshot(), let hrv = health.hrvMilliseconds else {
+                return .empty
+            }
+            let point = DailyWellnessPoint(
+                date: health.date,
+                hrvMilliseconds: hrv,
+                hrvSource: health.hrvSource,
+                trainingReadiness: nil,
+                bodyBattery: nil
+            )
+            return WellnessTrendSeries(
+                days: [point],
+                hrvBars: [1.0],
+                readinessBars: [],
+                hrvTrendSummary: "Need more synced days",
+                readinessTrendSummary: "Need more synced days",
+                latestHRVDisplay: String(format: "%.0f ms", hrv),
+                latestHRVSource: health.hrvSource,
+                latestReadinessDisplay: "--"
+            )
         }
-        guard let health = store.loadHealthKitDailySnapshot(), let hrv = health.hrvMilliseconds else {
-            return .empty
-        }
-        let point = DailyWellnessPoint(
-            date: health.date,
-            hrvMilliseconds: hrv,
-            hrvSource: health.hrvSource,
-            trainingReadiness: nil,
-            bodyBattery: nil
-        )
-        return WellnessTrendSeries(
-            days: [point],
-            hrvBars: [1.0],
-            readinessBars: [],
-            hrvTrendSummary: "Need more synced days",
-            readinessTrendSummary: "Need more synced days",
-            latestHRVDisplay: String(format: "%.0f ms", hrv),
-            latestHRVSource: health.hrvSource,
-            latestReadinessDisplay: "--"
-        )
     }
     func shoes() async -> [ShoeSummary] { [] }
     func reminders() async -> [ReminderPreference] { [] }
@@ -2114,39 +2219,43 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
     func shareableAchievements() async -> [ShareableAchievement] { [] }
 
     func shouldPresentManualMorningCheckin() async -> Bool {
-        guard let userID = currentUserID else { return true }
-        if await hasMorningCheckinToday(userID: userID) { return false }
+        return await store.withAccountPinned {
+            guard let userID = currentUserID else { return true }
+            if await hasMorningCheckinToday(userID: userID) { return false }
 
-        let connection = await fetchGarminConnection(userID: userID)
-        guard connection.state == .connected else { return true }
+            let connection = await fetchGarminConnection(userID: userID)
+            guard connection.state == .connected else { return true }
 
-        _ = await latestGarminMetrics(userID: userID)
-        return true
+            _ = await latestGarminMetrics(userID: userID)
+            return true
+        }
     }
 
     func approveGarminMorningCheckin() async -> Bool {
-        guard let userID = currentUserID,
-              let metrics = await latestGarminMetrics(userID: userID),
-              isFreshMorningMetricDate(metrics.date) else {
-            return false
-        }
+        return await store.withAccountPinned {
+            guard let userID = currentUserID,
+                  let metrics = await latestGarminMetrics(userID: userID),
+                  isFreshMorningMetricDate(metrics.date) else {
+                return false
+            }
 
-        let bodyBattery = metrics.bodyBattery ?? 50
-        let energy = max(1, min(10, Int((Double(bodyBattery) / 10.0).rounded())))
-        let stress = metrics.stress.map { max(1, min(10, Int(($0 / 10.0).rounded()))) }
-        let fatigue = metrics.sleepDurationS.map { sleepSeconds in
-            sleepSeconds >= 25_200 ? 2 : sleepSeconds >= 21_600 ? 4 : 7
-        }
+            let bodyBattery = metrics.bodyBattery ?? 50
+            let energy = max(1, min(10, Int((Double(bodyBattery) / 10.0).rounded())))
+            let stress = metrics.stress.map { max(1, min(10, Int(($0 / 10.0).rounded()))) }
+            let fatigue = metrics.sleepDurationS.map { sleepSeconds in
+                sleepSeconds >= 25_200 ? 2 : sleepSeconds >= 21_600 ? 4 : 7
+            }
 
-        return await saveMorningCheckin(
-            energy: energy,
-            soreness: nil,
-            mood: "Garmin approved",
-            stress: stress,
-            fatigue: fatigue,
-            notes: "Approved Garmin morning metrics from \(metrics.date).",
-            source: "garmin"
-        )
+            return await saveMorningCheckin(
+                energy: energy,
+                soreness: nil,
+                mood: "Garmin approved",
+                stress: stress,
+                fatigue: fatigue,
+                notes: "Approved Garmin morning metrics from \(metrics.date).",
+                source: "garmin"
+            )
+        }
     }
 
     func saveMorningCheckin(energy: Int, soreness: Int, mood: String, stress: Int?, fatigue: Int?, notes: String?) async -> Bool {
@@ -2162,28 +2271,30 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
     }
 
     private func saveMorningCheckin(energy: Int, soreness: Int?, mood: String, stress: Int?, fatigue: Int?, notes: String?, source: String) async -> Bool {
-        guard let userID = currentUserID else { return false }
-        do {
-            try await supabase
-                .from("wellness_checkins")
-                .upsert(DBWellnessCheckinUpsert(
-                    authUserID: userID.uuidString,
-                    checkinDate: localDateString(Date()),
-                    energy: Self.clampedCheckinScore(energy),
-                    soreness: Self.clampedCheckinScore(soreness ?? 1),
-                    mood: mood,
-                    stress: stress.map(Self.clampedCheckinScore),
-                    fatigue: fatigue.map(Self.clampedCheckinScore),
-                    notes: notes,
-                    source: Self.databaseCheckinSource(source)
-                ), onConflict: "auth_user_id,checkin_date")
-                .execute()
-            return true
-        } catch {
-            if !(error is CancellationError) {
-                print("[SupabaseServices] saveMorningCheckin error:", error)
+        return await store.withAccountPinned {
+            guard let userID = currentUserID else { return false }
+            do {
+                try await supabase
+                    .from("wellness_checkins")
+                    .upsert(DBWellnessCheckinUpsert(
+                        authUserID: userID.uuidString,
+                        checkinDate: localDateString(Date()),
+                        energy: Self.clampedCheckinScore(energy),
+                        soreness: Self.clampedCheckinScore(soreness ?? 1),
+                        mood: mood,
+                        stress: stress.map(Self.clampedCheckinScore),
+                        fatigue: fatigue.map(Self.clampedCheckinScore),
+                        notes: notes,
+                        source: Self.databaseCheckinSource(source)
+                    ), onConflict: "auth_user_id,checkin_date")
+                    .execute()
+                return true
+            } catch {
+                if !(error is CancellationError) {
+                    print("[SupabaseServices] saveMorningCheckin error:", error)
+                }
+                return false
             }
-            return false
         }
     }
 
@@ -2226,21 +2337,25 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
     }
 
     private func cacheRunReport(_ report: RunReportDetail) async {
-        store.saveRunReport(report)
-        await postReportsChanged()
+        await store.withAccountPinned {
+            store.saveRunReport(report)
+            await postReportsChanged()
+        }
     }
 
     func retryPendingWorkoutCompletions() async {
-        guard let userID = currentUserID else { return }
-        await retryPendingRunLinks(authUserID: userID)
-        guard currentUserID == userID else { return }
-        // Finish queued matches before considering unlinked runs for backfill.
-        await planRepo.backfillRunWorkoutLinks(
-            authUserID: userID,
-            localRuns: store.loadRuns(),
-            isHidden: { self.store.isRunHidden($0) },
-            dryRun: RunWorkoutBackfill.isDryRunRequested
-        )
+        await store.withAccountPinned {
+            guard let userID = currentUserID else { return }
+            await retryPendingRunLinks(authUserID: userID)
+            guard currentUserID == userID else { return }
+            // Finish queued matches before considering unlinked runs for backfill.
+            await planRepo.backfillRunWorkoutLinks(
+                authUserID: userID,
+                localRuns: store.loadRuns(),
+                isHidden: { self.store.isRunHidden($0) },
+                dryRun: RunWorkoutBackfill.isDryRunRequested
+            )
+        }
     }
 
     private struct MapRow: Decodable {
@@ -2258,24 +2373,26 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
     }
 
     func refreshMapChoice(_ key: CoachMapKey, coachLinks: CoachLinkStore) async {
-        let outbox = CoachRouteOutbox.shared
-        guard currentUserID == key.ownerID, let link = coachLinks.activeLink(for: key.ownerID) else { return }
-        let expected = outbox.choices[key]
-        guard expected?.canSync(activeLinkID: link.id) != true else { return }
-        do {
-            let status = try await mapRow(key)?.route_status
-            guard coachLinks.activeLink(for: key.ownerID)?.id == link.id,
-                  currentUserID == key.ownerID else { return }
-            let hidden: Bool? = status == "shared" ? false : status == "hidden_by_athlete" ? true : nil
-            // A new confirmed link supersedes an undelivered unhide for an earlier coach.
-            if let expected, expected.needsSync, !expected.hidden, expected.unhideLinkID != link.id {
-                guard outbox.choices[key] == expected else { return }
-                outbox.acknowledge(expected, for: key)
-                outbox.recordServerState(hidden, for: key, expected: outbox.choices[key])
-            } else {
-                outbox.recordServerState(hidden, for: key, expected: expected)
-            }
-        } catch { /* Keep the cached visibility offline. */ }
+        await store.withAccountPinned {
+            let outbox = CoachRouteOutbox.shared
+            guard currentUserID == key.ownerID, let link = coachLinks.activeLink(for: key.ownerID) else { return }
+            let expected = outbox.choices[key]
+            guard expected?.canSync(activeLinkID: link.id) != true else { return }
+            do {
+                let status = try await mapRow(key)?.route_status
+                guard coachLinks.activeLink(for: key.ownerID)?.id == link.id,
+                      currentUserID == key.ownerID else { return }
+                let hidden: Bool? = status == "shared" ? false : status == "hidden_by_athlete" ? true : nil
+                // A new confirmed link supersedes an undelivered unhide for an earlier coach.
+                if let expected, expected.needsSync, !expected.hidden, expected.unhideLinkID != link.id {
+                    guard outbox.choices[key] == expected else { return }
+                    outbox.acknowledge(expected, for: key)
+                    outbox.recordServerState(hidden, for: key, expected: outbox.choices[key])
+                } else {
+                    outbox.recordServerState(hidden, for: key, expected: expected)
+                }
+            } catch { /* Keep the cached visibility offline. */ }
+        }
     }
 
     private struct MapParams: Encodable {
@@ -2395,44 +2512,50 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
     }
 
     private func retryPendingRunLinks(authUserID: UUID) async {
-        guard currentUserID == authUserID else { return }
-        let completed = await planRepo.retryPendingRunLinks(authUserID: authUserID, isHidden: store.isRunHidden(sourceKey:)) { key in
-            await self.restoreRunForPendingCompletion(key, authUserID: authUserID)
-        }
-        guard !completed.isEmpty, currentUserID == authUserID else { return }
-        await refreshAppleWorkoutExports()
-        guard currentUserID == authUserID else { return }
-        await MainActor.run {
-            for workoutID in completed {
-                PushService.shared.cancelWorkoutReminder(workoutID: workoutID)
+        await store.withAccountPinned {
+            guard currentUserID == authUserID else { return }
+            let completed = await planRepo.retryPendingRunLinks(authUserID: authUserID, isHidden: store.isRunHidden(sourceKey:)) { key in
+                await self.restoreRunForPendingCompletion(key, authUserID: authUserID)
             }
-            NotificationCenter.default.post(name: .runSmartPlanDidChange, object: nil)
+            guard !completed.isEmpty, currentUserID == authUserID else { return }
+            await refreshAppleWorkoutExports()
+            guard currentUserID == authUserID else { return }
+            await MainActor.run {
+                for workoutID in completed {
+                    PushService.shared.cancelWorkoutReminder(workoutID: workoutID)
+                }
+                NotificationCenter.default.post(name: .runSmartPlanDidChange, object: nil)
+            }
         }
     }
 
     private func restoreRunForPendingCompletion(_ key: RunSourceKey, authUserID: UUID) async -> Bool {
-        guard currentUserID == authUserID,
-              let run = store.loadRuns().first(where: { $0.runSourceKey == key }),
-              !store.isRunHidden(run) else { return false }
-        let identity = await planRepo.identity(authUserID: authUserID)
-        guard currentUserID == authUserID, !store.isRunHidden(run) else { return false }
+        return await store.withAccountPinned {
+            guard currentUserID == authUserID,
+                  let run = store.loadRuns().first(where: { $0.runSourceKey == key }),
+                  !store.isRunHidden(run) else { return false }
+            let identity = await planRepo.identity(authUserID: authUserID)
+            guard currentUserID == authUserID, !store.isRunHidden(run) else { return false }
 
-        do {
-            // Recreate a missing row only. A row uploaded concurrently may already
-            // have a workout link or edited details, which retries must preserve.
-            try await supabase.from("runs")
-                .upsert(DBRunInsert(run: run, identity: identity, kind: .easy, notes: nil),
-                        onConflict: "source_provider,source_activity_id", returning: .minimal, ignoreDuplicates: true)
-                .execute()
-            return currentUserID == authUserID
-        } catch {
-            return false
+            do {
+                // Recreate a missing row only. A row uploaded concurrently may already
+                // have a workout link or edited details, which retries must preserve.
+                try await supabase.from("runs")
+                    .upsert(DBRunInsert(run: run, identity: identity, kind: .easy, notes: nil),
+                            onConflict: "source_provider,source_activity_id", returning: .minimal, ignoreDuplicates: true)
+                    .execute()
+                return currentUserID == authUserID
+            } catch {
+                return false
+            }
         }
     }
 
     private func completeMatchingWorkout(for run: RecordedRun) async -> WorkoutSummary? {
-        guard let userID = currentUserID else { return nil }
-        return await planRepo.completeBestMatchingWorkout(authUserID: userID, for: run)
+        return await store.withAccountPinned {
+            guard let userID = currentUserID else { return nil }
+            return await planRepo.completeBestMatchingWorkout(authUserID: userID, for: run)
+        }
     }
 
     private func upsertCompletedRunIfPossible(_ run: RecordedRun, expectedOwnerID: UUID? = nil,
@@ -2957,6 +3080,8 @@ extension Notification.Name {
     static let runSmartPlanDidChange = Notification.Name("RunSmartPlanDidChange")
     static let runSmartPlanGenerationStatusDidChange = Notification.Name("RunSmartPlanGenerationStatusDidChange")
     static let runSmartRunsDidChange = Notification.Name("RunSmartRunsDidChange")
+    /// Sign-in or sign-out: the store now reads another account's history.
+    static let runSmartAccountDidChange = Notification.Name("RunSmartAccountDidChange")
     static let runSmartReportsDidChange = Notification.Name("RunSmartReportsDidChange")
     static let runSmartHealthDidChange = Notification.Name("RunSmartHealthDidChange")
     static let runSmartRoutesDidChange = Notification.Name("RunSmartRoutesDidChange")

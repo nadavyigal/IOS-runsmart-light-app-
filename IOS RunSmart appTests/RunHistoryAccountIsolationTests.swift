@@ -1,4 +1,5 @@
 import XCTest
+import CoreLocation
 @testable import IOS_RunSmart_app
 
 /// TestFlight 1.3.1 (57): run history was stored once for the whole phone, so a second account
@@ -194,6 +195,44 @@ final class RunHistoryAccountIsolationTests: XCTestCase {
                        "B's next Health sync must not replay all history")
     }
 
+    // MARK: - Remote identity and deleted accounts
+
+    func testOperationOwnerCheckRejectsTheAccountThatSignedInMidOperation() async {
+        signedIn = accountA
+        let a = UUID(uuidString: accountA), b = UUID(uuidString: accountB)
+        await store.withAccountPinned {
+            XCTAssertTrue(store.operationBelongs(to: a))
+            await switchToB()
+            // The service's currentUserID and ownedSession() return nothing for B here,
+            // so no upload, workout completion or debrief runs as B with A's data.
+            XCTAssertFalse(store.operationBelongs(to: b))
+            XCTAssertTrue(store.operationBelongs(to: a))
+            XCTAssertFalse(store.pinnedAccountIsCurrent)
+        }
+        XCTAssertTrue(store.operationBelongs(to: b), "Outside an operation, the signed-in account owns it")
+    }
+
+    func testInFlightOperationCannotRecreateADeletedAccountsHistory() async {
+        signedIn = accountA
+        await store.withAccountPinned {
+            await Task.yield() // report request in flight
+            store.clearUserData(accountID: accountA)
+            store.saveRunReport(makeReport())
+            store.saveRun(makeRun())
+        }
+        for key in RunSmartLocalStore.accountScopedKeys {
+            XCTAssertNil(defaults.object(forKey: RunSmartLocalStore.scopedKey(key, scope: accountA.lowercased())), key)
+        }
+    }
+
+    func testDeletingOneAccountDoesNotBlockAnotherAccountsWrites() {
+        store.clearUserData(accountID: accountA)
+        signedIn = accountB
+        let run = makeRun()
+        store.saveRun(run)
+        XCTAssertEqual(store.loadRuns().map(\.id), [run.id])
+    }
+
     // MARK: - Device operations suspended across a session change
 
     private nonisolated func connected(_ provider: String) -> ConnectedDeviceStatus {
@@ -348,6 +387,10 @@ final class RunHistoryAccountIsolationTests: XCTestCase {
         )
     }
 
+    private func makeReport() -> RunReportDetail {
+        RunSmartPreviewData.runReportDetails[0]
+    }
+
     private func makeRoute() -> SavedRoute {
         let now = Date(timeIntervalSince1970: 1_765_000_000)
         return SavedRoute(
@@ -363,5 +406,117 @@ final class RunHistoryAccountIsolationTests: XCTestCase {
             createdAt: now,
             updatedAt: now
         )
+    }
+}
+
+
+/// The run recorder and its crash checkpoint belong to the account that started the run.
+@MainActor
+final class RunRecorderAccountOwnershipTests: XCTestCase {
+    private let accountA = "AAAAAAAA-0000-0000-0000-0000000000A1"
+    private let accountB = "BBBBBBBB-0000-0000-0000-0000000000B2"
+    private var suiteName = ""
+    private var defaults: UserDefaults!
+    private var signedIn: String?
+    private var store: RunSmartLocalStore!
+    private var directory: URL!
+
+    override func setUp() async throws {
+        suiteName = "RunRecorderAccountOwnershipTests.\(UUID().uuidString)"
+        defaults = UserDefaults(suiteName: suiteName)
+        signedIn = accountA
+        store = RunSmartLocalStore(defaults: defaults, accountID: { [unowned self] in self.signedIn })
+        directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("recorder-ownership-\(UUID().uuidString)", isDirectory: true)
+    }
+
+    override func tearDown() async throws {
+        RunCheckpointStore.flush()
+        try? FileManager.default.removeItem(at: directory)
+        defaults.removePersistentDomain(forName: suiteName)
+    }
+
+    private var checkpointStore: RunCheckpointStore { RunCheckpointStore(directoryURL: directory) }
+
+    private func makeRecorder() -> RunRecorder {
+        let recorder = RunRecorder(store: store, checkpointStore: checkpointStore)
+        recorder.authorizationStatusProvider = { .authorizedWhenInUse }
+        return recorder
+    }
+
+    private func location(_ latitude: Double, _ time: Date) -> CLLocation {
+        CLLocation(coordinate: CLLocationCoordinate2D(latitude: latitude, longitude: 34.78), altitude: 0,
+                   horizontalAccuracy: 8, verticalAccuracy: -1, timestamp: time)
+    }
+
+    private func recordShortRun(_ recorder: RunRecorder) {
+        let now = Date()
+        recorder.startAcquiringLocation(startLocationUpdates: false)
+        recorder.handleLocationUpdates([location(32.0800, now)], now: now)
+        let later = now.addingTimeInterval(5)
+        recorder.handleLocationUpdates([location(32.0803, later)], now: later)
+    }
+
+    func testRunFinishedAfterBSignsInIsSavedToA() {
+        let recorder = makeRecorder()
+        recordShortRun(recorder)
+        signedIn = accountB
+
+        let run = recorder.finish()
+
+        XCTAssertNotNil(run)
+        XCTAssertFalse(recorder.lastSavedRunBelongsToCurrentAccount, "The Run tab must not process it as B")
+        XCTAssertTrue(store.loadRuns().isEmpty, "B never gets A's GPS trace")
+        signedIn = accountA
+        XCTAssertEqual(store.loadRuns().map(\.id), run.map { [$0.id] })
+    }
+
+    func testCrashCheckpointIsOfferedOnlyToTheAccountThatRecordedIt() {
+        let recorder = makeRecorder()
+        recordShortRun(recorder)
+        RunCheckpointStore.flush()
+
+        signedIn = accountB
+        let relaunched = makeRecorder() // app killed mid-run, B signs in
+        XCTAssertNil(relaunched.pendingRecovery)
+        XCTAssertNil(relaunched.saveRecoveredRun())
+
+        signedIn = accountA
+        relaunched.refreshPendingRecoveryForCurrentAccount()
+        XCTAssertNotNil(relaunched.pendingRecovery, "A can still recover the run after signing back in")
+        let saved = relaunched.saveRecoveredRun()
+        XCTAssertEqual(store.loadRuns().map(\.id), saved.map { [$0.id] })
+    }
+
+    func testNewRunByBSavesAsUnfinishedRunIntoAsHistoryInsteadOfOverwritingIt() {
+        let recorder = makeRecorder()
+        recordShortRun(recorder)
+        RunCheckpointStore.flush()
+
+        signedIn = accountB
+        let relaunched = makeRecorder()
+        var autoSaved: RecordedRun?
+        relaunched.onRecoveredRunAutoSaved = { autoSaved = $0 }
+        relaunched.startAcquiringLocation(startLocationUpdates: false)
+
+        XCTAssertNil(autoSaved, "A's run is not processed or uploaded as B")
+        XCTAssertTrue(store.loadRuns().isEmpty)
+        signedIn = accountA
+        XCTAssertEqual(store.loadRuns().count, 1)
+    }
+
+    func testLegacyCheckpointWithoutOwnerStillRecovers() {
+        let start = Date().addingTimeInterval(-600)
+        let points = (0..<3).map {
+            RunRoutePoint(latitude: 32.08 + Double($0) * 0.0003, longitude: 34.78,
+                          timestamp: start.addingTimeInterval(Double($0) * 5), horizontalAccuracy: 8, altitude: nil)
+        }
+        checkpointStore.save(RunSessionCheckpoint(
+            startedAt: start, accumulatedPausedSeconds: 0, pausedAt: nil, wasPaused: false,
+            routePoints: points, distanceMeters: 66, workoutTitle: nil, savedAt: start.addingTimeInterval(480)
+        ))
+        RunCheckpointStore.flush()
+
+        XCTAssertNotNil(makeRecorder().pendingRecovery)
     }
 }

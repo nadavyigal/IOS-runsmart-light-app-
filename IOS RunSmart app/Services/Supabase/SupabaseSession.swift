@@ -409,6 +409,7 @@ final class SupabaseSession: ObservableObject {
     /// Run history is stored per account. Screens, the widget and caches that read it reload
     /// for whichever account is now signed in (or none).
     private static func notifyRunHistoryAccountChanged() {
+        NotificationCenter.default.post(name: .runSmartAccountDidChange, object: nil)
         NotificationCenter.default.post(name: .runSmartRunsDidChange, object: nil)
     }
 
@@ -427,6 +428,8 @@ final class SupabaseSession: ObservableObject {
         // until it signs in again. Any pre-1.3.2 history nobody claimed is set aside.
         // Signed-out screens do not read history, and the shell clears the widget.
         RunSmartLocalStore.shared.migrateLegacyHistory(ownerID: nil)
+        // The run recorder hides another account's unfinished run.
+        NotificationCenter.default.post(name: .runSmartAccountDidChange, object: nil)
         if clearLocalData {
             RunSmartLocalStore.shared.clearUserData(accountID: deletedAccountID)
             GarminBridge.shared.invalidateActivityCache()

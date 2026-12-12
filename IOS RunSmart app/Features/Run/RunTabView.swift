@@ -441,7 +441,9 @@ struct RunTabView: View {
         let consent = coachRouteConsent
         coachRouteConsent = nil
         let run = recorder.finish()
-        if let run {
+        // A run started by another account was saved to that account's history; nothing more
+        // happens for it here (no summary, Health export, processing or upload as this account).
+        if let run, recorder.lastSavedRunBelongsToCurrentAccount {
             if let consent, session.isAuthenticated, session.currentUserID == consent.ownerID,
                let link = coachLinks.activeLink(for: consent.ownerID), link.id == consent.linkID {
                 CoachRouteOutbox.shared.stage(run, ownerID: consent.ownerID, link: link,
