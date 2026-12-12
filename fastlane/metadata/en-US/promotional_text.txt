@@ -1,1 +1,1 @@
-Build a simple running habit with adaptive plans, GPS run tracking, route context, and private coaching insights.
+RunSmart is now CoachRunner. Same app, same account. Know what to run today, follow a plan that adjusts when life gets busy, and record every run with GPS.
