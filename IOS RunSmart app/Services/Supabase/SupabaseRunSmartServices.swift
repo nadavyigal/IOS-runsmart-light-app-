@@ -1528,51 +1528,58 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
     }
 
     func generateRunReportIfMissing(for run: RecordedRun) async -> RunReportDetail? {
-        let fallbackGarminDeviceName = await garminDeviceNameFallback()
-        if let existing = await runReport(for: run) {
-            return existing.withGarminDeviceFallback(for: run, fallbackGarminDeviceName: fallbackGarminDeviceName)
-        }
+        // Standalone callers (report screen): cache under the account that asked.
+        return await store.withAccountPinned {
+            let fallbackGarminDeviceName = await garminDeviceNameFallback()
+            if let existing = await runReport(for: run) {
+                return existing.withGarminDeviceFallback(for: run, fallbackGarminDeviceName: fallbackGarminDeviceName)
+            }
 
-        let recent = Array((await recentRuns()).prefix(5))
-        let upcoming = Array((await nextWorkouts(limit: 3)))
-        let fallback = Self
-            .fallbackRunReport(for: run, recentRuns: recent, upcomingWorkouts: upcoming)
-            .withGarminDeviceFallback(for: run, fallbackGarminDeviceName: fallbackGarminDeviceName)
-        guard let authSession = try? await supabase.auth.session else {
-            await cacheRunReport(fallback)
-            return fallback
-        }
-
-        do {
-            let request = Self.reportRequest(for: run, recentRuns: recent, upcomingWorkouts: upcoming)
-            let body = try CoachRequestJSON.encode(request, coach: CoachContextSource.shared.context(for: authSession.user.id))
-            let client = URLSessionRunSmartAPIClient(accessToken: authSession.accessToken)
-            let payload = try await client.send(
-                RunSmartAPI.Endpoint(path: "api/run-report", method: .post, body: body),
-                as: RunSmartDTO.RunReportResponse.self
-            )
-            let report = Self
-                .report(from: payload.report, run: run, source: payload.source)
+            let recent = Array((await recentRuns()).prefix(5))
+            let upcoming = Array((await nextWorkouts(limit: 3)))
+            let fallback = Self
+                .fallbackRunReport(for: run, recentRuns: recent, upcomingWorkouts: upcoming)
                 .withGarminDeviceFallback(for: run, fallbackGarminDeviceName: fallbackGarminDeviceName)
-            await cacheRunReport(report)
-            await MainActor.run {
-                NotificationCenter.default.post(name: .runSmartRunsDidChange, object: nil)
+            // Another account signed in meanwhile: never request with its session.
+            guard store.pinnedAccountIsCurrent, let authSession = try? await supabase.auth.session else {
+                await cacheRunReport(fallback)
+                return fallback
             }
-            return report
-        } catch {
-            if !(error is CancellationError) {
-                print("[SupabaseServices] run report generation error:", error)
+
+            do {
+                let request = Self.reportRequest(for: run, recentRuns: recent, upcomingWorkouts: upcoming)
+                let body = try CoachRequestJSON.encode(request, coach: CoachContextSource.shared.context(for: authSession.user.id))
+                let client = URLSessionRunSmartAPIClient(accessToken: authSession.accessToken)
+                let payload = try await client.send(
+                    RunSmartAPI.Endpoint(path: "api/run-report", method: .post, body: body),
+                    as: RunSmartDTO.RunReportResponse.self
+                )
+                let report = Self
+                    .report(from: payload.report, run: run, source: payload.source)
+                    .withGarminDeviceFallback(for: run, fallbackGarminDeviceName: fallbackGarminDeviceName)
+                await cacheRunReport(report)
+                await MainActor.run {
+                    NotificationCenter.default.post(name: .runSmartRunsDidChange, object: nil)
+                }
+                return report
+            } catch {
+                if !(error is CancellationError) {
+                    print("[SupabaseServices] run report generation error:", error)
+                }
+                await cacheRunReport(fallback)
+                return fallback
             }
-            await cacheRunReport(fallback)
-            return fallback
         }
     }
 
     func generateRunReportIfMissing(forRunID runID: String) async -> RunReportDetail? {
-        guard let run = await run(matchingReportRunID: runID) else {
-            return store.cachedRunReport(runID: runID)
+        // Standalone callers (report screen): cache under the account that asked.
+        return await store.withAccountPinned {
+            guard let run = await run(matchingReportRunID: runID) else {
+                return store.cachedRunReport(runID: runID)
+            }
+            return await generateRunReportIfMissing(for: run)
         }
-        return await generateRunReportIfMissing(for: run)
     }
 
     private func fetchRunDebrief(for run: RecordedRun, trigger: RunDebriefTrigger) async -> PostRunDebriefModel {

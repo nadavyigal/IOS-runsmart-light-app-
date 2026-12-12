@@ -3,8 +3,8 @@
 Current Phase: 1.3.1 (57) in TestFlight; App Store submission held until this fix ships in a new build.
 Active Story: PR: local run history stored per signed-in account; old rows go to the account signed in at update.
 Next Recommended Story: Founder two-account check on simulator or device, merge, new build. Then restore history from the server runs table.
-Blockers: Standalone Supabase report generation can cache a report under a different account after a switch. Two-account sign-in check not run by the agent (production login). Weight setting still shared per phone.
-Last Validation: Garmin, HealthKit and recovered-run isolation covered. All 19 isolation tests passed. Full iPhone Air rerun passed with 1915 passed, 0 failed, 52 skipped. The overlapping workout retry test failed once and passed unchanged.
+Blockers: Two-account sign-in check not run by the agent (production login). Weight setting still shared per phone.
+Last Validation: Report generation pinned too (last open P1). All 19 isolation tests passed. Full iPhone Air rerun passed with 1915 passed, 0 failed, 52 skipped. The overlapping workout retry test failed once and passed unchanged.
 Last Updated: 2026-12-12
 
 # 2026-12-12: CoachRunner 1.3.1 App Store screenshots (6.9 and 6.1-inch)
