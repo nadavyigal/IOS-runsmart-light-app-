@@ -49,6 +49,12 @@ enum RunSmartDemoData {
     /// supplies an honest low-recovery signal instead of fabricating a policy
     /// result or changing production trigger logic.
     static func todayRecommendation(adaptiveCoachQAEnabled: Bool) -> TodayRecommendation {
+        if RunSmartDemoMode.isScreenshotMode && !adaptiveCoachQAEnabled {
+            // App Store screenshots carry no Garmin terms (Body Battery).
+            var recommendation = today
+            recommendation.rationale = "Recovery looks good after two easy days. Keep the long run steady and conversational."
+            return recommendation
+        }
         guard adaptiveCoachQAEnabled else { return today }
         var recommendation = today
         recommendation.readiness = 38
@@ -293,7 +299,7 @@ enum RunSmartDemoData {
 
     // MARK: - Saved Routes & Benchmarks
 
-    private static func sampleRoutePoints(startLat: Double, startLon: Double, count: Int) -> [RunRoutePoint] {
+    static func sampleRoutePoints(startLat: Double, startLon: Double, count: Int) -> [RunRoutePoint] {
         (0..<count).map { i in
             let latitude = startLat + Double(i) * 0.0004
             let longitudeOffset = Double(i % 3) * 0.0003 - 0.0003
@@ -452,6 +458,7 @@ enum RunSmartDemoData {
     // MARK: - Recorded Runs
 
     static var recordedRuns: [RecordedRun] {
+        if RunSmartDemoMode.isScreenshotMode { return screenshotRecordedRuns }
         let calendar = Calendar.current
         let distances = [5.0, 6.2, 4.8, 8.0, 5.4, 10.2, 6.7, 7.1]
         return distances.enumerated().map { index, distanceKm in
@@ -469,6 +476,48 @@ enum RunSmartDemoData {
                 averagePaceSecondsPerKm: moving / distanceKm,
                 averageHeartRateBPM: 142 + index,
                 routePoints: [],
+                syncedAt: nil
+            )
+        }
+    }
+}
+
+extension RunSmartDemoData {
+    /// App Store screenshot runs: every run is recorded in CoachRunner (no
+    /// Garmin or HealthKit labels), none is today so Today shows the run still
+    /// to do, and three runs follow the Park Loop saved route so the run
+    /// report can show the saved-route comparison.
+    static var screenshotRecordedRuns: [RecordedRun] {
+        let calendar = Calendar.current
+        let parkLoop = sampleRoutePoints(startLat: 32.0853, startLon: 34.7818, count: 40)
+        // (distance km, moving seconds, follows Park Loop)
+        let runs: [(Double, Double, Bool)] = [
+            (5.2, 1_590, true), (6.2, 2_046, false), (5.2, 1_628, true), (8.0, 2_640, false),
+            (5.2, 1_664, true), (10.2, 3_366, false), (6.7, 2_211, false), (7.1, 2_343, false)
+        ]
+        return runs.enumerated().map { index, run in
+            let (distanceKm, moving, onRoute) = run
+            let start = calendar.date(byAdding: .day, value: -(index * 2 + 1), to: Date()) ?? Date()
+            let points = onRoute ? parkLoop.enumerated().map { offset, point in
+                RunRoutePoint(
+                    latitude: point.latitude,
+                    longitude: point.longitude,
+                    timestamp: start.addingTimeInterval(moving * Double(offset) / Double(max(parkLoop.count - 1, 1))),
+                    horizontalAccuracy: point.horizontalAccuracy,
+                    altitude: point.altitude
+                )
+            } : []
+            return RecordedRun(
+                id: UUID(uuidString: String(format: "5E1B7ED0-4A0C-44D8-98E0-000000001%03d", index)) ?? UUID(),
+                providerActivityID: nil,
+                source: .runSmart,
+                startedAt: start,
+                endedAt: start.addingTimeInterval(moving),
+                distanceMeters: distanceKm * 1_000,
+                movingTimeSeconds: moving,
+                averagePaceSecondsPerKm: moving / distanceKm,
+                averageHeartRateBPM: 142 + index,
+                routePoints: points,
                 syncedAt: nil
             )
         }

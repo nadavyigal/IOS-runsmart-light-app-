@@ -22,6 +22,18 @@ enum RunSmartDemoMode {
 #endif
     }
 
+    /// DEBUG-only App Store screenshot capture. Narrower than `isEnabled`:
+    /// only `-RUNSMART_SCREENSHOT_MODE` turns it on, so plain demo mode and
+    /// previews keep their wider fixtures (Garmin, HealthKit sources).
+    static var isScreenshotMode: Bool {
+#if DEBUG
+        ProcessInfo.processInfo.arguments.contains("-RUNSMART_SCREENSHOT_MODE")
+            || ProcessInfo.processInfo.environment["RUNSMART_SCREENSHOT_MODE"] == "1"
+#else
+        return false
+#endif
+    }
+
     static var services: any RunSmartServiceProviding {
 #if DEBUG
         isEnabled ? DemoRunSmartServices() : SupabaseRunSmartServices.shared
