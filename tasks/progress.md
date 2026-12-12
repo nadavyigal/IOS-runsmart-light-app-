@@ -1,10 +1,10 @@
-# 2026-12-12: CoachRunner 1.3.1 App Store screenshots (6.9-inch)
+# 2026-12-12: CoachRunner 1.3.1 App Store screenshots (6.9 and 6.1-inch)
 
-Current Phase: CoachRunner 1.3.1 build 57 TestFlight check; listing text and 6.9-inch screenshots ready on branches.
-Active Story: Screenshot-mode demo runs (no Garmin, route comparison), 5 Pro Max captures. iPhone 17e set not captured.
-Next Recommended Story: Capture the iPhone 17e set with the same steps, then founder uploads listing and screenshots with 1.3.1.
-Blockers: A5 server bug; B6 Health export fail; 17e capture needs simulator access.
-Last Validation: Full suite 1896 pass, 0 fail, 52 skipped; ScreenshotDemoRunsTests 4/4; all 5 PNGs 1320x2868.
+Current Phase: CoachRunner 1.3.1 build 57 TestFlight check; listing text and both screenshot sets ready on branches.
+Active Story: Screenshot-mode demo runs (no Garmin, route comparison); 5 Pro Max and 5 iPhone 17e captures done.
+Next Recommended Story: Merge #326 then #327; founder uploads listing text and both screenshot sets with 1.3.1.
+Blockers: A5 server bug; B6 Health export fail.
+Last Validation: Full suite 1896 pass, 0 fail, 52 skipped; ScreenshotDemoRunsTests 4/4; 10 PNGs at 1320x2868 and 1170x2532.
 Last Updated: 2026-12-12
 
 # 2026-12-11: CoachRunner 1.3.1 App Store listing drafted

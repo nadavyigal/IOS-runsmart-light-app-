@@ -41,7 +41,7 @@ Screenshot mode (`-RUNSMART_SCREENSHOT_MODE`, Debug only) uses its own demo runs
 2. Slot 3: `xcrun simctl privacy <udid> grant location-always com.runsmart.lite`, then `xcrun simctl location <udid> start --speed=3.5 --interval=1 32.0853,34.7818 32.0880,34.7822 32.0905,34.7840 32.0925,34.7865 32.0940,34.7895 32.0950,34.7930 32.0945,34.7965 32.0925,34.7990`. Tap Start Run, wait about 7 minutes (1.5 km), capture the Stats view. The Map view shows no tiles in the simulator.
 3. Slots 4 and 5: Report tab, open the newest 5.2 km run, pull the sheet to full height. Capture the top, then scroll to the Benchmark Route card.
 
-Status 2026-12-12: the 6.9-inch (iPhone 17 Pro Max) set is done. The iPhone 17e set still shows the old RunSmart screens and needs the same steps.
+Status 2026-12-12: both sets are done, 6.9-inch (iPhone 17 Pro Max, 1320x2868) and 6.1-inch (iPhone 17e, 1170x2532). On slot 5, keep the "Coach report" card below the bottom edge.
 
 ## Experiment log
 
