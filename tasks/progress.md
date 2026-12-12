@@ -1,3 +1,12 @@
+# 2026-12-11: CoachRunner 1.3.1 App Store listing drafted
+
+Current Phase: CoachRunner 1.3.1 build 57 TestFlight check on iPhone 13; listing copy ready.
+Active Story: en-US listing text in fastlane/metadata, screenshot brief in docs/qa/releases/1.3.1/app-store-listing.md. Not entered in App Store Connect.
+Next Recommended Story: Fix A5 server bug and B6 Health sync, recapture 5 screenshots, then founder enters listing and submits 1.3.1.
+Blockers: A5 server bug; B6 Health export fail; screenshots not captured yet.
+Last Validation: All fields within Apple limits (subtitle 30/30, keywords 97/100); code-reviewer PASS on claims vs source.
+Last Updated: 2026-12-11
+
 # 2026-12-11: AI plan draft race phase fix
 
 Current Phase: 1.3.1 (57) in TestFlight device testing.

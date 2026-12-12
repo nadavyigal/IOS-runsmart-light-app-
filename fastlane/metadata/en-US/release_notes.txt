@@ -1,8 +1,4 @@
-New for coaches:
-- Get an AI draft of an athlete's plan, then review it, edit it and publish it. Your athlete gets one notification when the plan is published.
-- Send a message to all your athletes or to one club.
-- Add one workout to several athletes at once.
+RunSmart is now CoachRunner. Your account, plan and run history stay the same.
 
-New for runners with a coach: read your coach's messages on Today and in My coach.
-
-The CoachRunner name now shows everywhere, including run reports. Plus smaller fixes.
+- The CoachRunner name now shows across the app, including the source label on your run reports.
+- Bug fixes and reliability improvements.
