@@ -20,7 +20,7 @@ TestFlight 1.3.1 (57): local run history was stored once for the whole phone and
 5. Codex P1 fix (`f790ab6`): `RunSmartLocalStore.withAccountPinned` sets a task-local `operationScope`, so every store read and write inside an operation (helpers and child tasks included) stays on the account that started it. 15 async calls in `Services/Supabase/SupabaseRunSmartServices.swift` that save after an await are wrapped; `rematchStoredRuns` pins itself.
 6. `Services/Supabase/SupabaseSession.swift`: runs the migration and posts `.runSmartRunsDidChange` on account change.
 7. Copy at `Features/Auth/EmailSignInView.swift:113`: "Your plan is saved to this account. Run history stays on this iPhone for now." (also in `Localizable.xcstrings`).
-8. Tests: `IOS RunSmart appTests/RunHistoryAccountIsolationTests.swift` (13 tests). Seven older test files reset store keys through `storageKey(_:)`.
+8. Tests: `IOS RunSmart appTests/RunHistoryAccountIsolationTests.swift` (12 tests). Seven older test files reset store keys through `storageKey(_:)`.
 
 ## Steps to proceed (in order)
 1. Re-check PR state: `gh pr view 328 --json mergeable,statusCheckRollup,reviews,comments`. Read any new Codex or PR Steward findings on `f790ab6`. A finding that leaks data or loses runs blocks merge; other edge cases go to a follow-up issue.
