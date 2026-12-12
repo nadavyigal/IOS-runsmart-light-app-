@@ -5,7 +5,7 @@ import XCTest
 /// entered thresholds belong to one account.
 @MainActor
 final class TrainingAnalyticsHistoryTests: XCTestCase {
-    private let keys = ["runsmart.runs", "runsmart.hiddenRuns"]
+    private let keys = ["runsmart.runs", "runsmart.hiddenRuns"].map(RunSmartLocalStore.shared.storageKey)
     private var snapshot: [String: Any] = [:]
     private var suiteName = ""
     private var suite: UserDefaults!

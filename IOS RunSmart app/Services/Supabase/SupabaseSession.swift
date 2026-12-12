@@ -64,6 +64,15 @@ final class SupabaseSession: ObservableObject {
             return
         }
 #endif
+        // Builds up to 1.3.1 kept run history for the whole phone. The account still signed in
+        // from before the update already sees it, so it keeps it. `currentUser` is the stored
+        // session, expired or not. With nobody stored, the rows stay unread until a sign-in or
+        // sign-out sets them aside.
+        if let ownerID = supabase.auth.currentUser?.id,
+           RunSmartLocalStore.shared.migrateLegacyHistory(ownerID: ownerID.uuidString) {
+            Self.notifyRunHistoryAccountChanged()
+        }
+
         // Resolve the initial session before entering the infinite auth-change stream
         if let session = try? await supabase.auth.session, !session.isExpired {
             isAuthenticated = true
@@ -78,6 +87,9 @@ final class SupabaseSession: ObservableObject {
                     await MainActor.run {
                         isAuthenticated = true
                         lastAuthError = nil
+                        // A fresh sign-in is not proof of owning the phone's old history.
+                        RunSmartLocalStore.shared.migrateLegacyHistory(ownerID: nil)
+                        Self.notifyRunHistoryAccountChanged()
                     }
                     await loadProfile(userID: s.user.id)
                 } else {
@@ -104,6 +116,8 @@ final class SupabaseSession: ObservableObject {
             let returnedSession = try await supabase.auth.session(from: url)
             isAuthenticated = true
             lastAuthError = nil
+            RunSmartLocalStore.shared.migrateLegacyHistory(ownerID: nil)
+            Self.notifyRunHistoryAccountChanged()
             isLoading = false
             await loadProfile(userID: returnedSession.user.id)
         } catch {
@@ -309,6 +323,8 @@ final class SupabaseSession: ObservableObject {
         guard let accessToken = try? await supabase.auth.session.accessToken else {
             throw AccountDeletionError(message: "You need to be signed in to delete your account.")
         }
+        // Local history is kept per account; the session is gone by the time it is cleared.
+        let deletedAccountID = currentUserID?.uuidString
 
         struct DeleteAccountResponse: Decodable {
             let success: Bool?
@@ -336,7 +352,7 @@ final class SupabaseSession: ObservableObject {
                 if profile == nil {
                     await AhaMomentStore.shared.resetOnboardingMoments()
                     try? await supabase.auth.signOut(scope: .local)
-                    clearSessionState(clearLocalData: true)
+                    clearSessionState(clearLocalData: true, deletedAccountID: deletedAccountID)
                     print("[SupabaseSession] deleteAccount: network error but profile gone — signed out")
                     return
                 }
@@ -351,7 +367,7 @@ final class SupabaseSession: ObservableObject {
                 if profile == nil {
                     await AhaMomentStore.shared.resetOnboardingMoments()
                     try? await supabase.auth.signOut(scope: .local)
-                    clearSessionState(clearLocalData: true)
+                    clearSessionState(clearLocalData: true, deletedAccountID: deletedAccountID)
                     print("[SupabaseSession] deleteAccount: error response but profile gone — signed out")
                     return
                 }
@@ -363,7 +379,7 @@ final class SupabaseSession: ObservableObject {
 
         // The auth user no longer exists server-side; drop the local session.
         try? await supabase.auth.signOut(scope: .local)
-        clearSessionState(clearLocalData: true)
+        clearSessionState(clearLocalData: true, deletedAccountID: deletedAccountID)
         print("[SupabaseSession] deleteAccount completed — local session cleared")
     }
 
@@ -390,7 +406,13 @@ final class SupabaseSession: ObservableObject {
         }
     }
 
-    private func clearSessionState(clearLocalData: Bool = false) {
+    /// Run history is stored per account. Screens, the widget and caches that read it reload
+    /// for whichever account is now signed in (or none).
+    private static func notifyRunHistoryAccountChanged() {
+        NotificationCenter.default.post(name: .runSmartRunsDidChange, object: nil)
+    }
+
+    private func clearSessionState(clearLocalData: Bool = false, deletedAccountID: String? = nil) {
         isAuthenticated = false
         hasCompletedOnboarding = false
         profile = nil
@@ -401,8 +423,12 @@ final class SupabaseSession: ObservableObject {
         appleDisplayNameSeed = nil
         appleEmailSeed = nil
         lastAuthError = nil
+        // Local history is not deleted on sign-out: unsynced runs wait in this account's store
+        // until it signs in again. Any pre-1.3.2 history nobody claimed is set aside.
+        // Signed-out screens do not read history, and the shell clears the widget.
+        RunSmartLocalStore.shared.migrateLegacyHistory(ownerID: nil)
         if clearLocalData {
-            RunSmartLocalStore.shared.clearUserData()
+            RunSmartLocalStore.shared.clearUserData(accountID: deletedAccountID)
             GarminBridge.shared.invalidateActivityCache()
             StravaConnectionService.shared.forgetTokens()
             StravaUploadCoordinator.shared.clearPending()

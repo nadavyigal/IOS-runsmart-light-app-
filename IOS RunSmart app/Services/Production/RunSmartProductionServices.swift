@@ -26,13 +26,73 @@ final class RunSmartAppSession: ObservableObject {
 final class RunSmartLocalStore {
     static let shared = RunSmartLocalStore()
 
-    private let defaults = UserDefaults.standard
+    /// One runner's history. Each of these is stored once per account, so a second runner who
+    /// signs in on the same phone never sees the first runner's runs, reports, routes or hidden runs.
+    /// Builds up to 1.3.1 stored them under these names for the whole phone (see `migrateLegacyHistory`).
+    static let accountScopedKeys: Set<String> = [
+        "runsmart.runs",
+        "runsmart.runReports",
+        "runsmart.hiddenRuns",
+        "runsmart.savedRoutes",
+        "runsmart.benchmarkRoutes",
+        "runsmart.firstSync.reviews",
+        "runsmart.healthkit.dailySnapshot",
+        "runsmart.device.statuses",
+    ]
+    static let signedOutScope = "signed-out"
+    /// Pre-1.3.2 history with no known owner. No account reads it and nothing uploads it.
+    static let unassignedKeyPrefix = "runsmart.unassigned."
+
+    private let defaults: UserDefaults
+    private let accountID: () -> String?
     private let encoder = JSONEncoder()
     private let decoder = JSONDecoder()
 
-    private init() {
+    init(
+        defaults: UserDefaults = .standard,
+        accountID: @escaping () -> String? = TrainingThresholdStore.currentAccountID
+    ) {
+        self.defaults = defaults
+        self.accountID = accountID
         encoder.dateEncodingStrategy = .iso8601
         decoder.dateDecodingStrategy = .iso8601
+    }
+
+    private var scope: String { accountID()?.lowercased() ?? Self.signedOutScope }
+
+    /// Where `key` is stored for `scope`: `runsmart.runs` becomes `runsmart.account.<user id>.runs`.
+    static func scopedKey(_ key: String, scope: String) -> String {
+        "runsmart.account.\(scope).\(key.dropFirst("runsmart.".count))"
+    }
+
+    /// The key this store reads and writes for `key` right now. Keys that are not per account pass through.
+    func storageKey(_ key: String) -> String {
+        Self.accountScopedKeys.contains(key) ? Self.scopedKey(key, scope: scope) : key
+    }
+
+    /// One-time move of the history builds up to 1.3.1 kept for the whole phone. `ownerID` is the
+    /// account signed in when this build first runs: it already sees these rows, so it keeps them.
+    /// With no owner (nobody signed in, or a new sign-in) the rows are set aside where no account
+    /// reads them. Returns whether anything moved.
+    @discardableResult
+    func migrateLegacyHistory(ownerID: String?) -> Bool {
+        var moved = false
+        for key in Self.accountScopedKeys.sorted() {
+            guard let data = defaults.data(forKey: key) else { continue }
+            let unassigned = Self.unassignedKeyPrefix + key.dropFirst("runsmart.".count)
+            let owned = ownerID.map { Self.scopedKey(key, scope: $0.lowercased()) }
+            if let owned, defaults.object(forKey: owned) == nil {
+                defaults.set(data, forKey: owned)
+            } else if defaults.object(forKey: unassigned) == nil {
+                defaults.set(data, forKey: unassigned)
+            } else {
+                continue // Never drop rows: leave them where they are, still unread.
+            }
+            defaults.removeObject(forKey: key)
+            moved = true
+        }
+        if moved { lastRematchedStateHash = nil }
+        return moved
     }
 
     var hasCompletedOnboarding: Bool {
@@ -322,7 +382,7 @@ final class RunSmartLocalStore {
         // Saving a route with "benchmark" on calls this twice in a row; the second call
         // sees the state the first one wrote, so scoring it again cannot change anything.
         var matches: [UUID: RouteMatchResult] = [:]
-        if lastRematchedStateHash != Self.rematchStateHash(runs: runs, routes: routes, benchmarkRouteIDs: benchmarkRouteIDs) {
+        if lastRematchedStateHash != Self.rematchStateHash(scope: scope, runs: runs, routes: routes, benchmarkRouteIDs: benchmarkRouteIDs) {
             matches = await Task.detached(priority: .utility) {
                 RouteRematchService.updatedMatches(runs: runs, savedRoutes: routes, benchmarkRouteIDs: benchmarkRouteIDs)
             }.value
@@ -355,7 +415,7 @@ final class RunSmartLocalStore {
                 runsAfter.append(attached)
             }
         }
-        lastRematchedStateHash = Self.rematchStateHash(runs: runsAfter, routes: routes, benchmarkRouteIDs: benchmarkRouteIDs)
+        lastRematchedStateHash = Self.rematchStateHash(scope: scope, runs: runsAfter, routes: routes, benchmarkRouteIDs: benchmarkRouteIDs)
 
         refreshBenchmarkStats()
         if changed > 0 {
@@ -367,8 +427,9 @@ final class RunSmartLocalStore {
 
     /// Everything route scoring reads. In memory only (Hasher is seeded per launch), so the
     /// first re-match after launch always scores.
-    private static func rematchStateHash(runs: [RecordedRun], routes: [SavedRoute], benchmarkRouteIDs: Set<UUID>) -> Int {
+    private static func rematchStateHash(scope: String, runs: [RecordedRun], routes: [SavedRoute], benchmarkRouteIDs: Set<UUID>) -> Int {
         var hasher = Hasher()
+        hasher.combine(scope)
         hasher.combine(benchmarkRouteIDs)
         for route in routes.sorted(by: { $0.id.uuidString < $1.id.uuidString }) {
             hasher.combine(route.id)
@@ -437,27 +498,27 @@ final class RunSmartLocalStore {
 
     private func save<Value: Encodable>(_ value: Value, key: String) {
         guard let data = try? encoder.encode(value) else { return }
-        defaults.set(data, forKey: key)
+        defaults.set(data, forKey: storageKey(key))
     }
 
     private func load<Value: Decodable>(_ type: Value.Type, key: String) -> Value? {
-        guard let data = defaults.data(forKey: key) else { return nil }
+        guard let data = defaults.data(forKey: storageKey(key)) else { return nil }
         return try? decoder.decode(type, from: data)
     }
 
-    func clearUserData() {
+    /// Account deletion: removes the deleted account's history. Pass its id, because the session
+    /// may already be gone when this runs. Other accounts' history on this phone is kept.
+    func clearUserData(accountID deletedAccountID: String? = nil) {
         RunnerWeightStore.shared.clearUserData()
-        let keys = [
-            "runsmart.runs",
-            "runsmart.runReports",
-            "runsmart.hiddenRuns",
-            "runsmart.device.statuses",
-            "runsmart.firstSync.reviews",
-            "runsmart.healthkit.dailySnapshot",
-            Self.workoutAnchorsKey,
-        ]
-        for key in keys { defaults.removeObject(forKey: key) }
-        TrainingThresholdStore.shared.clearAllAccounts()
+        let deletedScope = deletedAccountID?.lowercased() ?? scope
+        for key in Self.accountScopedKeys {
+            defaults.removeObject(forKey: Self.scopedKey(key, scope: deletedScope))
+        }
+        setWorkoutAnchorData(nil, accountKey: deletedScope)
+        lastRematchedStateHash = nil
+        if deletedScope != Self.signedOutScope {
+            TrainingThresholdStore.shared.clear(accountID: deletedScope)
+        }
     }
 
     /// Hides the stored HealthKit run for a workout deleted in Apple Health. The server row is
@@ -2120,14 +2181,14 @@ extension RunSmartLocalStore: HealthKitAnchorStoring {
     fileprivate static let workoutAnchorsKey = "runsmart.healthkit.workoutAnchors"
 
     func workoutAnchorData(accountKey: String) -> Data? {
-        let anchors = UserDefaults.standard.dictionary(forKey: Self.workoutAnchorsKey) as? [String: Data]
+        let anchors = defaults.dictionary(forKey: Self.workoutAnchorsKey) as? [String: Data]
         return anchors?[accountKey]
     }
 
     func setWorkoutAnchorData(_ data: Data?, accountKey: String) {
-        var anchors = UserDefaults.standard.dictionary(forKey: Self.workoutAnchorsKey) as? [String: Data] ?? [:]
+        var anchors = defaults.dictionary(forKey: Self.workoutAnchorsKey) as? [String: Data] ?? [:]
         anchors[accountKey] = data
-        UserDefaults.standard.set(anchors, forKey: Self.workoutAnchorsKey)
+        defaults.set(anchors, forKey: Self.workoutAnchorsKey)
     }
 }
 
