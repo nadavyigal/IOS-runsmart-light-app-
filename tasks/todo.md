@@ -1,3 +1,23 @@
+# Run history account isolation, 2026-12-12
+
+Branch `claude/2026-12-12-run-history-account-isolation` from `origin/main` `d7dbfbe`. Worktree `/Users/nadavyigal/Developer/runsmart-ios-worktrees/2026-12-12-run-history-isolation`.
+Bug: `RunSmartLocalStore` keeps every run under one device key `runsmart.runs`; ordinary sign-out keeps it; the next account sees it. Reference pattern: Resumely iOS PR #256 and `TrainingThresholdStore` (already scoped by account id).
+
+Files:
+- [x] EDIT `Services/Production/RunSmartProductionServices.swift`: store takes `accountID: () -> String?` (same source as `TrainingThresholdStore.currentAccountID`) and an injectable `UserDefaults` for tests. Per-account keys `runsmart.account.<uid>.<name>` for runs, runReports, hiddenRuns, savedRoutes, benchmarkRoutes, firstSync.reviews, healthkit.dailySnapshot, device.statuses. Signed out uses scope `signed-out`. Reset the in-memory rematch hash when the scope changes. `clearUserData()` (account delete) removes the current account's bucket.
+- [x] Legacy rows: one-time move of the old device-wide keys (see decision below). Never shown to or uploaded for another account.
+- [x] EDIT `Services/Supabase/SupabaseSession.swift`: on every account change (sign in, sign out), invalidate the Garmin activity cache, refresh the widget snapshot, post `.runSmartRunsDidChange` so open screens reload. Sign-out deletes nothing local: unsynced runs (`syncedAt == nil`) wait in that account's bucket and come back when it signs in again. Strava pending is already cleared on sign-out (no change).
+- [x] EDIT `Features/Auth/EmailSignInView.swift:113` + `Resources/Localizable.xcstrings`: "Your plan is saved to this account. Run history stays on this iPhone for now."
+- [x] NEW `IOS RunSmart appTests/RunHistoryAccountIsolationTests.swift`: A saves a run, switch to B, B sees nothing (runs, reports, hidden, routes); back to A, A sees it; unsynced run survives a switch; legacy rows go where the decision says, never to B.
+- [ ] `tasks/progress.md`, `tasks/lessons.md`.
+
+Verify: Xcode build, full unit suite, simulator: sign in A, record or add a manual run, sign out, sign in B (empty history), sign back in A (run is back).
+Risks: a caller that reads the store before the session resolves would see the signed-out bucket for a moment (views reload on the change notification); HealthKit re-import into B of the same Apple Health workouts is expected and correct (those are B's phone workouts).
+
+Decision needed (legacy rows on update):
+- A. Brief as written: all existing rows go to an "unassigned" bucket nobody sees. Every TestFlight user who updates sees empty history until the server-restore story ships.
+- B (recommended, founder approved 2026-12-12). Rows go to the account that is signed in when the update first runs (that person sees them today, so nobody new gets access). If nobody is signed in, they go to "unassigned". Cost: on a phone where A and B already both used 1.3.1, B keeps seeing A's old runs once; new runs are isolated.
+
 # C8.11 Assign one workout to several athletes, 2026-12-10
 
 Branch `feat/c8.11-multi-assign` from `origin/main` `83052c8`. Spec: plan row C8.11, v1.3 C8.11 ACs 1-6, UX spec §B.7 (B9, B10), §B.8 B9/B10 row, G9.

@@ -441,7 +441,9 @@ struct RunTabView: View {
         let consent = coachRouteConsent
         coachRouteConsent = nil
         let run = recorder.finish()
-        if let run {
+        // A run started by another account was saved to that account's history; nothing more
+        // happens for it here (no summary, Health export, processing or upload as this account).
+        if let run, recorder.lastSavedRunBelongsToCurrentAccount {
             if let consent, session.isAuthenticated, session.currentUserID == consent.ownerID,
                let link = coachLinks.activeLink(for: consent.ownerID), link.id == consent.linkID {
                 CoachRouteOutbox.shared.stage(run, ownerID: consent.ownerID, link: link,
@@ -497,11 +499,29 @@ struct RunTabView: View {
     /// processing as any finished run, without taking over the screen the new run is using.
     private static func processRecoveredRunSilently(_ run: RecordedRun, services: any RunSmartServiceProviding) {
         NotificationCenter.default.post(name: .runSmartRunsDidChange, object: nil)
-        Task {
-            // Silent: no Health permission sheet while a new run is starting, and no summary to wait for.
+        processRecovery(store: .shared) {
             await services.saveToHealth(run, allowPermissionPrompt: false)
+        } process: {
             _ = await services.processCompletedActivity(run, trigger: .recovered)
+        } upload: {
             await StravaUploadCoordinator.shared.autoUploadIfEnabled(run)
+        }
+    }
+
+    @discardableResult
+    static func processRecovery(
+        store: RunSmartLocalStore,
+        export: @escaping () async -> Void,
+        process: @escaping () async -> Void,
+        upload: @escaping () async -> Void
+    ) -> Task<Void, Never> {
+        store.taskWithAccountPinned {
+            guard store.pinnedAccountIsCurrent else { return }
+            await export()
+            guard store.pinnedAccountIsCurrent else { return }
+            await process()
+            guard store.pinnedAccountIsCurrent else { return }
+            await upload()
         }
     }
 

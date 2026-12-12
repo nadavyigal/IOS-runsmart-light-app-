@@ -1,3 +1,7 @@
+## 2026-12-12 — Local history must be keyed by the signed-in account
+
+`RunSmartLocalStore` kept runs, reports, hidden runs and routes under one key for the whole phone, and a normal sign-out kept them, so a second account saw the first account's runs (TestFlight 1.3.1 (57)). Any local store that holds one runner's data takes an account id and scopes its keys, like `TrainingThresholdStore`. Do not fix it by deleting on sign-out: that loses unsynced runs. When moving old unscoped rows, give them only to an owner you can prove (the session stored before the update); otherwise set them aside where no account reads them. Tests that reset store keys must go through `storageKey(_:)`, not the raw names.
+
 ## 2026-12-06 — An empty roster after a failed runs read is not a real zero
 
 When Coach v2 keeps `updatedAt` after a runs read fails on first load, `rows` can stay empty. A pill that reads `rows.count` then says "Athletes · 0" while the screen says runs did not load. Hide the count until the load is honest: a true empty roster after a successful runs read may show zero; a failed runs read or a failed load with no rows must not.

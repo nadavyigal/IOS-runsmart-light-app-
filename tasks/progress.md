@@ -1,3 +1,12 @@
+# 2026-12-12: Run history kept per account
+
+Current Phase: 1.3.1 (57) in TestFlight; App Store submission held until this fix ships in a new build.
+Active Story: PR: local run history stored per signed-in account; old rows go to the account signed in at update.
+Next Recommended Story: Founder two-account check on simulator or device, merge, new build. Then restore history from the server runs table.
+Blockers: Two-account sign-in check not run by the agent (production login). Weight setting still shared per phone.
+Last Validation: Both independent reviews' 5 P1s fixed (remote identity, Garmin sync, recorder, Health, deleted account); 1974 tests, 0 failed.
+Last Updated: 2026-12-12
+
 # 2026-12-12: CoachRunner 1.3.1 App Store screenshots (6.9 and 6.1-inch)
 
 Current Phase: CoachRunner 1.3.1 build 57 TestFlight check; listing text and both screenshot sets ready on branches.

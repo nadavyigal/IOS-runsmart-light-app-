@@ -23,6 +23,9 @@ nonisolated struct RunSessionCheckpoint: Codable, Equatable {
     /// Planned-workout guide with its step start points. Optional so older checkpoints still load;
     /// the guide catches up from the recovered moving time and distance when the run resumes.
     var workoutGuide: WorkoutGuide? = nil
+    /// Store scope of the account that started the run. Nil in checkpoints written before
+    /// 1.3.2: those belong to whoever is signed in, as all history did then.
+    var ownerScope: String? = nil
 
     /// Moving time as it stood when the checkpoint was written.
     var movingSecondsAtSave: TimeInterval {

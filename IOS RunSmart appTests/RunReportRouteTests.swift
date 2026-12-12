@@ -3,7 +3,7 @@ import XCTest
 
 @MainActor
 final class RunReportRouteTests: XCTestCase {
-    private let keys = ["runsmart.runs", "runsmart.hiddenRuns", "runsmart.savedRoutes", "runsmart.benchmarkRoutes"]
+    private let keys = ["runsmart.runs", "runsmart.hiddenRuns", "runsmart.savedRoutes", "runsmart.benchmarkRoutes"].map(RunSmartLocalStore.shared.storageKey)
     private var snapshot: [String: Any] = [:]
 
     override func setUp() {

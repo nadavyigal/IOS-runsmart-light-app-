@@ -127,7 +127,14 @@ final class TrainingThresholdStore {
         defaults.removeObject(forKey: Self.heartRateKey(scope: scope))
     }
 
-    /// Account deletion: removes every threshold entry on this device. The
+    /// Account deletion: clears one account's entries. Other accounts on this device keep theirs.
+    func clear(accountID: String) {
+        let scope = accountID.lowercased()
+        defaults.removeObject(forKey: Self.paceKey(scope: scope))
+        defaults.removeObject(forKey: Self.heartRateKey(scope: scope))
+    }
+
+    /// Removes every threshold entry on this device. The
     /// session may already be gone when this runs, so it does not rely on scope.
     func clearAllAccounts() {
         for key in defaults.dictionaryRepresentation().keys where key.hasPrefix(Self.keyPrefix) {

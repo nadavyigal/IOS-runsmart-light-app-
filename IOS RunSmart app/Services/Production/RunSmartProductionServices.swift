@@ -26,13 +26,124 @@ final class RunSmartAppSession: ObservableObject {
 final class RunSmartLocalStore {
     static let shared = RunSmartLocalStore()
 
-    private let defaults = UserDefaults.standard
+    /// One runner's history. Each of these is stored once per account, so a second runner who
+    /// signs in on the same phone never sees the first runner's runs, reports, routes or hidden runs.
+    /// Builds up to 1.3.1 stored them under these names for the whole phone (see `migrateLegacyHistory`).
+    static let accountScopedKeys: Set<String> = [
+        "runsmart.runs",
+        "runsmart.runReports",
+        "runsmart.hiddenRuns",
+        "runsmart.savedRoutes",
+        "runsmart.benchmarkRoutes",
+        "runsmart.firstSync.reviews",
+        "runsmart.healthkit.dailySnapshot",
+        "runsmart.device.statuses",
+    ]
+    static let signedOutScope = "signed-out"
+    /// Pre-1.3.2 history with no known owner. No account reads it and nothing uploads it.
+    static let unassignedKeyPrefix = "runsmart.unassigned."
+
+    private let defaults: UserDefaults
+    private let accountID: () -> String?
     private let encoder = JSONEncoder()
     private let decoder = JSONDecoder()
 
-    private init() {
+    init(
+        defaults: UserDefaults = .standard,
+        accountID: @escaping () -> String? = TrainingThresholdStore.currentAccountID
+    ) {
+        self.defaults = defaults
+        self.accountID = accountID
         encoder.dateEncodingStrategy = .iso8601
         decoder.dateDecodingStrategy = .iso8601
+    }
+
+    /// The account an in-flight operation started with (see `withAccountPinned`). Task-local, so
+    /// helpers it calls and tasks it starts inherit it; other operations do not see it.
+    @TaskLocal static var operationScope: String?
+
+    private var currentScope: String { accountID()?.lowercased() ?? Self.signedOutScope }
+    private var scope: String { Self.operationScope ?? currentScope }
+
+    /// Runs `operation` with every store read and write bound to the account signed in now.
+    /// An operation that awaits the network and then saves must use this: if another account
+    /// signs in meanwhile, its writes still go to the account that started it.
+    func withAccountPinned<T>(_ operation: () async throws -> T) async rethrows -> T {
+        if Self.operationScope != nil { return try await operation() }
+        return try await Self.$operationScope.withValue(currentScope) { try await operation() }
+    }
+
+    /// Capture the owner before scheduling work that might start after a session change.
+    @MainActor
+    func taskWithAccountPinned(_ operation: @escaping @MainActor () async -> Void) -> Task<Void, Never> {
+        Self.$operationScope.withValue(scope) {
+            Task { await operation() }
+        }
+    }
+
+    /// A recovered run is already saved. Avoid starting remote work for a different
+    /// account if the session changed during the Health export.
+    var pinnedAccountIsCurrent: Bool { scope == currentScope }
+
+    /// The account signed in now (or `signed-out`), ignoring any operation pin.
+    var currentAccountScope: String { currentScope }
+
+    /// Whether `userID` is the account this operation belongs to. Remote work checks this before
+    /// using the session's identity or token, so an operation A started never acts as B.
+    func operationBelongs(to userID: UUID?) -> Bool {
+        scope == (userID?.uuidString.lowercased() ?? Self.signedOutScope)
+    }
+
+    /// Synchronous work bound to `ownerScope` (a run recorded by one account and saved after a switch).
+    /// A nil owner means the account signed in now.
+    func performPinned<T>(to ownerScope: String?, _ operation: () throws -> T) rethrows -> T {
+        guard let ownerScope else { return try operation() }
+        return try Self.$operationScope.withValue(ownerScope) { try operation() }
+    }
+
+    /// Accounts deleted in this process. An operation still in flight for one of them must not
+    /// recreate its history after `clearUserData` removed it.
+    private let revokedLock = NSLock()
+    private var revokedScopes = Set<String>()
+
+    private func isRevoked(_ scope: String) -> Bool {
+        revokedLock.lock(); defer { revokedLock.unlock() }
+        return revokedScopes.contains(scope)
+    }
+
+    /// Where `key` is stored for `scope`: `runsmart.runs` becomes `runsmart.account.<user id>.runs`.
+    static func scopedKey(_ key: String, scope: String) -> String {
+        "runsmart.account.\(scope).\(key.dropFirst("runsmart.".count))"
+    }
+
+    /// The key this store reads and writes for `key` right now. Keys that are not per account pass through.
+    func storageKey(_ key: String) -> String {
+        Self.accountScopedKeys.contains(key) ? Self.scopedKey(key, scope: scope) : key
+    }
+
+    /// One-time move of the history builds up to 1.3.1 kept for the whole phone. `ownerID` is the
+    /// account signed in when this build first runs: it already sees these rows, so it keeps them.
+    /// With no owner (nobody signed in, or a new sign-in) the rows are set aside where no account
+    /// reads them. Returns whether anything moved.
+    @discardableResult
+    func migrateLegacyHistory(ownerID: String?) -> Bool {
+        var moved = false
+        for key in Self.accountScopedKeys.sorted() {
+            guard let data = defaults.data(forKey: key) else { continue }
+            let unassigned = Self.unassignedKeyPrefix + key.dropFirst("runsmart.".count)
+            let owned = ownerID.map { Self.scopedKey(key, scope: $0.lowercased()) }
+            if let owned, defaults.object(forKey: owned) == nil {
+                defaults.set(data, forKey: owned)
+            } else if defaults.object(forKey: unassigned) == nil {
+                defaults.set(data, forKey: unassigned)
+            } else {
+                continue // Never drop rows: leave them where they are, still unread.
+            }
+            defaults.removeObject(forKey: key)
+            moved = true
+        }
+        if moved { lastRematchedStateHash = nil }
+        return moved
     }
 
     var hasCompletedOnboarding: Bool {
@@ -314,52 +425,54 @@ final class RunSmartLocalStore {
     /// benchmarked, or runs are imported. Attaches the run a route was saved from to that
     /// route, persists the results, and refreshes benchmark stats. Scoring runs off the main actor.
     func rematchStoredRuns(savedFrom sourceRun: RecordedRun? = nil, routeID: UUID? = nil) async {
-        let runs = visibleRuns(loadRuns())
-        let routes = loadSavedRoutes()
-        let benchmarkRouteIDs = Set(loadBenchmarkRoutes().map(\.savedRouteID))
-        let sourceRouteID = routes.contains(where: { $0.id == routeID }) ? routeID : nil
+        await withAccountPinned {
+            let runs = visibleRuns(loadRuns())
+            let routes = loadSavedRoutes()
+            let benchmarkRouteIDs = Set(loadBenchmarkRoutes().map(\.savedRouteID))
+            let sourceRouteID = routes.contains(where: { $0.id == routeID }) ? routeID : nil
 
-        // Saving a route with "benchmark" on calls this twice in a row; the second call
-        // sees the state the first one wrote, so scoring it again cannot change anything.
-        var matches: [UUID: RouteMatchResult] = [:]
-        if lastRematchedStateHash != Self.rematchStateHash(runs: runs, routes: routes, benchmarkRouteIDs: benchmarkRouteIDs) {
-            matches = await Task.detached(priority: .utility) {
-                RouteRematchService.updatedMatches(runs: runs, savedRoutes: routes, benchmarkRouteIDs: benchmarkRouteIDs)
-            }.value
-        }
-
-        var changed = applyRouteMatches(matches)
-        var sourceAttached = false
-        if let sourceRun, let sourceRouteID {
-            sourceAttached = attachRun(
-                sourceRun,
-                toSavedRoute: sourceRouteID,
-                savedRouteIDs: Set(routes.map(\.id)),
-                benchmarkRouteIDs: benchmarkRouteIDs
-            )
-            changed += sourceAttached ? 1 : 0
-        }
-
-        var runsAfter = runs.map { run -> RecordedRun in
-            var updated = run
-            if let match = matches[run.id] { updated.routeMatchResult = match }
-            return updated
-        }
-        if let sourceRun, let sourceRouteID, sourceAttached {
-            let exact = RouteMatchingService.exactMatch(routeID: sourceRouteID)
-            if let index = runsAfter.firstIndex(where: { Self.isSameStoredRun($0, sourceRun) }) {
-                runsAfter[index].routeMatchResult = exact
-            } else {
-                var attached = sourceRun
-                attached.routeMatchResult = exact
-                runsAfter.append(attached)
+            // Saving a route with "benchmark" on calls this twice in a row; the second call
+            // sees the state the first one wrote, so scoring it again cannot change anything.
+            var matches: [UUID: RouteMatchResult] = [:]
+            if lastRematchedStateHash != Self.rematchStateHash(scope: scope, runs: runs, routes: routes, benchmarkRouteIDs: benchmarkRouteIDs) {
+                matches = await Task.detached(priority: .utility) {
+                    RouteRematchService.updatedMatches(runs: runs, savedRoutes: routes, benchmarkRouteIDs: benchmarkRouteIDs)
+                }.value
             }
-        }
-        lastRematchedStateHash = Self.rematchStateHash(runs: runsAfter, routes: routes, benchmarkRouteIDs: benchmarkRouteIDs)
 
-        refreshBenchmarkStats()
-        if changed > 0 {
-            NotificationCenter.default.post(name: .runSmartRunsDidChange, object: nil)
+            var changed = applyRouteMatches(matches)
+            var sourceAttached = false
+            if let sourceRun, let sourceRouteID {
+                sourceAttached = attachRun(
+                    sourceRun,
+                    toSavedRoute: sourceRouteID,
+                    savedRouteIDs: Set(routes.map(\.id)),
+                    benchmarkRouteIDs: benchmarkRouteIDs
+                )
+                changed += sourceAttached ? 1 : 0
+            }
+
+            var runsAfter = runs.map { run -> RecordedRun in
+                var updated = run
+                if let match = matches[run.id] { updated.routeMatchResult = match }
+                return updated
+            }
+            if let sourceRun, let sourceRouteID, sourceAttached {
+                let exact = RouteMatchingService.exactMatch(routeID: sourceRouteID)
+                if let index = runsAfter.firstIndex(where: { Self.isSameStoredRun($0, sourceRun) }) {
+                    runsAfter[index].routeMatchResult = exact
+                } else {
+                    var attached = sourceRun
+                    attached.routeMatchResult = exact
+                    runsAfter.append(attached)
+                }
+            }
+            lastRematchedStateHash = Self.rematchStateHash(scope: scope, runs: runsAfter, routes: routes, benchmarkRouteIDs: benchmarkRouteIDs)
+
+            refreshBenchmarkStats()
+            if changed > 0 {
+                NotificationCenter.default.post(name: .runSmartRunsDidChange, object: nil)
+            }
         }
     }
 
@@ -367,8 +480,9 @@ final class RunSmartLocalStore {
 
     /// Everything route scoring reads. In memory only (Hasher is seeded per launch), so the
     /// first re-match after launch always scores.
-    private static func rematchStateHash(runs: [RecordedRun], routes: [SavedRoute], benchmarkRouteIDs: Set<UUID>) -> Int {
+    private static func rematchStateHash(scope: String, runs: [RecordedRun], routes: [SavedRoute], benchmarkRouteIDs: Set<UUID>) -> Int {
         var hasher = Hasher()
+        hasher.combine(scope)
         hasher.combine(benchmarkRouteIDs)
         for route in routes.sorted(by: { $0.id.uuidString < $1.id.uuidString }) {
             hasher.combine(route.id)
@@ -436,28 +550,34 @@ final class RunSmartLocalStore {
     }
 
     private func save<Value: Encodable>(_ value: Value, key: String) {
+        if Self.accountScopedKeys.contains(key), isRevoked(scope) { return }
         guard let data = try? encoder.encode(value) else { return }
-        defaults.set(data, forKey: key)
+        defaults.set(data, forKey: storageKey(key))
     }
 
     private func load<Value: Decodable>(_ type: Value.Type, key: String) -> Value? {
-        guard let data = defaults.data(forKey: key) else { return nil }
+        guard let data = defaults.data(forKey: storageKey(key)) else { return nil }
         return try? decoder.decode(type, from: data)
     }
 
-    func clearUserData() {
+    /// Account deletion: removes the deleted account's history. Pass its id, because the session
+    /// may already be gone when this runs. Other accounts' history on this phone is kept.
+    func clearUserData(accountID deletedAccountID: String? = nil) {
         RunnerWeightStore.shared.clearUserData()
-        let keys = [
-            "runsmart.runs",
-            "runsmart.runReports",
-            "runsmart.hiddenRuns",
-            "runsmart.device.statuses",
-            "runsmart.firstSync.reviews",
-            "runsmart.healthkit.dailySnapshot",
-            Self.workoutAnchorsKey,
-        ]
-        for key in keys { defaults.removeObject(forKey: key) }
-        TrainingThresholdStore.shared.clearAllAccounts()
+        let deletedScope = deletedAccountID?.lowercased() ?? scope
+        if deletedScope != Self.signedOutScope {
+            revokedLock.lock()
+            revokedScopes.insert(deletedScope)
+            revokedLock.unlock()
+        }
+        for key in Self.accountScopedKeys {
+            defaults.removeObject(forKey: Self.scopedKey(key, scope: deletedScope))
+        }
+        setWorkoutAnchorData(nil, accountKey: deletedScope)
+        lastRematchedStateHash = nil
+        if deletedScope != Self.signedOutScope {
+            TrainingThresholdStore.shared.clear(accountID: deletedScope)
+        }
     }
 
     /// Hides the stored HealthKit run for a workout deleted in Apple Health. The server row is
@@ -502,6 +622,15 @@ final class RunRecorder: NSObject, ObservableObject, CLLocationManagerDelegate {
     /// An unfinished run found on disk at launch (the app was killed or crashed mid-run).
     /// The Run tab asks the runner to resume, save or discard it.
     @Published private(set) var pendingRecovery: RunSessionCheckpoint?
+    /// The account that started the run in progress. Its finish and its checkpoint stay with
+    /// that account even if another one signs in before the run is saved.
+    private(set) var runOwnerScope: String?
+    /// Owner of `lastSavedRun`. The Run tab processes, exports and uploads a saved run only
+    /// while its owner is signed in.
+    private(set) var lastSavedRunOwnerScope: String?
+    var lastSavedRunBelongsToCurrentAccount: Bool {
+        (lastSavedRunOwnerScope ?? store.currentAccountScope) == store.currentAccountScope
+    }
     /// Completed full kilometers of the run in progress. Recomputed only when the accepted
     /// distance crosses a new kilometer, so the live screen never re-walks the whole route
     /// on every redraw.
@@ -603,8 +732,30 @@ final class RunRecorder: NSObject, ObservableObject, CLLocationManagerDelegate {
         manager.showsBackgroundLocationIndicator = true
         updatePhaseForAuthorization()
         if phase != .recording, phase != .paused {
-            pendingRecovery = checkpointStore.load()
+            refreshPendingRecoveryForCurrentAccount()
         }
+        accountObserver = NotificationCenter.default.addObserver(
+            forName: .runSmartAccountDidChange, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.refreshPendingRecoveryForCurrentAccount() }
+        }
+    }
+
+    private var accountObserver: NSObjectProtocol?
+
+    /// Offers the unfinished run only to the account that recorded it. Another account sees no
+    /// prompt, and the checkpoint stays on disk for its owner. Call again after an account change.
+    func refreshPendingRecoveryForCurrentAccount() {
+        guard phase != .recording, phase != .paused else { return }
+        guard let checkpoint = checkpointStore.load() else {
+            pendingRecovery = nil
+            return
+        }
+        pendingRecovery = Self.isOwnedByCurrentAccount(checkpoint, store: store) ? checkpoint : nil
+    }
+
+    private static func isOwnedByCurrentAccount(_ checkpoint: RunSessionCheckpoint, store: RunSmartLocalStore) -> Bool {
+        (checkpoint.ownerScope ?? store.currentAccountScope) == store.currentAccountScope
     }
 
     var distanceLabel: String { String(format: "%.2f", distanceMeters / 1_000) }
@@ -651,7 +802,13 @@ final class RunRecorder: NSObject, ObservableObject, CLLocationManagerDelegate {
         if pendingRecovery != nil, let recovered = saveRecoveredRun() {
             onRecoveredRunAutoSaved?(recovered)
         }
+        // Another account's unfinished run would be overwritten by this run's checkpoint:
+        // save it into its owner's history first, with no processing as the current account.
+        if let foreign = checkpointStore.load(), !Self.isOwnedByCurrentAccount(foreign, store: store) {
+            _ = saveRun(from: foreign)
+        }
         resetCurrentRun()
+        runOwnerScope = store.currentAccountScope
         phase = .acquiringLocation
         beginAcquiringClock()
         setTrackingPower(low: false)
@@ -844,7 +1001,8 @@ final class RunRecorder: NSObject, ObservableObject, CLLocationManagerDelegate {
         let finishDetail = String(format: "%.2f kilometers. ", run.distanceMeters / 1_000) + "Moving time " + RunCueSchedule.duration(run.movingTimeSeconds)
         let tone = CoachingToneStore.load()
         LocalRunCueService.shared.announce(CoachCueSpeech.line(for: .finished(detail: finishDetail), tone: tone), tone: tone)
-        store.saveRun(run)
+        store.performPinned(to: runOwnerScope) { store.saveRun(run) }
+        lastSavedRunOwnerScope = runOwnerScope
         checkpointStore.delete()
         activeWorkoutTitle = nil
         activeGuideSteps = nil
@@ -898,8 +1056,10 @@ final class RunRecorder: NSObject, ObservableObject, CLLocationManagerDelegate {
     func resumeRecoveredRun(startLocationUpdates: Bool = true) {
         guard let checkpoint = pendingRecovery, canResumeRecoveredRun else { return }
         guard phase != .recording, phase != .paused else { return }
+        guard Self.isOwnedByCurrentAccount(checkpoint, store: store) else { return }
         shouldStartAfterPermission = false
         resetCurrentRun()
+        runOwnerScope = checkpoint.ownerScope ?? store.currentAccountScope
         startedAt = checkpoint.startedAt
         accumulatedPausedSeconds = checkpoint.accumulatedPausedSeconds
         pauseIntervals = checkpoint.pauseIntervals ?? []
@@ -927,6 +1087,15 @@ final class RunRecorder: NSObject, ObservableObject, CLLocationManagerDelegate {
     @discardableResult
     func saveRecoveredRun() -> RecordedRun? {
         guard let checkpoint = pendingRecovery else { return nil }
+        let run = saveRun(from: checkpoint)
+        pendingRecovery = nil
+        lastSavedRun = run
+        resolveTerminalPhase()
+        return run
+    }
+
+    /// Builds the run as it stood at `checkpoint` and saves it to the checkpoint owner's history.
+    private func saveRun(from checkpoint: RunSessionCheckpoint) -> RecordedRun {
         let endedAt = max(checkpoint.savedAt, checkpoint.routePoints.last?.timestamp ?? checkpoint.savedAt)
         let moving = Self.movingDuration(
             startedAt: checkpoint.startedAt,
@@ -947,11 +1116,10 @@ final class RunRecorder: NSObject, ObservableObject, CLLocationManagerDelegate {
             pauseIntervals: recoveredPauseIntervals,
             plannedTitle: checkpoint.workoutTitle
         )
-        store.saveRun(run)
+        let owner = checkpoint.ownerScope ?? store.currentAccountScope
+        store.performPinned(to: owner) { store.saveRun(run) }
+        lastSavedRunOwnerScope = owner
         checkpointStore.delete()
-        pendingRecovery = nil
-        lastSavedRun = run
-        resolveTerminalPhase()
         return run
     }
 
@@ -978,7 +1146,8 @@ final class RunRecorder: NSObject, ObservableObject, CLLocationManagerDelegate {
             workoutTitle: activeWorkoutTitle,
             savedAt: now,
             pauseIntervals: pauseIntervals,
-            workoutGuide: workoutGuide
+            workoutGuide: workoutGuide,
+            ownerScope: runOwnerScope
         )
     }
 
@@ -1580,9 +1749,22 @@ extension HealthSyncing {
 }
 
 struct ProductionRunSmartServices: RunSmartServiceProviding, RouteProviding, DeviceSyncing, HealthSyncing {
-    private let store = RunSmartLocalStore.shared
-    private let garmin = GarminGatewayClient()
-    private let health = HealthKitSyncService()
+    struct DeviceOperations {
+        var connectGarmin = GarminGatewayClient().startConnect
+        var syncGarmin = GarminGatewayClient().syncActivities
+        var requestAccess = HealthKitSyncService().requestAccess
+        var importHealth: (RunSmartLocalStore) async -> HealthKitImportResult = {
+            await HealthKitSyncService().importHealthData(localStore: $0)
+        }
+    }
+
+    private let store: RunSmartLocalStore
+    private let devices: DeviceOperations
+
+    init(store: RunSmartLocalStore = .shared, devices: DeviceOperations = DeviceOperations()) {
+        self.store = store
+        self.devices = devices
+    }
 
     func todayRecommendation() async -> TodayRecommendation {
         let profile = store.loadOnboardingProfile() ?? .empty
@@ -1926,47 +2108,51 @@ struct ProductionRunSmartServices: RunSmartServiceProviding, RouteProviding, Dev
     }
 
     func connect(provider: String) async -> ConnectedDeviceStatus {
-        if provider == "Garmin Connect" {
-            let status = await garmin.startConnect()
+        await store.withAccountPinned {
+            if provider == "Garmin Connect" {
+                let status = await devices.connectGarmin()
+                store.saveDeviceStatus(status)
+                return status
+            }
+            if provider == "HealthKit" {
+                let status = await requestHealthAccess()
+                guard status.state == .connected else { return status }
+                return await syncHealthData()
+            }
+            let status = ConnectedDeviceStatus(provider: provider, state: .error, lastSuccessfulSync: nil, permissions: [], message: "Unsupported provider.")
             store.saveDeviceStatus(status)
             return status
         }
-        if provider == "HealthKit" {
-            let status = await requestHealthAccess()
-            guard status.state == .connected else { return status }
-            return await syncHealthData()
-        }
-        let status = ConnectedDeviceStatus(provider: provider, state: .error, lastSuccessfulSync: nil, permissions: [], message: "Unsupported provider.")
-        store.saveDeviceStatus(status)
-        return status
     }
 
     func syncNow(provider: String) async -> ConnectedDeviceStatus {
-        if provider == "Garmin Connect" {
-            let result = await garmin.syncActivities()
-            let existingIDs = Set(store.loadRuns().compactMap(\.providerActivityID))
-            let newRuns = result.runs
-                .sorted { $0.startedAt > $1.startedAt }
-                .filter { run in
-                    guard let pid = run.providerActivityID else { return true }
-                    return !existingIDs.contains(pid)
+        await store.withAccountPinned {
+            if provider == "Garmin Connect" {
+                let result = await devices.syncGarmin()
+                let existingIDs = Set(store.loadRuns().compactMap(\.providerActivityID))
+                let newRuns = result.runs
+                    .sorted { $0.startedAt > $1.startedAt }
+                    .filter { run in
+                        guard let pid = run.providerActivityID else { return true }
+                        return !existingIDs.contains(pid)
+                    }
+                for run in newRuns {
+                    _ = await processCompletedActivity(run)
                 }
-            for run in newRuns {
-                _ = await processCompletedActivity(run)
+                store.saveDeviceStatus(result.status)
+                saveFirstSyncReviewIfNeeded(
+                    provider: .garmin,
+                    status: result.status,
+                    importedRuns: newRuns,
+                    skippedDuplicateCount: max(0, result.runs.count - newRuns.count)
+                )
+                return result.status
             }
-            store.saveDeviceStatus(result.status)
-            saveFirstSyncReviewIfNeeded(
-                provider: .garmin,
-                status: result.status,
-                importedRuns: newRuns,
-                skippedDuplicateCount: max(0, result.runs.count - newRuns.count)
-            )
-            return result.status
+            if provider == "HealthKit" {
+                return await syncHealthData()
+            }
+            return ConnectedDeviceStatus(provider: provider, state: .error, lastSuccessfulSync: nil, permissions: [], message: "Unsupported provider.")
         }
-        if provider == "HealthKit" {
-            return await syncHealthData()
-        }
-        return ConnectedDeviceStatus(provider: provider, state: .error, lastSuccessfulSync: nil, permissions: [], message: "Unsupported provider.")
     }
 
     func disconnect(provider: String) async -> ConnectedDeviceStatus {
@@ -1976,37 +2162,41 @@ struct ProductionRunSmartServices: RunSmartServiceProviding, RouteProviding, Dev
     }
 
     func requestHealthAccess() async -> ConnectedDeviceStatus {
-        let status = await health.requestAccess()
-        store.saveDeviceStatus(status)
-        return status
+        await store.withAccountPinned {
+            let status = await devices.requestAccess()
+            store.saveDeviceStatus(status)
+            return status
+        }
     }
 
     func syncHealthData() async -> ConnectedDeviceStatus {
-        let result = await health.importHealthData(localStore: store)
-        store.saveDeviceStatus(result.status)
-        if !result.runs.isEmpty || !result.refreshedRuns.isEmpty {
-            // Imported history (often months of the same loops) only counts toward a saved
-            // route once it is matched against it.
-            await store.rematchStoredRuns()
-            await MainActor.run {
-                NotificationCenter.default.post(name: .runSmartRunsDidChange, object: nil)
+        await store.withAccountPinned {
+            let result = await devices.importHealth(store)
+            store.saveDeviceStatus(result.status)
+            if !result.runs.isEmpty || !result.refreshedRuns.isEmpty {
+                // Imported history (often months of the same loops) only counts toward a saved
+                // route once it is matched against it.
+                await store.rematchStoredRuns()
+                await MainActor.run {
+                    NotificationCenter.default.post(name: .runSmartRunsDidChange, object: nil)
+                }
             }
+            await MainActor.run {
+                NotificationCenter.default.post(name: .runSmartHealthDidChange, object: nil)
+            }
+            saveFirstSyncReviewIfNeeded(
+                provider: .healthKit,
+                status: result.status,
+                importedRuns: result.runs,
+                skippedDuplicateCount: result.skippedDuplicates
+            )
+            Analytics.trackHealthKitSyncCompleted(importedCount: result.runs.count)
+            return result.status
         }
-        await MainActor.run {
-            NotificationCenter.default.post(name: .runSmartHealthDidChange, object: nil)
-        }
-        saveFirstSyncReviewIfNeeded(
-            provider: .healthKit,
-            status: result.status,
-            importedRuns: result.runs,
-            skippedDuplicateCount: result.skippedDuplicates
-        )
-        Analytics.trackHealthKitSyncCompleted(importedCount: result.runs.count)
-        return result.status
     }
 
     func saveToHealth(_ run: RecordedRun, allowPermissionPrompt: Bool) async {
-        await health.save(run, allowPermissionPrompt: allowPermissionPrompt)
+        await HealthKitSyncService().save(run, allowPermissionPrompt: allowPermissionPrompt)
     }
 
     func firstSyncReview(provider: String) async -> FirstSyncReview? {
@@ -2120,14 +2310,14 @@ extension RunSmartLocalStore: HealthKitAnchorStoring {
     fileprivate static let workoutAnchorsKey = "runsmart.healthkit.workoutAnchors"
 
     func workoutAnchorData(accountKey: String) -> Data? {
-        let anchors = UserDefaults.standard.dictionary(forKey: Self.workoutAnchorsKey) as? [String: Data]
+        let anchors = defaults.dictionary(forKey: Self.workoutAnchorsKey) as? [String: Data]
         return anchors?[accountKey]
     }
 
     func setWorkoutAnchorData(_ data: Data?, accountKey: String) {
-        var anchors = UserDefaults.standard.dictionary(forKey: Self.workoutAnchorsKey) as? [String: Data] ?? [:]
+        var anchors = defaults.dictionary(forKey: Self.workoutAnchorsKey) as? [String: Data] ?? [:]
         anchors[accountKey] = data
-        UserDefaults.standard.set(anchors, forKey: Self.workoutAnchorsKey)
+        defaults.set(anchors, forKey: Self.workoutAnchorsKey)
     }
 }
 

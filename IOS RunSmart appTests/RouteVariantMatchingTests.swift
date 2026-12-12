@@ -14,7 +14,7 @@ final class RouteVariantMatchingTests: XCTestCase {
         "runsmart.savedRoutes",
         "runsmart.benchmarkRoutes",
         "runsmart.hiddenRuns",
-    ]
+    ].map(RunSmartLocalStore.shared.storageKey)
     private var defaultsSnapshot: [String: Any] = [:]
 
     override func setUp() {
