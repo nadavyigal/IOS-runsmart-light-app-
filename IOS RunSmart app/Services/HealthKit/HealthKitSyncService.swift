@@ -356,6 +356,21 @@ enum HealthKitSavePolicy {
     static func shouldWrite(alreadySaved: Bool?) -> Bool {
         alreadySaved == false
     }
+
+    static func canExport(
+        isOwnerCurrent: () -> Bool,
+        shouldPrompt: () async -> Bool,
+        requestPermission: () async -> Void,
+        isAlreadySaved: () async -> Bool?
+    ) async -> Bool {
+        guard isOwnerCurrent() else { return false }
+        let needsPrompt = await shouldPrompt()
+        guard isOwnerCurrent() else { return false }
+        if needsPrompt { await requestPermission() }
+        guard isOwnerCurrent() else { return false }
+        let alreadySaved = await isAlreadySaved()
+        return isOwnerCurrent() && shouldWrite(alreadySaved: alreadySaved)
+    }
 }
 
 /// Identity metadata is required for safe duplicate detection and reimport. A builder whose
@@ -597,10 +612,10 @@ struct HealthKitSyncService {
     /// `allowPermissionPrompt` is true only for the save right after the runner finishes a run, where the
     /// prompt has context. A background save (a recovered run saved while a new run starts) writes with
     /// the permissions it already has and never shows the Health sheet.
-    func save(_ run: RecordedRun, allowPermissionPrompt: Bool = true) async {
+    func save(_ run: RecordedRun, allowPermissionPrompt: Bool, isOwnerCurrent: () -> Bool) async {
 #if canImport(HealthKit)
         // Only RunSmart's own recordings go back to Health; imported runs came from there.
-        guard run.source == .runSmart, HKHealthStore.isHealthDataAvailable() else { return }
+        guard isOwnerCurrent(), run.source == .runSmart, HKHealthStore.isHealthDataAvailable() else { return }
         let store = HKHealthStore()
         // No workout write access means the runner never connected Health: stay silent, as before.
         guard store.authorizationStatus(for: workoutType) == .sharingAuthorized else { return }
@@ -611,12 +626,16 @@ struct HealthKitSyncService {
 
         // Runners who allowed the old set (workouts only) are asked for route, distance and
         // energy here, right after a run, never at launch. Anything they decline is left out.
-        if allowPermissionPrompt, (try? await authorizationRequestStatus(for: store)) == .shouldRequest {
+        let canExport = await HealthKitSavePolicy.canExport(isOwnerCurrent: isOwnerCurrent) {
+            guard allowPermissionPrompt else { return false }
+            return (try? await authorizationRequestStatus(for: store)) == .shouldRequest
+        } requestPermission: {
             _ = try? await store.requestAuthorization(toShare: shareTypes, read: readTypes)
+        } isAlreadySaved: {
+            await isAlreadySaved(run, store: store)
         }
-
-        guard HealthKitSavePolicy.shouldWrite(alreadySaved: await isAlreadySaved(run, store: store)) else { return }
-        await writeWorkout(for: run, store: store)
+        guard canExport, isOwnerCurrent() else { return }
+        await writeWorkout(for: run, store: store, isOwnerCurrent: isOwnerCurrent)
 #endif
     }
 
@@ -683,7 +702,7 @@ private extension HealthKitSyncService {
 
     /// Writes the workout, then its route. Each step stands alone: a failed route, energy
     /// or distance write never loses the workout.
-    func writeWorkout(for run: RecordedRun, store: HKHealthStore) async {
+    func writeWorkout(for run: RecordedRun, store: HKHealthStore, isOwnerCurrent: () -> Bool) async {
         let plan = HealthKitWorkoutPlan.make(for: run)
         let configuration = HKWorkoutConfiguration()
         configuration.activityType = .running
@@ -742,17 +761,25 @@ private extension HealthKitSyncService {
         } catch {
             return
         }
-        guard let workout = try? await builder.finishWorkout() else { return }
+        guard isOwnerCurrent() else {
+            builder.discardWorkout()
+            return
+        }
+        guard let workout = try? await builder.finishWorkout(), isOwnerCurrent() else { return }
 
-        await writeRoute(plan.routeSegments, for: workout, runID: run.id, store: store)
+        await writeRoute(plan.routeSegments, for: workout, runID: run.id, store: store, isOwnerCurrent: isOwnerCurrent)
     }
 
-    func writeRoute(_ segments: [[RunRoutePoint]], for workout: HKWorkout, runID: UUID, store: HKHealthStore) async {
+    func writeRoute(_ segments: [[RunRoutePoint]], for workout: HKWorkout, runID: UUID, store: HKHealthStore, isOwnerCurrent: () -> Bool) async {
         guard !segments.isEmpty, canWrite(HKSeriesType.workoutRoute(), store: store) else { return }
         let routeBuilder = HKWorkoutRouteBuilder(healthStore: store, device: .local())
         do {
             for segment in segments {
                 try await routeBuilder.insertRouteData(segment.map(HealthKitWorkoutPlan.location(for:)))
+            }
+            guard isOwnerCurrent() else {
+                routeBuilder.discard()
+                return
             }
             _ = try await routeBuilder.finishRoute(
                 with: workout,

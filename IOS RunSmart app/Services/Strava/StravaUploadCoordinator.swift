@@ -110,6 +110,7 @@ final class StravaUploadCoordinator: ObservableObject {
 
     private let connection: StravaConnectionService
     private let store: StravaRunStoring
+    private let accountStore: RunSmartLocalStore
     private let ledger: StravaPendingLedger
     /// Runs whose title or notes changed after they were on Strava and still need sending.
     private let detailsLedger: StravaPendingLedger
@@ -137,6 +138,7 @@ final class StravaUploadCoordinator: ObservableObject {
     ) {
         self.connection = connection ?? .shared
         self.store = store ?? RunSmartLocalStore.shared
+        self.accountStore = (store as? RunSmartLocalStore) ?? .shared
         self.ledger = ledger
         self.detailsLedger = detailsLedger ?? StravaPendingLedger(defaults: defaults, key: "runsmart.strava.pendingDetails")
         self.defaults = defaults
@@ -227,6 +229,13 @@ final class StravaUploadCoordinator: ObservableObject {
 
     /// Never throws and never presents an alert. The result is in `statuses` and on the run.
     func upload(_ run: RecordedRun) async {
+        await accountStore.withAccountPinned {
+            await uploadForPinnedAccount(run)
+        }
+    }
+
+    private func uploadForPinnedAccount(_ run: RecordedRun) async {
+        guard accountStore.pinnedAccountIsCurrent else { return }
         connection.reconcileOwnership()
         let latest = store.storedRun(id: run.id) ?? run
         switch StravaUploadDecision.decide(for: latest) {
@@ -248,6 +257,7 @@ final class StravaUploadCoordinator: ObservableObject {
 
         do {
             let token = try await connection.validAccessToken()
+            guard accountStore.pinnedAccountIsCurrent else { return }
             let draft = StravaActivityDraft(run: latest)
             let client = makeClient()
             let result: StravaUploadResult
@@ -262,6 +272,7 @@ final class StravaUploadCoordinator: ObservableObject {
             } else {
                 result = try await client.uploadGPX(draft: draft, accessToken: token)
             }
+            guard accountStore.pinnedAccountIsCurrent else { return }
             switch result {
             case .onStrava(let activityID):
                 store.setStravaActivityID(activityID, forRunID: run.id)
@@ -277,6 +288,7 @@ final class StravaUploadCoordinator: ObservableObject {
                 statuses[run.id] = .sending
             }
         } catch {
+            guard accountStore.pinnedAccountIsCurrent else { return }
             if case StravaError.rejected = error, ledger.entry(for: run.id)?.uploadID != nil {
                 // Strava refused the file it had accepted: start over next time.
                 ledger.remove(runID: run.id)
@@ -294,6 +306,7 @@ final class StravaUploadCoordinator: ObservableObject {
         if earlierAttempt, let existing = try await client.findManualActivity(draft: draft, accessToken: token) {
             return existing
         }
+        guard accountStore.pinnedAccountIsCurrent else { throw CancellationError() }
         return try await client.createManualActivity(draft: draft, accessToken: token)
     }
 
@@ -316,6 +329,7 @@ final class StravaUploadCoordinator: ObservableObject {
 
     /// Sends the stored title and notes. If they change while the request is out, sends again (up to three times).
     private func pushDetails(runID: UUID) async {
+        guard accountStore.pinnedAccountIsCurrent else { return }
         connection.reconcileOwnership()
         guard connection.isConnected, !detailsInFlight.contains(runID) else { return }
         detailsInFlight.insert(runID)
@@ -330,6 +344,7 @@ final class StravaUploadCoordinator: ObservableObject {
             let description = run.notes ?? ""
             do {
                 let token = try await connection.validAccessToken()
+                guard accountStore.pinnedAccountIsCurrent else { return }
                 try await makeClient().updateActivity(activityID: activityID, name: name, description: description, accessToken: token)
             } catch StravaError.activityNotFound {
                 // Deleted on Strava: nothing left to edit.
@@ -338,6 +353,7 @@ final class StravaUploadCoordinator: ObservableObject {
             } catch {
                 return // stays in the ledger for the next foreground
             }
+            guard accountStore.pinnedAccountIsCurrent else { return }
             if let after = store.storedRun(id: runID),
                RunTitle.displayTitle(for: after) == name, (after.notes ?? "") == description {
                 detailsLedger.remove(runID: runID)

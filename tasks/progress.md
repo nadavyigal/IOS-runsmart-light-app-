@@ -1,3 +1,12 @@
+# 2026-12-13 · GPS recorder account isolation
+
+Current Phase: Run history isolation merged in PR #328. GPS recorder follow-up on `codex/run-recorder-account-isolation`.
+Active Story: Recover only the active owner's checkpoint, stop the recorder and Live Activity on account changes, clear the deleted owner's checkpoints, and pin post-run work.
+Next Recommended Story: Independent review of the follow-up PR.
+Blockers: Review of the follow-up head is pending.
+Last Validation: Full iOS suite on iPhone Air with iOS 26.5. 1,939 passed, 52 skipped, 0 failed.
+Last Updated: 2026-12-13
+
 # 2026-12-12: Run history kept per account
 
 Current Phase: 1.3.1 (57) in TestFlight; App Store submission held until this fix ships in a new build.

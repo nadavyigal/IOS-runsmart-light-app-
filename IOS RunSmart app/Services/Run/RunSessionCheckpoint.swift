@@ -24,7 +24,7 @@ nonisolated struct RunSessionCheckpoint: Codable, Equatable {
     /// the guide catches up from the recovered moving time and distance when the run resumes.
     var workoutGuide: WorkoutGuide? = nil
     /// Store scope of the account that started the run. Nil in checkpoints written before
-    /// 1.3.2: those belong to whoever is signed in, as all history did then.
+    /// 1.3.2. The startup migration assigns those once or quarantines them.
     var ownerScope: String? = nil
 
     /// Moving time as it stood when the checkpoint was written.
@@ -51,7 +51,7 @@ nonisolated struct RunSessionCheckpoint: Codable, Equatable {
     }
 }
 
-/// Reads and writes the single active-run checkpoint as a JSON file in Application
+/// Reads and writes a checkpoint as a JSON file in Application
 /// Support. Route points can run to megabytes on a long run, which is why this is a
 /// file and not a `UserDefaults` value like the rest of `RunSmartLocalStore`.
 /// A nil `directoryURL` makes the store inert (writes are dropped, reads return nil).
@@ -64,6 +64,7 @@ nonisolated struct RunSessionCheckpoint: Codable, Equatable {
 struct RunCheckpointStore {
     static let fileName = "active-run-checkpoint.json"
 
+    private static let legacyOwnerKey = "runsmart.legacyCheckpointOwner"
     private static let queue = DispatchQueue(label: "com.runsmart.run-checkpoint", qos: .utility)
 
     /// Blocks until every queued save and delete has finished.
@@ -93,6 +94,71 @@ struct RunCheckpointStore {
         directoryURL?.appendingPathComponent(Self.fileName, isDirectory: false)
     }
 
+    func scoped(to ownerScope: String) -> RunCheckpointStore {
+        RunCheckpointStore(directoryURL: directoryURL?
+            .appendingPathComponent("run-checkpoints", isDirectory: true)
+            .appendingPathComponent(ownerScope, isDirectory: true))
+    }
+
+    /// The root file is from builds that used a single slot. Only startup may claim
+    /// an unowned file. An explicitly owned root file keeps its original owner.
+    @discardableResult
+    func migrateLegacyCheckpoint(startupOwnerID: String?, defaults: UserDefaults = .standard) -> Bool {
+        guard let directoryURL, let fileURL else { return false }
+        return Self.queue.sync {
+            guard var checkpoint = Self.readCheckpoint(at: fileURL) else { return false }
+            // Persist the first decision before doing file I/O. A failed move can be
+            // retried on relaunch without treating a later login as the legacy owner.
+            if checkpoint.ownerScope == nil, defaults.string(forKey: Self.legacyOwnerKey) == nil {
+                defaults.set(startupOwnerID?.lowercased() ?? "", forKey: Self.legacyOwnerKey)
+            }
+            let candidate = checkpoint.ownerScope ?? defaults.string(forKey: Self.legacyOwnerKey)
+            let owner = candidate.flatMap { scope in
+                UUID(uuidString: scope) != nil || scope == "signed-out" ? scope.lowercased() : nil
+            }
+            do {
+                if let owner, let ownedStore = scoped(to: owner).directoryURL,
+                   let ownedFile = scoped(to: owner).fileURL {
+                    if FileManager.default.fileExists(atPath: ownedFile.path) {
+                        // Keep the current checkpoint and retain the legacy file in the
+                        // owner's directory, where only account deletion will touch it.
+                        try FileManager.default.moveItem(
+                            at: fileURL, to: ownedStore.appendingPathComponent("legacy-\(UUID()).json")
+                        )
+                    } else {
+                        checkpoint.ownerScope = owner
+                        try FileManager.default.createDirectory(at: ownedStore, withIntermediateDirectories: true)
+                        try JSONEncoder().encode(checkpoint).write(to: ownedFile, options: .atomic)
+                        try FileManager.default.removeItem(at: fileURL)
+                    }
+                } else {
+                    let quarantine = directoryURL.appendingPathComponent("unassigned-run-checkpoints", isDirectory: true)
+                    try FileManager.default.createDirectory(at: quarantine, withIntermediateDirectories: true)
+                    try FileManager.default.moveItem(at: fileURL, to: quarantine.appendingPathComponent("\(UUID()).json"))
+                }
+                defaults.removeObject(forKey: Self.legacyOwnerKey)
+                return true
+            } catch {
+                // Recovery never reads the root file, even if migration cannot move it.
+                return false
+            }
+        }
+    }
+
+    func deleteCheckpoint(for ownerScope: String, defaults: UserDefaults) {
+        guard let ownedDirectory = scoped(to: ownerScope).directoryURL, let fileURL else { return }
+        Self.queue.sync {
+            try? FileManager.default.removeItem(at: ownedDirectory)
+            guard let data = try? Data(contentsOf: fileURL),
+                  let checkpoint = try? JSONDecoder().decode(RunSessionCheckpoint.self, from: data),
+                  (checkpoint.ownerScope ?? defaults.string(forKey: Self.legacyOwnerKey))?.lowercased() == ownerScope
+            else { return }
+            if (try? FileManager.default.removeItem(at: fileURL)) != nil {
+                defaults.removeObject(forKey: Self.legacyOwnerKey)
+            }
+        }
+    }
+
     func save(_ checkpoint: RunSessionCheckpoint) {
         guard let directoryURL, let fileURL else { return }
         Self.queue.async {
@@ -110,15 +176,17 @@ struct RunCheckpointStore {
     /// decoded, has an unknown schema version or is internally inconsistent is deleted.
     func load() -> RunSessionCheckpoint? {
         guard let fileURL else { return nil }
-        return Self.queue.sync {
-            guard let data = try? Data(contentsOf: fileURL) else { return nil }
-            guard let checkpoint = try? JSONDecoder().decode(RunSessionCheckpoint.self, from: data),
-                  checkpoint.isConsistent else {
-                try? FileManager.default.removeItem(at: fileURL)
-                return nil
-            }
-            return checkpoint
+        return Self.queue.sync { Self.readCheckpoint(at: fileURL) }
+    }
+
+    private static func readCheckpoint(at fileURL: URL) -> RunSessionCheckpoint? {
+        guard let data = try? Data(contentsOf: fileURL) else { return nil }
+        guard let checkpoint = try? JSONDecoder().decode(RunSessionCheckpoint.self, from: data),
+              checkpoint.isConsistent else {
+            try? FileManager.default.removeItem(at: fileURL)
+            return nil
         }
+        return checkpoint
     }
 
     /// Synchronous, and still ordered after every earlier queued write. `finish()` and

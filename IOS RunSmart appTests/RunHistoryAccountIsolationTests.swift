@@ -362,6 +362,118 @@ final class RunHistoryAccountIsolationTests: XCTestCase {
         XCTAssertEqual(store.loadRuns().map(\.id), [run.id])
     }
 
+    @MainActor
+    func testFinishTasksSkipExportAndProcessingIfOwnerChangesBeforeTheyStart() async {
+        signedIn = accountA
+        let owner = store.currentAccountScope
+        let export = store.taskWithAccountPinned(to: owner) {
+            XCTFail("A's export must never start under B")
+        }
+        let processing = RunTabView.processFinishedRun(store: store, ownerScope: owner) {
+            XCTFail("A's processing must never start under B")
+            return self.finishOutcome()
+        } publish: { _ in
+            XCTFail("B must not see A's outcome")
+        } retry: {
+            XCTFail("B must not retry A's coach upload")
+        }
+        signedIn = accountB
+        await export.value
+        await processing.value
+    }
+
+    @MainActor
+    func testFinishProcessingKeepsItsPinAndSkipsLateUIAndCoachRetry() async {
+        signedIn = accountA
+        let outcome = finishOutcome()
+        await RunTabView.processFinishedRun(store: store, ownerScope: store.currentAccountScope) {
+            await self.switchToB()
+            self.store.saveRun(outcome.canonicalRun)
+            return outcome
+        } publish: { _ in
+            XCTFail("B must not see A's outcome")
+        } retry: {
+            XCTFail("B must not retry A's coach upload")
+        }.value
+
+        XCTAssertTrue(store.loadRuns().isEmpty)
+        signedIn = accountA
+        XCTAssertEqual(store.loadRuns().map(\.id), [outcome.canonicalRun.id])
+    }
+
+    @MainActor
+    func testFinishProcessingPublishesAndRetriesForItsOwner() async {
+        signedIn = accountA
+        let outcome = finishOutcome()
+        var published: PostActivityOutcome?
+        var didRetry = false
+        await RunTabView.processFinishedRun(store: store, ownerScope: store.currentAccountScope) {
+            await Task.yield()
+            return outcome
+        } publish: {
+            published = $0
+        } retry: {
+            didRetry = self.store.pinnedAccountIsCurrent
+        }.value
+
+        XCTAssertEqual(published, outcome)
+        XCTAssertTrue(didRetry)
+    }
+
+    @MainActor
+    func testHealthExportSkipsPermissionPromptWhenAccountSwitchesDuringPermissionLookup() async {
+        signedIn = accountA
+        await store.taskWithAccountPinned(to: store.currentAccountScope) {
+            let canExport = await HealthKitSavePolicy.canExport(isOwnerCurrent: { self.store.pinnedAccountIsCurrent }) {
+                await self.switchToB()
+                return true
+            } requestPermission: {
+                XCTFail("A's export cannot show a prompt to B")
+            } isAlreadySaved: {
+                XCTFail("Export must have stopped")
+                return false
+            }
+            XCTAssertFalse(canExport)
+        }.value
+    }
+
+    @MainActor
+    func testHealthExportStopsIfAccountChangesDuringPermissionPrompt() async {
+        signedIn = accountA
+        await store.taskWithAccountPinned(to: store.currentAccountScope) {
+            let canExport = await HealthKitSavePolicy.canExport(isOwnerCurrent: { self.store.pinnedAccountIsCurrent }) {
+                true
+            } requestPermission: {
+                await self.switchToB()
+            } isAlreadySaved: {
+                XCTFail("Export must have stopped after the permission sheet")
+                return false
+            }
+            XCTAssertFalse(canExport)
+        }.value
+    }
+
+    @MainActor
+    func testHealthExportStopsIfAccountChangesDuringDuplicateLookup() async {
+        signedIn = accountA
+        await store.taskWithAccountPinned(to: store.currentAccountScope) {
+            let canExport = await HealthKitSavePolicy.canExport(isOwnerCurrent: { self.store.pinnedAccountIsCurrent }) {
+                false
+            } requestPermission: {
+                XCTFail("The permission sheet was unnecessary")
+            } isAlreadySaved: {
+                await self.switchToB()
+                return false
+            }
+            XCTAssertFalse(canExport)
+        }.value
+    }
+
+    private func finishOutcome() -> PostActivityOutcome {
+        PostActivityOutcome(canonicalRun: makeRun(), report: nil, completedWorkout: nil,
+                            didCompletePlannedWorkout: false, debrief: nil)
+    }
+
     // MARK: - Helpers
 
     private func writeLegacyRuns(_ runs: [RecordedRun]) throws {
@@ -457,66 +569,272 @@ final class RunRecorderAccountOwnershipTests: XCTestCase {
         recorder.handleLocationUpdates([location(32.0803, later)], now: later)
     }
 
-    func testRunFinishedAfterBSignsInIsSavedToA() {
-        let recorder = makeRecorder()
-        recordShortRun(recorder)
-        signedIn = accountB
-
-        let run = recorder.finish()
-
-        XCTAssertNotNil(run)
-        XCTAssertFalse(recorder.lastSavedRunBelongsToCurrentAccount, "The Run tab must not process it as B")
-        XCTAssertTrue(store.loadRuns().isEmpty, "B never gets A's GPS trace")
-        signedIn = accountA
-        XCTAssertEqual(store.loadRuns().map(\.id), run.map { [$0.id] })
+    private func switchAccount(to account: String?) {
+        signedIn = account
+        NotificationCenter.default.post(name: .runSmartAccountDidChange, object: nil)
     }
 
-    func testCrashCheckpointIsOfferedOnlyToTheAccountThatRecordedIt() {
-        let recorder = makeRecorder()
-        recordShortRun(recorder)
-        RunCheckpointStore.flush()
-
-        signedIn = accountB
-        let relaunched = makeRecorder() // app killed mid-run, B signs in
-        XCTAssertNil(relaunched.pendingRecovery)
-        XCTAssertNil(relaunched.saveRecoveredRun())
-
-        signedIn = accountA
-        relaunched.refreshPendingRecoveryForCurrentAccount()
-        XCTAssertNotNil(relaunched.pendingRecovery, "A can still recover the run after signing back in")
-        let saved = relaunched.saveRecoveredRun()
-        XCTAssertEqual(store.loadRuns().map(\.id), saved.map { [$0.id] })
+    private func checkpoint(for account: String) -> RunSessionCheckpoint? {
+        checkpointStore.scoped(to: account.lowercased()).load()
     }
 
-    func testNewRunByBSavesAsUnfinishedRunIntoAsHistoryInsteadOfOverwritingIt() {
+    func testAccountChangeStopsRecordingAndClearsGPSState() throws {
         let recorder = makeRecorder()
+        defer { recorder.discard() }
+        recorder.activeWorkoutTitle = "A's workout"
         recordShortRun(recorder)
-        RunCheckpointStore.flush()
+        let route = recorder.routePoints
+        XCTAssertGreaterThan(route.count, 1)
 
-        signedIn = accountB
-        let relaunched = makeRecorder()
-        var autoSaved: RecordedRun?
-        relaunched.onRecoveredRunAutoSaved = { autoSaved = $0 }
-        relaunched.startAcquiringLocation(startLocationUpdates: false)
+        switchAccount(to: accountB)
 
-        XCTAssertNil(autoSaved, "A's run is not processed or uploaded as B")
+        XCTAssertEqual(recorder.phase, .ready)
+        XCTAssertNil(recorder.runOwnerScope)
+        XCTAssertNil(recorder.activeWorkoutTitle)
+        XCTAssertNil(recorder.currentRunStartedAt)
+        XCTAssertTrue(recorder.routePoints.isEmpty)
+        XCTAssertTrue(recorder.displayRoutePoints.isEmpty)
+        XCTAssertEqual(recorder.movingSeconds, 0)
+        XCTAssertNil(recorder.pendingRecovery)
+        XCTAssertNil(recorder.finish())
+        recorder.handleLocationFailure(CLError(.denied))
+        XCTAssertNil(recorder.pendingRecovery)
         XCTAssertTrue(store.loadRuns().isEmpty)
-        signedIn = accountA
-        XCTAssertEqual(store.loadRuns().count, 1)
+        XCTAssertEqual(try XCTUnwrap(checkpoint(for: accountA)).routePoints, route)
+        switchAccount(to: accountA)
+        XCTAssertEqual(recorder.pendingRecovery?.routePoints, route)
     }
 
-    func testLegacyCheckpointWithoutOwnerStillRecovers() {
+    func testAccountChangeStopsPausedRunAndPreservesPauseForOwner() {
+        let recorder = makeRecorder()
+        defer { recorder.discard() }
+        recordShortRun(recorder)
+        recorder.pause()
+        XCTAssertEqual(recorder.phase, .paused)
+
+        switchAccount(to: nil)
+        switchAccount(to: accountB)
+        recorder.resume()
+        recorder.discard()
+
+        XCTAssertEqual(recorder.phase, .ready)
+        XCTAssertTrue(recorder.routePoints.isEmpty)
+        XCTAssertNil(recorder.pendingRecovery)
+        XCTAssertEqual(checkpoint(for: accountA)?.wasPaused, true)
+        switchAccount(to: accountA)
+        recorder.resumeRecoveredRun(startLocationUpdates: false)
+        XCTAssertEqual(recorder.phase, .paused)
+        XCTAssertFalse(recorder.routePoints.isEmpty)
+    }
+
+    func testAccountChangeCancelsGPSAcquisition() {
+        let recorder = makeRecorder()
+        recorder.startAcquiringLocation(startLocationUpdates: false)
+        XCTAssertEqual(recorder.phase, .acquiringLocation)
+
+        switchAccount(to: accountB)
+        recorder.startWithoutFix()
+
+        XCTAssertEqual(recorder.phase, .ready)
+        XCTAssertNil(recorder.acquiringStartedAt)
+        XCTAssertNil(checkpoint(for: accountA))
+        XCTAssertNil(checkpoint(for: accountB))
+    }
+
+    func testLocationDenialAfterIdentityChangesCannotPublishAsB() {
+        let recorder = makeRecorder()
+        recordShortRun(recorder)
+        signedIn = accountB // The auth-state notification has yet to arrive.
+
+        recorder.handleLocationFailure(CLError(.denied))
+
+        XCTAssertEqual(recorder.phase, .ready)
+        XCTAssertNil(recorder.pendingRecovery)
+        XCTAssertNil(recorder.saveRecoveredRun())
+        XCTAssertNotNil(checkpoint(for: accountA))
+        XCTAssertNil(checkpoint(for: accountB))
+    }
+
+    func testEveryRecoveryActionChecksOwnershipEvenBeforeAuthNotification() {
+        checkpointStore.scoped(to: accountA.lowercased()).save(legacyCheckpoint(owner: accountA.lowercased()))
+        for action: (RunRecorder) -> Void in [
+            {
+                XCTAssertFalse($0.canResumeRecoveredRun)
+                $0.resumeRecoveredRun(startLocationUpdates: false)
+            },
+            { XCTAssertNil($0.saveRecoveredRun()) },
+            { $0.discardRecoveredRun() }
+        ] {
+            signedIn = accountA
+            let recorder = makeRecorder()
+            XCTAssertNotNil(recorder.pendingRecovery)
+            signedIn = accountB
+
+            action(recorder)
+
+            XCTAssertEqual(recorder.phase, .ready)
+            XCTAssertNil(recorder.pendingRecovery)
+            XCTAssertTrue(store.loadRuns().isEmpty)
+            XCTAssertNotNil(checkpoint(for: accountA))
+        }
+    }
+
+    func testStartingBRunPreservesAsCheckpointWithoutSavingOrProcessingIt() throws {
+        let recorder = makeRecorder()
+        defer { recorder.discard() }
+        recordShortRun(recorder)
+        switchAccount(to: accountB)
+        let a = try XCTUnwrap(checkpoint(for: accountA))
+        recorder.onRecoveredRunAutoSaved = { _, _ in XCTFail("B cannot process A's recovery") }
+
+        recordShortRun(recorder)
+
+        XCTAssertEqual(checkpoint(for: accountA), a)
+        XCTAssertNotNil(checkpoint(for: accountB))
+        XCTAssertTrue(store.loadRuns().isEmpty)
+        recorder.discard()
+        switchAccount(to: accountA)
+        XCTAssertTrue(store.loadRuns().isEmpty)
+        XCTAssertEqual(recorder.pendingRecovery, a)
+    }
+
+    func testDeletingAStopsQueuedAndLaterWritesAndKeepsBsCheckpoint() throws {
+        let recorder = makeRecorder()
+        defer { recorder.discard() }
+        recordShortRun(recorder)
+        switchAccount(to: accountB)
+        recordShortRun(recorder)
+        switchAccount(to: accountA)
+        recorder.resumeRecoveredRun(startLocationUpdates: false)
+        let b = try XCTUnwrap(checkpoint(for: accountB))
+
+        store.clearUserData(accountID: accountA, checkpointStore: checkpointStore)
+        recorder.tick(now: Date().addingTimeInterval(60))
+        recorder.handleLocationFailure(CLError(.denied))
+        XCTAssertNil(recorder.finish())
+
+        XCTAssertNil(checkpoint(for: accountA))
+        XCTAssertEqual(checkpoint(for: accountB), b)
+        XCTAssertNil(recorder.pendingRecovery)
+        XCTAssertTrue(store.loadRuns().isEmpty)
+
+        switchAccount(to: accountB)
+        let relaunched = makeRecorder()
+        XCTAssertEqual(relaunched.pendingRecovery, b)
+        recordShortRun(relaunched)
+        defer { relaunched.discard() }
+        XCTAssertNil(checkpoint(for: accountA))
+        signedIn = accountA
+        XCTAssertTrue(store.loadRuns().isEmpty)
+    }
+
+    func testDeletingARemovesLegacyOwnedFileAndLeavesBRecording() {
+        checkpointStore.save(legacyCheckpoint(owner: accountA.lowercased()))
+        signedIn = accountB
+        let recorder = makeRecorder()
+        defer { recorder.discard() }
+        recordShortRun(recorder)
+
+        store.clearUserData(accountID: accountA, checkpointStore: checkpointStore)
+        recorder.refreshPendingRecoveryForCurrentAccount()
+
+        XCTAssertNil(checkpointStore.load())
+        XCTAssertNotNil(checkpoint(for: accountB))
+        XCTAssertEqual(recorder.phase, .recording)
+        XCTAssertFalse(recorder.routePoints.isEmpty)
+    }
+
+    func testLegacyCheckpointIsClaimedOnceByStoredStartupOwner() {
+        checkpointStore.save(legacyCheckpoint())
+        XCTAssertTrue(checkpointStore.migrateLegacyCheckpoint(startupOwnerID: accountA, defaults: defaults))
+        signedIn = accountB
+
+        let recorder = makeRecorder()
+        XCTAssertFalse(checkpointStore.migrateLegacyCheckpoint(startupOwnerID: accountB, defaults: defaults))
+        XCTAssertNil(recorder.pendingRecovery)
+        XCTAssertNil(recorder.saveRecoveredRun())
+
+        switchAccount(to: accountA)
+        XCTAssertEqual(recorder.pendingRecovery?.ownerScope, accountA.lowercased())
+        XCTAssertNotNil(recorder.saveRecoveredRun())
+    }
+
+    func testAlreadyOwnedLegacyCheckpointKeepsItsOwnerAtBsStartup() {
+        checkpointStore.save(legacyCheckpoint(owner: accountA.lowercased()))
+        signedIn = accountB
+
+        XCTAssertTrue(checkpointStore.migrateLegacyCheckpoint(startupOwnerID: accountB, defaults: defaults))
+        XCTAssertNil(makeRecorder().pendingRecovery)
+        XCTAssertEqual(checkpoint(for: accountA)?.ownerScope, accountA.lowercased())
+    }
+
+    func testLegacyCheckpointWithoutStoredSessionIsQuarantinedBeforeBSignsIn() {
+        signedIn = nil
+        checkpointStore.save(legacyCheckpoint())
+        XCTAssertTrue(checkpointStore.migrateLegacyCheckpoint(startupOwnerID: nil, defaults: defaults))
+        let recorder = makeRecorder()
+        switchAccount(to: accountB)
+
+        XCTAssertFalse(checkpointStore.migrateLegacyCheckpoint(startupOwnerID: accountB, defaults: defaults))
+        XCTAssertNil(recorder.pendingRecovery)
+        XCTAssertNil(recorder.saveRecoveredRun())
+        XCTAssertNil(checkpointStore.load())
+        let quarantine = directory.appendingPathComponent("unassigned-run-checkpoints")
+        XCTAssertEqual(try? FileManager.default.contentsOfDirectory(atPath: quarantine.path).count, 1)
+    }
+
+    func testFailedLegacyClaimRetainsTheStartupOwnerOnRetry() throws {
+        checkpointStore.save(legacyCheckpoint())
+        RunCheckpointStore.flush()
+        let scopes = directory.appendingPathComponent("run-checkpoints")
+        try Data().write(to: scopes) // Block creation of the scoped checkpoint directory.
+        XCTAssertFalse(checkpointStore.migrateLegacyCheckpoint(startupOwnerID: accountA, defaults: defaults))
+        try FileManager.default.removeItem(at: scopes)
+
+        XCTAssertTrue(checkpointStore.migrateLegacyCheckpoint(startupOwnerID: accountB, defaults: defaults))
+
+        XCTAssertEqual(checkpoint(for: accountA)?.ownerScope, accountA.lowercased())
+        XCTAssertNil(checkpoint(for: accountB))
+    }
+
+    func testLegacyConflictKeepsTheCurrentCheckpointAndDeletionPurgesTheOwnersDirectory() throws {
+        let owner = accountA.lowercased()
+        var current = legacyCheckpoint(owner: owner)
+        current.distanceMeters = 100
+        let owned = checkpointStore.scoped(to: owner)
+        let ownedDirectory = try XCTUnwrap(owned.directoryURL)
+        owned.save(current)
+        checkpointStore.save(legacyCheckpoint())
+
+        XCTAssertTrue(checkpointStore.migrateLegacyCheckpoint(startupOwnerID: accountA, defaults: defaults))
+        XCTAssertEqual(owned.load(), current)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: ownedDirectory.path).count, 2)
+        store.clearUserData(accountID: accountA, checkpointStore: checkpointStore)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: ownedDirectory.path))
+    }
+
+    func testOwnerlessCheckpointNeverFollowsBWhenMigrationIsPending() {
+        checkpointStore.save(legacyCheckpoint())
+        signedIn = accountB
+
+        let recorder = makeRecorder()
+
+        XCTAssertNil(recorder.pendingRecovery)
+        XCTAssertNil(recorder.saveRecoveredRun())
+        recorder.discardRecoveredRun()
+        XCTAssertNotNil(checkpointStore.load())
+    }
+
+    private func legacyCheckpoint(owner: String? = nil) -> RunSessionCheckpoint {
         let start = Date().addingTimeInterval(-600)
         let points = (0..<3).map {
             RunRoutePoint(latitude: 32.08 + Double($0) * 0.0003, longitude: 34.78,
                           timestamp: start.addingTimeInterval(Double($0) * 5), horizontalAccuracy: 8, altitude: nil)
         }
-        checkpointStore.save(RunSessionCheckpoint(
+        return RunSessionCheckpoint(
             startedAt: start, accumulatedPausedSeconds: 0, pausedAt: nil, wasPaused: false,
-            routePoints: points, distanceMeters: 66, workoutTitle: nil, savedAt: start.addingTimeInterval(480)
-        ))
-        RunCheckpointStore.flush()
-
-        XCTAssertNotNil(makeRecorder().pendingRecovery)
+            routePoints: points, distanceMeters: 66, workoutTitle: nil, savedAt: start.addingTimeInterval(480),
+            ownerScope: owner
+        )
     }
 }

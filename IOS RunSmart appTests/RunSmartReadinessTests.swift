@@ -2185,7 +2185,7 @@ final class RunSmartReadinessTests: XCTestCase {
         ], now: now)
         XCTAssertEqual(recorder.phase, .recording)
 
-        recorder.locationManager(CLLocationManager(), didFailWithError: CLError(.locationUnknown))
+        recorder.handleLocationFailure(CLError(.locationUnknown))
 
         XCTAssertEqual(recorder.phase, .recording, "a transient GPS error must not abort an active recording")
         XCTAssertNotNil(recorder.lastErrorMessage, "the GPS pill should surface degraded-signal copy")
@@ -2212,7 +2212,7 @@ final class RunSmartReadinessTests: XCTestCase {
         ], now: now)
         XCTAssertEqual(recorder.phase, .recording)
 
-        recorder.locationManager(CLLocationManager(), didFailWithError: CLError(.denied))
+        recorder.handleLocationFailure(CLError(.denied))
 
         XCTAssertEqual(recorder.phase, .denied, "an explicit permission denial must still stop an active run")
         XCTAssertNotNil(recorder.lastErrorMessage)
@@ -2231,7 +2231,7 @@ final class RunSmartReadinessTests: XCTestCase {
 
         // kCLErrorLocationUnknown is transient while searching (see RunGPSStartTests); any other
         // error still surfaces as .failed before a run has started.
-        recorder.locationManager(CLLocationManager(), didFailWithError: CLError(.network))
+        recorder.handleLocationFailure(CLError(.network))
 
         XCTAssertEqual(recorder.phase, .failed, "pre-recording behavior is unchanged: a real error still surfaces as .failed before a run has started")
     }

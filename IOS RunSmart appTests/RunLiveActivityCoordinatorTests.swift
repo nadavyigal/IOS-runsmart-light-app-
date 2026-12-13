@@ -1,4 +1,5 @@
 import XCTest
+import CoreLocation
 @testable import IOS_RunSmart_app
 
 @MainActor
@@ -69,6 +70,45 @@ final class RunLiveActivityCoordinatorTests: XCTestCase {
             pendingRecoveryStartedAt: pending,
             lastSavedRun: saved
         )
+    }
+
+    func testAccountChangeEndsRecordingAndPausedLiveActivities() throws {
+        for shouldPause in [false, true] {
+            var currentAccount = UUID().uuidString
+            let store = RunSmartLocalStore(accountID: { currentAccount })
+            let recorder = RunRecorder(store: store)
+            recorder.authorizationStatusProvider = { .authorizedWhenInUse }
+            recorder.startAcquiringLocation(startLocationUpdates: false)
+            recorder.startWithoutFix()
+            if shouldPause { recorder.pause() }
+
+            let client = FakeLiveActivityClient()
+            let coordinator = RunLiveActivityCoordinator(client: client)
+            coordinator.isEnabled = { true }
+            let router = AppRouter()
+            coordinator.bind(recorder: recorder, router: router)
+            let outgoingActivity = try XCTUnwrap(coordinator.current)
+            router.liveActivityFinishRequested = true
+
+            currentAccount = UUID().uuidString
+            NotificationCenter.default.post(name: .runSmartAccountDidChange, object: nil)
+
+            XCTAssertEqual(client.calls.last, .end(outgoingActivity.id, .immediate))
+            XCTAssertNil(coordinator.current)
+            XCTAssertFalse(router.liveActivityFinishRequested)
+            XCTAssertEqual(recorder.phase, .ready)
+
+            recorder.startAcquiringLocation(startLocationUpdates: false)
+            recorder.startWithoutFix(now: outgoingActivity.attributes.runStartedAt.addingTimeInterval(0.5))
+            defer { recorder.discard() }
+            RunLiveActivityActionRouter.shared.send(.finish, runStartedAt: outgoingActivity.attributes.runStartedAt)
+            RunLiveActivityActionRouter.shared.send(.pauseResume, runStartedAt: outgoingActivity.attributes.runStartedAt)
+            XCTAssertFalse(router.liveActivityFinishRequested)
+            XCTAssertEqual(recorder.phase, .recording)
+
+            RunLiveActivityActionRouter.shared.send(.pauseResume, runStartedAt: recorder.currentRunStartedAt)
+            XCTAssertEqual(recorder.phase, .paused)
+        }
     }
 
     // MARK: Mapping

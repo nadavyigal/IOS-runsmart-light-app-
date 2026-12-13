@@ -30,6 +30,10 @@ final class SupabaseSession: ObservableObject {
             return
         }
 #endif
+        // Resolve the checkpoint before any auth callback can replace the stored session.
+        if RunCheckpointStore.shared.migrateLegacyCheckpoint(startupOwnerID: supabase.auth.currentUser?.id.uuidString) {
+            Self.notifyRunHistoryAccountChanged()
+        }
         Task { await initialize() }
     }
 
@@ -78,6 +82,7 @@ final class SupabaseSession: ObservableObject {
             isAuthenticated = true
             await loadProfile(userID: session.user.id)
         }
+        Self.notifyRunHistoryAccountChanged()
         isLoading = false  // spinner off before stream — defer never fires on an infinite loop
 
         for await (event, session) in supabase.auth.authStateChanges {
@@ -320,12 +325,10 @@ final class SupabaseSession: ObservableObject {
             throw AccountDeletionError(message: "Account deletion is disabled in Demo Mode. No real account or backend data exists in this simulator session.")
         }
 #endif
-        guard let accessToken = try? await supabase.auth.session.accessToken else {
+        guard let ownerID = currentUserID, let session = try? await supabase.auth.session,
+              session.user.id == ownerID else {
             throw AccountDeletionError(message: "You need to be signed in to delete your account.")
         }
-        // Local history is kept per account; the session is gone by the time it is cleared.
-        let deletedAccountID = currentUserID?.uuidString
-
         struct DeleteAccountResponse: Decodable {
             let success: Bool?
             let error: String?
@@ -333,7 +336,7 @@ final class SupabaseSession: ObservableObject {
 
         let client = URLSessionRunSmartAPIClient(
             baseURL: SupabaseManager.functionsBaseURL,
-            accessToken: accessToken,
+            accessToken: session.accessToken,
             additionalHeaders: ["apikey": SupabaseManager.supabasePublishableKey]
         )
 
@@ -347,12 +350,10 @@ final class SupabaseSession: ObservableObject {
             print("[SupabaseSession] deleteAccount request failed:", error)
             // Network error mid-flight: the server may have deleted the profile anyway.
             // Reload profile — if it's gone, treat as success and sign out cleanly.
-            if let uid = currentUserID {
-                await loadProfile(userID: uid)
-                if profile == nil {
-                    await AhaMomentStore.shared.resetOnboardingMoments()
-                    try? await supabase.auth.signOut(scope: .local)
-                    clearSessionState(clearLocalData: true, deletedAccountID: deletedAccountID)
+            if currentUserID == ownerID {
+                await loadProfile(userID: ownerID)
+                if currentUserID == ownerID, profile == nil {
+                    await completeAccountDeletion(ownerID: ownerID)
                     print("[SupabaseSession] deleteAccount: network error but profile gone — signed out")
                     return
                 }
@@ -362,12 +363,10 @@ final class SupabaseSession: ObservableObject {
 
         guard response.success == true else {
             // Edge function returned an error. Check if profile is actually gone before surfacing it.
-            if let uid = currentUserID {
-                await loadProfile(userID: uid)
-                if profile == nil {
-                    await AhaMomentStore.shared.resetOnboardingMoments()
-                    try? await supabase.auth.signOut(scope: .local)
-                    clearSessionState(clearLocalData: true, deletedAccountID: deletedAccountID)
+            if currentUserID == ownerID {
+                await loadProfile(userID: ownerID)
+                if currentUserID == ownerID, profile == nil {
+                    await completeAccountDeletion(ownerID: ownerID)
                     print("[SupabaseSession] deleteAccount: error response but profile gone — signed out")
                     return
                 }
@@ -375,12 +374,20 @@ final class SupabaseSession: ObservableObject {
             throw AccountDeletionError(message: response.error ?? "Account deletion failed. Please try again.")
         }
 
-        await AhaMomentStore.shared.resetOnboardingMoments()
+        await completeAccountDeletion(ownerID: ownerID)
+        print("[SupabaseSession] deleteAccount completed")
+    }
 
-        // The auth user no longer exists server-side; drop the local session.
-        try? await supabase.auth.signOut(scope: .local)
-        clearSessionState(clearLocalData: true, deletedAccountID: deletedAccountID)
-        print("[SupabaseSession] deleteAccount completed — local session cleared")
+    private func completeAccountDeletion(ownerID: UUID) async {
+        RunSmartLocalStore.shared.clearUserData(accountID: ownerID.uuidString)
+        Self.notifyRunHistoryAccountChanged()
+        guard currentUserID == nil || currentUserID == ownerID else { return }
+        GarminBridge.shared.invalidateActivityCache()
+        StravaConnectionService.shared.forgetTokens()
+        StravaUploadCoordinator.shared.clearPending()
+        await AhaMomentStore.shared.resetOnboardingMoments()
+        if currentUserID == ownerID { try? await supabase.auth.signOut(scope: .local) }
+        if currentUserID == nil { clearSessionState() }
     }
 
     func rememberAppleProfile(displayName: String?, email: String?) {
@@ -413,7 +420,7 @@ final class SupabaseSession: ObservableObject {
         NotificationCenter.default.post(name: .runSmartRunsDidChange, object: nil)
     }
 
-    private func clearSessionState(clearLocalData: Bool = false, deletedAccountID: String? = nil) {
+    private func clearSessionState() {
         isAuthenticated = false
         hasCompletedOnboarding = false
         profile = nil
@@ -428,14 +435,7 @@ final class SupabaseSession: ObservableObject {
         // until it signs in again. Any pre-1.3.2 history nobody claimed is set aside.
         // Signed-out screens do not read history, and the shell clears the widget.
         RunSmartLocalStore.shared.migrateLegacyHistory(ownerID: nil)
-        // The run recorder hides another account's unfinished run.
-        NotificationCenter.default.post(name: .runSmartAccountDidChange, object: nil)
-        if clearLocalData {
-            RunSmartLocalStore.shared.clearUserData(accountID: deletedAccountID)
-            GarminBridge.shared.invalidateActivityCache()
-            StravaConnectionService.shared.forgetTokens()
-            StravaUploadCoordinator.shared.clearPending()
-        }
+        Self.notifyRunHistoryAccountChanged()
     }
 
     private static let profileDateFormatter: ISO8601DateFormatter = {

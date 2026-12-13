@@ -320,7 +320,7 @@ final class RunDataIntegrityTests: XCTestCase {
         recorder.pause()
         recorder.resume()
         RunCheckpointStore.flush()
-        let checkpoint = try XCTUnwrap(RunCheckpointStore(directoryURL: directory).load())
+        let checkpoint = try XCTUnwrap(RunCheckpointStore(directoryURL: directory).scoped(to: RunSmartLocalStore.shared.currentAccountScope).load())
         XCTAssertEqual(checkpoint.pauseIntervals?.count, 1)
 
         recorder.pause()
@@ -333,7 +333,7 @@ final class RunDataIntegrityTests: XCTestCase {
     }
 
     func testFirstPointAfterRecoveredResumeStartsNewSegment() throws {
-        let store = RunCheckpointStore(directoryURL: directory)
+        let store = RunCheckpointStore(directoryURL: directory).scoped(to: RunSmartLocalStore.shared.currentAccountScope)
         let now = Date()
         let startedAt = now.addingTimeInterval(-600)
         store.save(RunSessionCheckpoint(
@@ -347,7 +347,8 @@ final class RunDataIntegrityTests: XCTestCase {
             ],
             distanceMeters: 100,
             workoutTitle: nil,
-            savedAt: now.addingTimeInterval(-120)
+            savedAt: now.addingTimeInterval(-120),
+            ownerScope: RunSmartLocalStore.shared.currentAccountScope
         ))
         let recorder = makeRecorder()
         XCTAssertNotNil(recorder.pendingRecovery)

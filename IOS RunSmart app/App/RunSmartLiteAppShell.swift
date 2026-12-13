@@ -825,7 +825,7 @@ struct RunSmartLiteAppShell: View {
             } else {
                 PlanTabView()
             }
-        case .run:     RunTabView()
+        case .run:     RunTabView().id(recorder.accountRevision)
         case .report:  ReportTabView()
         case .coach:
             if coachMode.isCoach, let ownerID = coachRoleCheckUserID {
