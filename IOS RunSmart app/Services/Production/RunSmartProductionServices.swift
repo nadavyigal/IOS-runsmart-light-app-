@@ -24,7 +24,10 @@ final class RunSmartAppSession: ObservableObject {
 }
 
 final class RunSmartLocalStore {
-    static let shared = RunSmartLocalStore()
+    static let shared = RunSmartLocalStore(migrateOnStartup: !RunSmartDemoMode.isEnabled)
+
+    private let migrationLock = NSLock()
+    private var awaitingStartupOwner: Bool
 
     /// One runner's history. Each of these is stored once per account, so a second runner who
     /// signs in on the same phone never sees the first runner's runs, reports, routes or hidden runs.
@@ -50,10 +53,12 @@ final class RunSmartLocalStore {
 
     init(
         defaults: UserDefaults = .standard,
-        accountID: @escaping () -> String? = TrainingThresholdStore.currentAccountID
+        accountID: @escaping () -> String? = TrainingThresholdStore.currentAccountID,
+        migrateOnStartup: Bool = false
     ) {
         self.defaults = defaults
         self.accountID = accountID
+        awaitingStartupOwner = migrateOnStartup
         encoder.dateEncodingStrategy = .iso8601
         decoder.dateDecodingStrategy = .iso8601
     }
@@ -125,7 +130,35 @@ final class RunSmartLocalStore {
 
     /// The key this store reads and writes for `key` right now. Keys that are not per account pass through.
     func storageKey(_ key: String) -> String {
-        Self.accountScopedKeys.contains(key) ? Self.scopedKey(key, scope: scope) : key
+        guard Self.accountScopedKeys.contains(key) else { return key }
+        // A launch hook can read-modify-write before the SwiftUI session task runs.
+        // Migrate before the read, using only the live stored identity, never a task pin.
+        let target = scope
+        if target != Self.signedOutScope {
+            migrationLock.withLock {
+                guard awaitingStartupOwner, Self.operationScope == nil || target == currentScope else { return }
+                awaitingStartupOwner = false
+                moveLegacyHistory(ownerID: target)
+            }
+        }
+        return Self.scopedKey(key, scope: target)
+    }
+
+    /// Only the initial stored session may claim phone-wide history. Fresh authentication
+    /// waits for this decision. An expired session still identifies the owner offline.
+    @MainActor
+    func restoreStartupHistory(restore: () async -> UUID?) async -> UUID? {
+        let stored = accountID()
+        let restored = await restore()
+        let owner = stored ?? restored?.uuidString ?? accountID()
+        migrationLock.withLock {
+            guard awaitingStartupOwner else { return }
+            awaitingStartupOwner = false
+            // An unreadable Keychain isn't evidence of sign-out. Leave unclaimed
+            // rows untouched until a real sign-in or sign-out sets them aside.
+            if let owner { moveLegacyHistory(ownerID: owner) }
+        }
+        return restored
     }
 
     /// One-time move of the history builds up to 1.3.1 kept for the whole phone. `ownerID` is the
@@ -134,6 +167,14 @@ final class RunSmartLocalStore {
     /// reads them. Returns whether anything moved.
     @discardableResult
     func migrateLegacyHistory(ownerID: String?) -> Bool {
+        migrationLock.lock()
+        defer { migrationLock.unlock() }
+        awaitingStartupOwner = false
+        return moveLegacyHistory(ownerID: ownerID)
+    }
+
+    @discardableResult
+    private func moveLegacyHistory(ownerID: String?) -> Bool {
         var moved = false
         for key in Self.accountScopedKeys.sorted() {
             guard let data = defaults.data(forKey: key) else { continue }

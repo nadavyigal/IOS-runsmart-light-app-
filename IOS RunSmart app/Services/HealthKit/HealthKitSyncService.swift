@@ -536,23 +536,30 @@ struct HealthKitSyncService {
 
         var readRuns: [RecordedRun] = []
         var batch = HealthKitImportBatch()
+        let plan: HealthKitAnchoredImport.ReadPlan = isBackground ? .background : .manual(localRunCount: existing.count)
         let outcome = await HealthKitAnchoredImport.run(
             accountKey: accountKey,
             anchors: localStore,
+            plan: plan,
             isCurrentAccount: isCurrentAccount,
             fetch: { await anchoredRunningWorkouts(store: store, anchorData: $0) },
+            additionalWorkouts: { incremental in
+                // Refresh late routes and heart rates, or recover missing history.
+                let known = Set(incremental.map(\.uuid))
+                let recent = await readRecentRunningWorkoutSamples(
+                    store: store,
+                    lookbackDays: plan.needsHistoricalRefresh ? lookbackDays : 7,
+                    limit: plan.needsHistoricalRefresh ? limit : 20
+                )
+                return recent?.filter { !known.contains($0.uuid) }
+            },
             stage: { workouts, isFirstImport in
                 var selected = isFirstImport
                     ? HealthKitAnchoredImport.firstImportSelection(workouts, startDate: \.startDate, now: Date(),
                                                                     lookbackDays: lookbackDays, limit: limit)
                     : workouts
                 if !isFirstImport && !isBackground {
-                    // Manual sync also re-reads the last week, so heart rate or a route that
-                    // reached Health after the workout itself still refreshes the run.
-                    var known = Set(selected.map(\.uuid))
-                    let recent = await readRecentRunningWorkoutSamples(store: store, lookbackDays: 7, limit: 20) ?? []
-                    selected += recent.filter { !known.contains($0.uuid) }
-                    known.formUnion(recent.map(\.uuid))
+                    let known = Set(selected.map(\.uuid))
                     let lookupIDs = HealthKitImportBatch.lookupRetryIDs(existing, ownerID: completionOwnerID,
                                                                        isHidden: localStore.isRunHidden)
                         .filter { !known.contains($0) }

@@ -96,6 +96,80 @@ final class RunHistoryAccountIsolationTests: XCTestCase {
 
     // MARK: - History saved by 1.3.1 and earlier
 
+    private func startupStore() -> RunSmartLocalStore {
+        RunSmartLocalStore(defaults: defaults, accountID: { [unowned self] in self.signedIn },
+                           migrateOnStartup: true)
+    }
+
+    @MainActor
+    func testColdLaunchRestoresOwnerBeforeClaimingLegacyHistory() async throws {
+        let local = startupStore()
+        let legacy = makeRun()
+        try writeLegacyRuns([legacy])
+        XCTAssertNil(signedIn)
+        XCTAssertTrue(local.loadRuns().isEmpty)
+        let owner = await local.restoreStartupHistory {
+            await Task.yield()
+            return UUID(uuidString: self.accountA)
+        }
+        signedIn = owner?.uuidString
+        XCTAssertEqual(local.loadRuns().map(\.id), [legacy.id])
+        XCTAssertNil(defaults.data(forKey: "runsmart.unassigned.runs"))
+        XCTAssertNil(defaults.data(forKey: "runsmart.runs"))
+        signedIn = accountB
+        XCTAssertTrue(local.loadRuns().isEmpty)
+    }
+
+    @MainActor
+    func testEarlyWriteDuringRestorationIncludesLegacyRuns() async throws {
+        let local = startupStore()
+        let legacy = makeRun()
+        let newRun = makeRun()
+        try writeLegacyRuns([legacy])
+        _ = await local.restoreStartupHistory {
+            self.signedIn = self.accountA
+            local.saveRun(newRun)
+            return UUID(uuidString: self.accountA)
+        }
+        XCTAssertEqual(Set(local.loadRuns().map(\.id)), [legacy.id, newRun.id])
+        XCTAssertNil(defaults.data(forKey: "runsmart.unassigned.runs"))
+    }
+
+    @MainActor
+    func testStoredOwnerSurvivesFailedOfflineRefresh() async throws {
+        signedIn = accountA
+        let local = startupStore()
+        let legacy = makeRun()
+        try writeLegacyRuns([legacy])
+        _ = await local.restoreStartupHistory { self.signedIn = nil; return nil }
+        signedIn = accountA
+        XCTAssertEqual(local.loadRuns().map(\.id), [legacy.id])
+    }
+
+    @MainActor
+    func testFreshSignInCannotClaimLegacyHistoryBeforeAuthEvent() async throws {
+        let local = startupStore()
+        try writeLegacyRuns([makeRun()])
+        _ = await local.restoreStartupHistory { nil }
+        XCTAssertNotNil(defaults.data(forKey: "runsmart.runs"))
+        signedIn = accountB
+        XCTAssertTrue(local.loadRuns().isEmpty)
+        XCTAssertTrue(local.migrateLegacyHistory(ownerID: nil))
+        XCTAssertNotNil(defaults.data(forKey: "runsmart.unassigned.runs"))
+    }
+
+    func testStalePinCannotClaimStartupHistoryForAnotherAccount() throws {
+        let local = startupStore()
+        let run = makeRun()
+        try writeLegacyRuns([run])
+        signedIn = accountA
+        local.performPinned(to: accountB.lowercased()) {
+            XCTAssertTrue(local.loadRuns().isEmpty)
+        }
+        XCTAssertNotNil(defaults.data(forKey: "runsmart.runs"))
+        XCTAssertEqual(local.loadRuns().map(\.id), [run.id])
+    }
+
     func testLegacyHistoryGoesToTheAccountSignedInAtUpdate() throws {
         let run = makeRun()
         try writeLegacyRuns([run])
