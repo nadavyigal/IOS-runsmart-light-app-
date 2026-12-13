@@ -20,10 +20,13 @@ final class RunRecoveryTests: XCTestCase {
 
     // MARK: Helpers
 
-    private var checkpointStore: RunCheckpointStore { RunCheckpointStore(directoryURL: directory) }
+    private var checkpointRoot: RunCheckpointStore { RunCheckpointStore(directoryURL: directory) }
+    private var checkpointStore: RunCheckpointStore {
+        checkpointRoot.scoped(to: RunSmartLocalStore.shared.currentAccountScope)
+    }
 
     private var checkpointFile: URL {
-        directory.appendingPathComponent(RunCheckpointStore.fileName)
+        checkpointStore.directoryURL!.appendingPathComponent(RunCheckpointStore.fileName)
     }
 
     /// Checkpoint writes are asynchronous; wait for them before looking at the file.
@@ -33,7 +36,7 @@ final class RunRecoveryTests: XCTestCase {
     }
 
     private func makeRecorder(status: CLAuthorizationStatus = .authorizedWhenInUse) -> RunRecorder {
-        let recorder = RunRecorder(store: .shared, checkpointStore: checkpointStore)
+        let recorder = RunRecorder(store: .shared, checkpointStore: checkpointRoot)
         recorder.authorizationStatusProvider = { status }
         return recorder
     }
@@ -80,7 +83,8 @@ final class RunRecoveryTests: XCTestCase {
             routePoints: points,
             distanceMeters: 5_210,
             workoutTitle: "Tempo Run",
-            savedAt: now.addingTimeInterval(-savedAgo)
+            savedAt: now.addingTimeInterval(-savedAgo),
+            ownerScope: RunSmartLocalStore.shared.currentAccountScope
         )
     }
 
@@ -123,7 +127,7 @@ final class RunRecoveryTests: XCTestCase {
         XCTAssertNil(store.load())
         XCTAssertFalse(checkpointFileExists(), "startedAt after savedAt must be deleted")
 
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: checkpointFile.deletingLastPathComponent(), withIntermediateDirectories: true)
         try Data("not json".utf8).write(to: checkpointFile)
         XCTAssertNil(store.load())
         XCTAssertFalse(checkpointFileExists(), "corrupt file must be deleted")
@@ -412,7 +416,7 @@ final class RunRecoveryTests: XCTestCase {
         XCTAssertGreaterThan(distance, 20)
 
         recorder.authorizationStatusProvider = { .denied }
-        recorder.locationManager(CLLocationManager(), didFailWithError: CLError(.denied))
+        recorder.handleLocationFailure(CLError(.denied))
 
         XCTAssertEqual(recorder.phase, .denied)
         let pending = try XCTUnwrap(recorder.pendingRecovery, "the prompt must offer Save or Discard")

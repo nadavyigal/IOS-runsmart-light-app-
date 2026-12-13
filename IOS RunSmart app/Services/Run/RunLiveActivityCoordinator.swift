@@ -338,8 +338,22 @@ final class RunLiveActivityCoordinator: ObservableObject {
 
         reconcileOnLaunch(pendingRecoveryStartedAt: recorder.pendingRecovery?.startedAt)
 
-        RunLiveActivityActionRouter.shared.handler = { [weak recorder, weak router] action in
-            guard let recorder else { return }
+        recorder.$accountRevision
+            .dropFirst()
+            .sink { [weak self, weak router] _ in
+                MainActor.assumeIsolated {
+                    self?.endForAccountChange()
+                    router?.liveActivityFinishRequested = false
+                    router?.pendingDebriefRunStartedAt = nil
+                    router?.dismissPostRunSummaryIfNeeded()
+                    router?.clearRunContext()
+                    router?.isTabBarHidden = false
+                }
+            }
+            .store(in: &cancellables)
+
+        RunLiveActivityActionRouter.shared.handler = { [weak recorder, weak router] action, runStartedAt in
+            guard let recorder, recorder.ownsLiveRun(startedAt: runStartedAt) else { return }
             switch action {
             case .pauseResume:
                 switch recorder.phase {
@@ -370,6 +384,16 @@ final class RunLiveActivityCoordinator: ObservableObject {
             .store(in: &cancellables)
 
         update(input: Self.input(from: recorder), context: Self.context(recorder: recorder, router: router))
+    }
+
+    private func endForAccountChange() {
+        let currentID = current?.id
+        endCurrent(dismissal: .immediate, state: current?.state)
+        // A finished card can still be visible after its handle was released.
+        for handle in client.activities() where handle.id != currentID {
+            client.end(id: handle.id, state: handle.state, dismissal: .immediate)
+        }
+        lastRequestFailureAt = nil
     }
 
     static func input(from recorder: RunRecorder) -> RunLiveActivityInput {

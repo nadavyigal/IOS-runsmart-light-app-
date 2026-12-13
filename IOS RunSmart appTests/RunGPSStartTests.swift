@@ -20,10 +20,13 @@ final class RunGPSStartTests: XCTestCase {
 
     // MARK: Helpers
 
-    private var checkpointStore: RunCheckpointStore { RunCheckpointStore(directoryURL: directory) }
+    private var checkpointRoot: RunCheckpointStore { RunCheckpointStore(directoryURL: directory) }
+    private var checkpointStore: RunCheckpointStore {
+        checkpointRoot.scoped(to: RunSmartLocalStore.shared.currentAccountScope)
+    }
 
     private func makeRecorder(status: CLAuthorizationStatus = .authorizedWhenInUse) -> RunRecorder {
-        let recorder = RunRecorder(store: .shared, checkpointStore: checkpointStore)
+        let recorder = RunRecorder(store: .shared, checkpointStore: checkpointRoot)
         recorder.authorizationStatusProvider = { status }
         return recorder
     }
@@ -71,11 +74,11 @@ final class RunGPSStartTests: XCTestCase {
         let recorder = makeRecorder()
         recorder.startAcquiringLocation(startLocationUpdates: false)
 
-        recorder.locationManager(CLLocationManager(), didFailWithError: CLError(.locationUnknown))
+        recorder.handleLocationFailure(CLError(.locationUnknown))
         XCTAssertEqual(recorder.phase, .acquiringLocation)
         XCTAssertNotNil(recorder.acquiringStartedAt)
 
-        recorder.locationManager(CLLocationManager(), didFailWithError: CLError(.denied))
+        recorder.handleLocationFailure(CLError(.denied))
         XCTAssertEqual(recorder.phase, .failed)
         XCTAssertNil(recorder.acquiringStartedAt)
     }

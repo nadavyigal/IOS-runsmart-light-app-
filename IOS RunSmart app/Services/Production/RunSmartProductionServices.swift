@@ -75,15 +75,22 @@ final class RunSmartLocalStore {
 
     /// Capture the owner before scheduling work that might start after a session change.
     @MainActor
-    func taskWithAccountPinned(_ operation: @escaping @MainActor () async -> Void) -> Task<Void, Never> {
-        Self.$operationScope.withValue(scope) {
-            Task { await operation() }
+    @discardableResult
+    func taskWithAccountPinned(to ownerScope: String? = nil, _ operation: @escaping @MainActor () async -> Void) -> Task<Void, Never> {
+        Self.$operationScope.withValue(ownerScope ?? scope) {
+            Task {
+                guard pinnedAccountIsCurrent else { return }
+                await operation()
+            }
         }
     }
 
-    /// A recovered run is already saved. Avoid starting remote work for a different
-    /// account if the session changed during the Health export.
-    var pinnedAccountIsCurrent: Bool { scope == currentScope }
+    /// Checks the task pin against the live account and account-deletion state.
+    var pinnedAccountIsCurrent: Bool { canUseRecorderScope(scope) }
+
+    func canUseRecorderScope(_ ownerScope: String) -> Bool {
+        ownerScope == currentScope && !isRevoked(ownerScope)
+    }
 
     /// The account signed in now (or `signed-out`), ignoring any operation pin.
     var currentAccountScope: String { currentScope }
@@ -106,7 +113,7 @@ final class RunSmartLocalStore {
     private let revokedLock = NSLock()
     private var revokedScopes = Set<String>()
 
-    private func isRevoked(_ scope: String) -> Bool {
+    fileprivate func isRevoked(_ scope: String) -> Bool {
         revokedLock.lock(); defer { revokedLock.unlock() }
         return revokedScopes.contains(scope)
     }
@@ -562,7 +569,7 @@ final class RunSmartLocalStore {
 
     /// Account deletion: removes the deleted account's history. Pass its id, because the session
     /// may already be gone when this runs. Other accounts' history on this phone is kept.
-    func clearUserData(accountID deletedAccountID: String? = nil) {
+    func clearUserData(accountID deletedAccountID: String? = nil, checkpointStore: RunCheckpointStore = .shared) {
         RunnerWeightStore.shared.clearUserData()
         let deletedScope = deletedAccountID?.lowercased() ?? scope
         if deletedScope != Self.signedOutScope {
@@ -570,6 +577,7 @@ final class RunSmartLocalStore {
             revokedScopes.insert(deletedScope)
             revokedLock.unlock()
         }
+        checkpointStore.deleteCheckpoint(for: deletedScope, defaults: defaults)
         for key in Self.accountScopedKeys {
             defaults.removeObject(forKey: Self.scopedKey(key, scope: deletedScope))
         }
@@ -622,14 +630,15 @@ final class RunRecorder: NSObject, ObservableObject, CLLocationManagerDelegate {
     /// An unfinished run found on disk at launch (the app was killed or crashed mid-run).
     /// The Run tab asks the runner to resume, save or discard it.
     @Published private(set) var pendingRecovery: RunSessionCheckpoint?
-    /// The account that started the run in progress. Its finish and its checkpoint stay with
-    /// that account even if another one signs in before the run is saved.
+    private(set) var accountScope: String
+    @Published private(set) var accountRevision = 0
+    /// The account that started the run in progress.
     private(set) var runOwnerScope: String?
     /// Owner of `lastSavedRun`. The Run tab processes, exports and uploads a saved run only
     /// while its owner is signed in.
     private(set) var lastSavedRunOwnerScope: String?
     var lastSavedRunBelongsToCurrentAccount: Bool {
-        (lastSavedRunOwnerScope ?? store.currentAccountScope) == store.currentAccountScope
+        lastSavedRunOwnerScope.map(store.canUseRecorderScope) ?? false
     }
     /// Completed full kilometers of the run in progress. Recomputed only when the accepted
     /// distance crosses a new kilometer, so the live screen never re-walks the whole route
@@ -652,7 +661,7 @@ final class RunRecorder: NSObject, ObservableObject, CLLocationManagerDelegate {
     @Published private(set) var workoutGuide: WorkoutGuide?
     /// Called when starting a new run saved an unanswered recovered run first. The Run tab uses
     /// it to export that run to Health and process it silently (no summary screen).
-    var onRecoveredRunAutoSaved: ((RecordedRun) -> Void)?
+    var onRecoveredRunAutoSaved: ((RecordedRun, String) -> Void)?
     @Published private(set) var isAutoPaused = false
     var autoPauseEnabledProvider: (() -> Bool)?
     var isEndDecisionPending = false
@@ -665,7 +674,7 @@ final class RunRecorder: NSObject, ObservableObject, CLLocationManagerDelegate {
         RunCalorieEstimator.activeKilocalories(distanceMeters: distanceMeters, weightKg: RunnerWeightStore.shared.weightKg)
     }
 
-    private let manager = CLLocationManager()
+    private var manager = CLLocationManager()
     private let store: RunSmartLocalStore
     private let checkpointStore: RunCheckpointStore
     private var lastCheckpointLocationTime: Date?
@@ -722,18 +731,11 @@ final class RunRecorder: NSObject, ObservableObject, CLLocationManagerDelegate {
     init(store: RunSmartLocalStore, checkpointStore: RunCheckpointStore = .shared) {
         self.store = store
         self.checkpointStore = checkpointStore
+        accountScope = store.currentAccountScope
         super.init()
-        manager.delegate = self
-        manager.activityType = .fitness
-        manager.desiredAccuracy = kCLLocationAccuracyBest
-        manager.distanceFilter = 5
-        manager.pausesLocationUpdatesAutomatically = false
-        manager.allowsBackgroundLocationUpdates = true
-        manager.showsBackgroundLocationIndicator = true
+        configureLocationManager()
         updatePhaseForAuthorization()
-        if phase != .recording, phase != .paused {
-            refreshPendingRecoveryForCurrentAccount()
-        }
+        refreshPendingRecoveryForCurrentAccount()
         accountObserver = NotificationCenter.default.addObserver(
             forName: .runSmartAccountDidChange, object: nil, queue: .main
         ) { [weak self] _ in
@@ -741,21 +743,74 @@ final class RunRecorder: NSObject, ObservableObject, CLLocationManagerDelegate {
         }
     }
 
-    private var accountObserver: NSObjectProtocol?
-
-    /// Offers the unfinished run only to the account that recorded it. Another account sees no
-    /// prompt, and the checkpoint stays on disk for its owner. Call again after an account change.
-    func refreshPendingRecoveryForCurrentAccount() {
-        guard phase != .recording, phase != .paused else { return }
-        guard let checkpoint = checkpointStore.load() else {
-            pendingRecovery = nil
-            return
-        }
-        pendingRecovery = Self.isOwnedByCurrentAccount(checkpoint, store: store) ? checkpoint : nil
+    deinit {
+        if let accountObserver { NotificationCenter.default.removeObserver(accountObserver) }
     }
 
-    private static func isOwnedByCurrentAccount(_ checkpoint: RunSessionCheckpoint, store: RunSmartLocalStore) -> Bool {
-        (checkpoint.ownerScope ?? store.currentAccountScope) == store.currentAccountScope
+    private func configureLocationManager() {
+        manager.delegate = self
+        manager.activityType = .fitness
+        manager.desiredAccuracy = kCLLocationAccuracyBest
+        manager.distanceFilter = 5
+        manager.pausesLocationUpdatesAutomatically = false
+        manager.allowsBackgroundLocationUpdates = true
+        manager.showsBackgroundLocationIndicator = true
+    }
+
+    private var accountObserver: NSObjectProtocol?
+
+    /// Stop before publishing the next account's state. The outgoing owner's last
+    /// snapshot remains recoverable, except when account deletion revoked writes.
+    func refreshPendingRecoveryForCurrentAccount() {
+        let nextScope = store.currentAccountScope
+        let hasAccountState = runOwnerScope != nil || pendingRecovery != nil || lastSavedRun != nil
+            || phase == .requestingPermission
+        if nextScope != accountScope || (hasAccountState && store.isRevoked(accountScope)) {
+            if nextScope != accountScope, let checkpoint = currentCheckpoint(),
+               let owner = checkpoint.ownerScope, !store.isRevoked(owner) {
+                checkpointStore.scoped(to: owner).save(checkpoint)
+            }
+            stopTracking()
+            // Core Location can deliver callbacks already queued by the old receiver.
+            manager.delegate = nil
+            manager = CLLocationManager()
+            LocalRunCueService.shared.stop()
+            VoiceCoachService.shared.stopSession()
+            shouldStartAfterPermission = false
+            resetCurrentRun()
+            activeWorkoutTitle = nil
+            activeGuideSteps = nil
+            lastSavedRun = nil
+            lastSavedRunOwnerScope = nil
+            pendingRecovery = nil
+            resolveTerminalPhase()
+            accountScope = nextScope
+            accountRevision += 1
+            configureLocationManager()
+        }
+        guard phase != .recording, phase != .paused, store.canUseRecorderScope(accountScope) else { return }
+        let checkpoint = checkpointStore.scoped(to: accountScope).load()
+        pendingRecovery = checkpoint?.ownerScope == accountScope ? checkpoint : nil
+    }
+
+    /// Delegate callbacks and user actions can run before the SDK's auth event arrives.
+    @discardableResult
+    private func accountIsCurrent() -> Bool {
+        guard store.canUseRecorderScope(accountScope) else {
+            refreshPendingRecoveryForCurrentAccount()
+            return false
+        }
+        return true
+    }
+
+    func ownsLiveRun(startedAt: Date) -> Bool {
+        accountIsCurrent() && currentRunStartedAt == startedAt && (phase == .recording || phase == .paused)
+    }
+
+    private var ownedRecovery: RunSessionCheckpoint? {
+        guard let checkpoint = pendingRecovery, checkpoint.ownerScope == accountScope,
+              store.canUseRecorderScope(accountScope) else { return nil }
+        return checkpoint
     }
 
     var distanceLabel: String { String(format: "%.2f", distanceMeters / 1_000) }
@@ -771,6 +826,7 @@ final class RunRecorder: NSObject, ObservableObject, CLLocationManagerDelegate {
     }
 
     func requestPermission() {
+        guard accountIsCurrent() else { return }
         lastErrorMessage = nil
         phase = .requestingPermission
         Analytics.trackPermissionRequested(kind: "location")
@@ -778,6 +834,7 @@ final class RunRecorder: NSObject, ObservableObject, CLLocationManagerDelegate {
     }
 
     func start() {
+        guard accountIsCurrent() else { return }
         if authorizationStatus == .notDetermined {
             shouldStartAfterPermission = true
             requestPermission()
@@ -794,21 +851,14 @@ final class RunRecorder: NSObject, ObservableObject, CLLocationManagerDelegate {
     }
 
     func startAcquiringLocation(startLocationUpdates: Bool = true) {
+        guard accountIsCurrent(), phase != .recording, phase != .paused else { return }
         shouldStartAfterPermission = false
-        // A new run supersedes an unanswered recovery prompt; keep that run in history
-        // instead of letting the new run's checkpoint overwrite it. Saving it leaves
-        // `activeWorkoutTitle` alone (it belongs to the run starting now), and the owner gets
-        // the saved run so it can export and process it like any finished run.
-        if pendingRecovery != nil, let recovered = saveRecoveredRun() {
-            onRecoveredRunAutoSaved?(recovered)
-        }
-        // Another account's unfinished run would be overwritten by this run's checkpoint:
-        // save it into its owner's history first, with no processing as the current account.
-        if let foreign = checkpointStore.load(), !Self.isOwnedByCurrentAccount(foreign, store: store) {
-            _ = saveRun(from: foreign)
+        // Keep this owner's unanswered recovery before replacing its checkpoint.
+        if let recovered = saveRecoveredRun(), let owner = lastSavedRunOwnerScope {
+            onRecoveredRunAutoSaved?(recovered, owner)
         }
         resetCurrentRun()
-        runOwnerScope = store.currentAccountScope
+        runOwnerScope = accountScope
         phase = .acquiringLocation
         beginAcquiringClock()
         setTrackingPower(low: false)
@@ -825,7 +875,7 @@ final class RunRecorder: NSObject, ObservableObject, CLLocationManagerDelegate {
 
     /// Gives up the GPS search and returns to the pre-run screen. No-op outside `.acquiringLocation`.
     func cancelAcquiring() {
-        guard phase == .acquiringLocation else { return }
+        guard accountIsCurrent(), phase == .acquiringLocation else { return }
         shouldStartAfterPermission = false
         stopTracking()
         resetCurrentRun()
@@ -838,7 +888,7 @@ final class RunRecorder: NSObject, ObservableObject, CLLocationManagerDelegate {
     /// first usable fix that arrives later becomes the first route point and adds no distance.
     /// No-op outside `.acquiringLocation`.
     func startWithoutFix(now: Date = Date()) {
-        guard phase == .acquiringLocation else { return }
+        guard accountIsCurrent(), phase == .acquiringLocation else { return }
         endAcquiringClock()
         startedAt = now
         pausedAt = nil
@@ -909,7 +959,7 @@ final class RunRecorder: NSObject, ObservableObject, CLLocationManagerDelegate {
     func pause() { pause(at: Date(), automatic: false) }
 
     private func pause(at date: Date, automatic: Bool) {
-        guard phase == .recording else { return }
+        guard accountIsCurrent(), phase == .recording else { return }
         pausedAt = max(startedAt ?? date, date)
         isAutoPaused = automatic
         autoPauseDetector.reset()
@@ -938,7 +988,7 @@ final class RunRecorder: NSObject, ObservableObject, CLLocationManagerDelegate {
     func resume() { resume(at: Date()) }
 
     private func resume(at now: Date) {
-        guard phase == .paused else { return }
+        guard accountIsCurrent(), phase == .paused else { return }
         let wasAutoPaused = isAutoPaused
         isAutoPaused = false
         autoPauseDetector.reset()
@@ -961,12 +1011,13 @@ final class RunRecorder: NSObject, ObservableObject, CLLocationManagerDelegate {
     }
 
     func discard() {
+        guard accountIsCurrent(), let owner = runOwnerScope else { return }
         shouldStartAfterPermission = false
         stopTracking()
         // After tracking stops: nothing can speak once the run is gone.
         LocalRunCueService.shared.stop()
         resetCurrentRun()
-        checkpointStore.delete()
+        checkpointStore.scoped(to: owner).delete()
         activeWorkoutTitle = nil
         activeGuideSteps = nil
         lastSavedRun = nil
@@ -975,7 +1026,7 @@ final class RunRecorder: NSObject, ObservableObject, CLLocationManagerDelegate {
 
     @discardableResult
     func finish() -> RecordedRun? {
-        guard let startedAt else { return nil }
+        guard accountIsCurrent(), let startedAt, let owner = runOwnerScope else { return nil }
         let endedAt = Date()
         let activePauseStartedAt = pausedAt
         var finishedPauseIntervals = pauseIntervals
@@ -1001,9 +1052,9 @@ final class RunRecorder: NSObject, ObservableObject, CLLocationManagerDelegate {
         let finishDetail = String(format: "%.2f kilometers. ", run.distanceMeters / 1_000) + "Moving time " + RunCueSchedule.duration(run.movingTimeSeconds)
         let tone = CoachingToneStore.load()
         LocalRunCueService.shared.announce(CoachCueSpeech.line(for: .finished(detail: finishDetail), tone: tone), tone: tone)
-        store.performPinned(to: runOwnerScope) { store.saveRun(run) }
-        lastSavedRunOwnerScope = runOwnerScope
-        checkpointStore.delete()
+        store.performPinned(to: owner) { store.saveRun(run) }
+        lastSavedRunOwnerScope = owner
+        checkpointStore.scoped(to: owner).delete()
         activeWorkoutTitle = nil
         activeGuideSteps = nil
         lastSavedRun = run
@@ -1045,7 +1096,7 @@ final class RunRecorder: NSObject, ObservableObject, CLLocationManagerDelegate {
     /// Resume is only offered for a recent checkpoint, and only while location is
     /// authorized; an older or ungated run can still be saved or discarded.
     var canResumeRecoveredRun: Bool {
-        guard let checkpoint = pendingRecovery else { return false }
+        guard let checkpoint = ownedRecovery else { return false }
         guard authorizationStatus == .authorizedAlways || authorizationStatus == .authorizedWhenInUse else { return false }
         return Date().timeIntervalSince(checkpoint.savedAt) <= Self.maximumResumableCheckpointAge
     }
@@ -1054,12 +1105,11 @@ final class RunRecorder: NSObject, ObservableObject, CLLocationManagerDelegate {
     /// checkpoint was written counts as paused time, so the runner sees "Paused" and
     /// taps Resume when they are moving again.
     func resumeRecoveredRun(startLocationUpdates: Bool = true) {
-        guard let checkpoint = pendingRecovery, canResumeRecoveredRun else { return }
+        guard accountIsCurrent(), let checkpoint = ownedRecovery, canResumeRecoveredRun else { return }
         guard phase != .recording, phase != .paused else { return }
-        guard Self.isOwnedByCurrentAccount(checkpoint, store: store) else { return }
         shouldStartAfterPermission = false
         resetCurrentRun()
-        runOwnerScope = checkpoint.ownerScope ?? store.currentAccountScope
+        runOwnerScope = accountScope
         startedAt = checkpoint.startedAt
         accumulatedPausedSeconds = checkpoint.accumulatedPausedSeconds
         pauseIntervals = checkpoint.pauseIntervals ?? []
@@ -1086,8 +1136,8 @@ final class RunRecorder: NSObject, ObservableObject, CLLocationManagerDelegate {
     /// Saves the unfinished run as it stood at the last checkpoint.
     @discardableResult
     func saveRecoveredRun() -> RecordedRun? {
-        guard let checkpoint = pendingRecovery else { return nil }
-        let run = saveRun(from: checkpoint)
+        guard accountIsCurrent(), let checkpoint = ownedRecovery else { return nil }
+        let run = saveRun(from: checkpoint, owner: accountScope)
         pendingRecovery = nil
         lastSavedRun = run
         resolveTerminalPhase()
@@ -1095,7 +1145,7 @@ final class RunRecorder: NSObject, ObservableObject, CLLocationManagerDelegate {
     }
 
     /// Builds the run as it stood at `checkpoint` and saves it to the checkpoint owner's history.
-    private func saveRun(from checkpoint: RunSessionCheckpoint) -> RecordedRun {
+    private func saveRun(from checkpoint: RunSessionCheckpoint, owner: String) -> RecordedRun {
         let endedAt = max(checkpoint.savedAt, checkpoint.routePoints.last?.timestamp ?? checkpoint.savedAt)
         let moving = Self.movingDuration(
             startedAt: checkpoint.startedAt,
@@ -1116,26 +1166,27 @@ final class RunRecorder: NSObject, ObservableObject, CLLocationManagerDelegate {
             pauseIntervals: recoveredPauseIntervals,
             plannedTitle: checkpoint.workoutTitle
         )
-        let owner = checkpoint.ownerScope ?? store.currentAccountScope
         store.performPinned(to: owner) { store.saveRun(run) }
         lastSavedRunOwnerScope = owner
-        checkpointStore.delete()
+        checkpointStore.scoped(to: owner).delete()
         return run
     }
 
     func discardRecoveredRun() {
-        checkpointStore.delete()
+        guard accountIsCurrent(), ownedRecovery != nil else { return }
+        checkpointStore.scoped(to: accountScope).delete()
         pendingRecovery = nil
     }
 
     private func writeCheckpoint(now: Date = Date()) {
-        guard let checkpoint = currentCheckpoint(now: now) else { return }
+        guard let checkpoint = currentCheckpoint(now: now),
+              let owner = checkpoint.ownerScope, store.canUseRecorderScope(owner) else { return }
         lastCheckpointWriteAt = now
-        checkpointStore.save(checkpoint)
+        checkpointStore.scoped(to: owner).save(checkpoint)
     }
 
     private func currentCheckpoint(now: Date = Date()) -> RunSessionCheckpoint? {
-        guard let startedAt, phase == .recording || phase == .paused else { return nil }
+        guard let startedAt, let runOwnerScope, phase == .recording || phase == .paused else { return nil }
         return RunSessionCheckpoint(
             startedAt: startedAt,
             accumulatedPausedSeconds: accumulatedPausedSeconds,
@@ -1176,40 +1227,49 @@ final class RunRecorder: NSObject, ObservableObject, CLLocationManagerDelegate {
     }
 
     func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
-        // WP-45: only requests were visible before; a user who denied GPS looked
-        // identical in the funnel to one who was never asked.
-        switch Self.locationPermissionEvent(phase: phase, status: manager.authorizationStatus) {
+        guard manager === self.manager, accountIsCurrent() else { return }
+        // Only requests were visible before; denial must also resolve the permission event.
+        switch Self.locationPermissionEvent(phase: phase, status: authorizationStatus) {
         case "permission_granted": Analytics.trackPermissionGranted(kind: "location")
         case "permission_denied": Analytics.trackPermissionDenied(kind: "location")
         default: break
         }
+        let authorizationDenied = authorizationStatus == .denied || authorizationStatus == .restricted
+        if phase == .recording || phase == .paused {
+            if authorizationDenied { handleLocationFailure(CLError(.denied)) }
+            return
+        }
+        if phase == .acquiringLocation, authorizationDenied {
+            stopTracking()
+            resetCurrentRun()
+        }
         updatePhaseForAuthorization()
         if shouldStartAfterPermission,
-           manager.authorizationStatus == .authorizedAlways || manager.authorizationStatus == .authorizedWhenInUse {
+           authorizationStatus == .authorizedAlways || authorizationStatus == .authorizedWhenInUse {
             startAcquiringLocation()
         }
     }
 
     func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
+        guard manager === self.manager else { return }
         handleLocationUpdates(locations)
     }
 
     func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
+        guard manager === self.manager else { return }
+        handleLocationFailure(error)
+    }
+
+    func handleLocationFailure(_ error: Error) {
+        guard accountIsCurrent() else { return }
         if phase == .recording || phase == .paused {
-            // Only an explicit permission denial should abort an active run. Every
-            // other CLLocationManager failure (e.g. kCLErrorLocationUnknown) is
-            // transient per Apple's docs and must not silently discard a run that's
-            // already in progress; keep recording and surface degraded-GPS copy.
             if (error as? CLError)?.code == .denied {
-                // Keep the run: snapshot it to disk and hand it to the "Unfinished run"
-                // prompt (Save or Discard; Resume is withheld without permission). Without
-                // this the run vanished and a later Start overwrote its checkpoint.
-                if let checkpoint = currentCheckpoint() {
-                    checkpointStore.save(checkpoint)
-                    pendingRecovery = checkpoint
-                }
+                let checkpoint = currentCheckpoint()
+                if let checkpoint { checkpointStore.scoped(to: accountScope).save(checkpoint) }
                 stopTracking()
+                LocalRunCueService.shared.stop()
                 resetCurrentRun()
+                pendingRecovery = checkpoint
                 lastErrorMessage = "Location permission is required to record GPS runs."
                 phase = .denied
                 return
@@ -1218,17 +1278,11 @@ final class RunRecorder: NSObject, ObservableObject, CLLocationManagerDelegate {
             return
         }
 
-        // While searching for the first fix, kCLErrorLocationUnknown is the normal "no signal
-        // yet" answer. Keep searching so Cancel and Start anyway stay available; only a
-        // real failure (permission denied and the like) ends the search.
-        if phase == .acquiringLocation, (error as? CLError)?.code == .locationUnknown {
-            return
-        }
-
-        // Stop the receiver and the acquiring clock first, or GPS keeps running behind a
-        // screen that says it has failed.
+        // Location unknown while searching is transient. Late errors from a stopped
+        // receiver have no effect on the pre-run screen.
+        guard phase == .acquiringLocation, (error as? CLError)?.code != .locationUnknown else { return }
         stopTracking()
-        endAcquiringClock()
+        resetCurrentRun()
         lastErrorMessage = error.localizedDescription
         phase = .failed
     }
@@ -1269,7 +1323,7 @@ final class RunRecorder: NSObject, ObservableObject, CLLocationManagerDelegate {
     }
 
     func handleLocationUpdates(_ locations: [CLLocation], now: Date = Date()) {
-        guard phase == .acquiringLocation || phase == .recording || phase == .paused else { return }
+        guard accountIsCurrent(), phase == .acquiringLocation || phase == .recording || phase == .paused else { return }
         if !autoPauseEnabled { autoPauseDetector.reset() }
 
         for location in locations {
@@ -1487,6 +1541,7 @@ final class RunRecorder: NSObject, ObservableObject, CLLocationManagerDelegate {
     }
 
     private func resetCurrentRun() {
+        runOwnerScope = nil
         workoutGuide = nil
         isAutoPaused = false
         isEndDecisionPending = false
@@ -1528,7 +1583,7 @@ final class RunRecorder: NSObject, ObservableObject, CLLocationManagerDelegate {
     /// every `checkpointMinimumInterval`, independent of fixes: after a kill, `savedAt` is
     /// where "Save" ends the run and where "Resume" starts counting paused time.
     func tick(now: Date = Date(), allowsCues: Bool = true) {
-        guard let startedAt else { return }
+        guard accountIsCurrent(), let startedAt else { return }
         // Cues are decided from the phase at the start of the tick, while the run is still live.
         let isRecordingRun = phase == .recording
         elapsedSeconds = now.timeIntervalSince(startedAt)
@@ -1562,8 +1617,6 @@ final class RunRecorder: NSObject, ObservableObject, CLLocationManagerDelegate {
         setTrackingPower(low: false)
         timer?.invalidate()
         timer = nil
-        // Final clock update only. The run is ending (finished or discarded), so no cue may speak.
-        tick(allowsCues: false)
         startedAt = nil
         pausedAt = nil
     }
@@ -2196,7 +2249,11 @@ struct ProductionRunSmartServices: RunSmartServiceProviding, RouteProviding, Dev
     }
 
     func saveToHealth(_ run: RecordedRun, allowPermissionPrompt: Bool) async {
-        await HealthKitSyncService().save(run, allowPermissionPrompt: allowPermissionPrompt)
+        await store.withAccountPinned {
+            await HealthKitSyncService().save(run, allowPermissionPrompt: allowPermissionPrompt) {
+                store.pinnedAccountIsCurrent
+            }
+        }
     }
 
     func firstSyncReview(provider: String) async -> FirstSyncReview? {

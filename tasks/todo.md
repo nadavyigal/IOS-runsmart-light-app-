@@ -1,3 +1,11 @@
+# GPS recorder isolation after PR #328, 2026-12-13
+
+- [x] Migrate the legacy checkpoint from stored startup identity or quarantine it.
+- [x] Keep one checkpoint per owner and stop GPS, cues and Live Activity on account switch.
+- [x] Check ownership before recovery, finish and deletion, including after suspension.
+- [x] Add account switch, deletion, Live Activity and finish-task regressions.
+- [x] Run the full iOS suite on iPhone Air, iOS 26.5.
+
 # Run history account isolation, 2026-12-12
 
 Branch `claude/2026-12-12-run-history-account-isolation` from `origin/main` `d7dbfbe`. Worktree `/Users/nadavyigal/Developer/runsmart-ios-worktrees/2026-12-12-run-history-isolation`.

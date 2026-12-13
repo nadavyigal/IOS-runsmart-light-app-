@@ -91,7 +91,7 @@ final class RunMergeLeftoverTests: XCTestCase {
     // MARK: Recovered run saved by starting a new run
 
     func testStartingANewRunKeepsItsTitleAndHandsTheRecoveredRunToTheOwner() throws {
-        let store = RunCheckpointStore(directoryURL: directory)
+        let store = RunCheckpointStore(directoryURL: directory).scoped(to: RunSmartLocalStore.shared.currentAccountScope)
         let now = Date()
         let start = now.addingTimeInterval(-900)
         let points = (0..<3).map { index in
@@ -111,14 +111,15 @@ final class RunMergeLeftoverTests: XCTestCase {
             routePoints: points,
             distanceMeters: 3_000,
             workoutTitle: "Old Tempo",
-            savedAt: now.addingTimeInterval(-300)
+            savedAt: now.addingTimeInterval(-300),
+            ownerScope: RunSmartLocalStore.shared.currentAccountScope
         ))
         RunCheckpointStore.flush()
 
         let recorder = makeRecorder()
         XCTAssertNotNil(recorder.pendingRecovery)
         var handedOver: [RecordedRun] = []
-        recorder.onRecoveredRunAutoSaved = { handedOver.append($0) }
+        recorder.onRecoveredRunAutoSaved = { run, _ in handedOver.append(run) }
         defer { recorder.discard() }
 
         recorder.activeWorkoutTitle = "New Intervals"
@@ -136,7 +137,7 @@ final class RunMergeLeftoverTests: XCTestCase {
     func testStartingWithoutARecoveryDoesNotCallTheHandler() {
         let recorder = makeRecorder()
         var calls = 0
-        recorder.onRecoveredRunAutoSaved = { _ in calls += 1 }
+        recorder.onRecoveredRunAutoSaved = { _, _ in calls += 1 }
         defer { recorder.discard() }
 
         recorder.startAcquiringLocation(startLocationUpdates: false)

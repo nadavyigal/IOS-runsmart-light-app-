@@ -1610,7 +1610,9 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
 
     func saveToHealth(_ run: RecordedRun, allowPermissionPrompt: Bool) async {
         await store.withAccountPinned {
-            await healthSync.save(run, allowPermissionPrompt: allowPermissionPrompt)
+            await healthSync.save(run, allowPermissionPrompt: allowPermissionPrompt) {
+                store.pinnedAccountIsCurrent
+            }
         }
     }
 
@@ -2077,20 +2079,27 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
         complete: (RecordedRun) async -> WorkoutSummary?
     ) async -> PostActivityOutcome {
         return await store.withAccountPinned {
-            let canonical = saveRouteMatch(for: ActivityConsolidationService.canonicalRun(for: run, in: await recentRuns(limit: 100)))
+            let recent = await recentRuns(limit: 100)
+            func interruptedOutcome(for run: RecordedRun) -> PostActivityOutcome {
+                PostActivityOutcome(canonicalRun: run, report: nil, completedWorkout: nil,
+                                    didCompletePlannedWorkout: false, debrief: nil)
+            }
+            guard store.pinnedAccountIsCurrent else { return interruptedOutcome(for: run) }
+            let canonical = saveRouteMatch(for: ActivityConsolidationService.canonicalRun(for: run, in: recent))
             await upsertCompletedRunIfPossible(canonical)
+            guard store.pinnedAccountIsCurrent else { return interruptedOutcome(for: canonical) }
             store.refreshBenchmarkStats()
             async let reportTask = generateRunReportIfMissing(for: canonical)
             async let completedTask = complete(canonical)
-            async let debriefTask = fetchRunDebrief(for: canonical, trigger: trigger)          // E6
+            async let debriefTask = fetchRunDebrief(for: canonical, trigger: trigger)
             let (report, completed, debrief) = await (reportTask, completedTask, debriefTask)
 
-            Analytics.trackCompletedRunIfNeeded(
-                canonical,
-                runType: completed?.kind.rawValue ?? canonical.source.rawValue
-            )
-
             await MainActor.run {
+                guard store.pinnedAccountIsCurrent else { return }
+                Analytics.trackCompletedRunIfNeeded(
+                    canonical,
+                    runType: completed?.kind.rawValue ?? canonical.source.rawValue
+                )
                 NotificationCenter.default.post(name: .runSmartRunsDidChange, object: nil)
                 NotificationCenter.default.post(name: .runSmartReportsDidChange, object: nil)
                 NotificationCenter.default.post(name: .runSmartPlanDidChange, object: nil)
