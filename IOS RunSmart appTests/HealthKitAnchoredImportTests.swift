@@ -183,6 +183,54 @@ final class HealthKitAnchoredImportTests: XCTestCase {
 
     private struct FakeWorkout: Equatable { var id: String; var start: Date }
 
+    func testManualSyncWithEmptyHistoryReplays180DaysDespiteStoredAnchor() async {
+        let anchors = MemoryAnchors()
+        let old = Data("old".utf8)
+        anchors.values = ["a": old, "b": old]
+        let now = Date()
+        let workouts = [30, 179, 181].map { days in
+            FakeWorkout(id: String(days), start: Calendar.current.date(byAdding: .day, value: -days, to: now)!)
+        }
+        let outcome = await HealthKitAnchoredImport.run(
+            accountKey: "a", anchors: anchors, plan: .manual(localRunCount: 0),
+            fetch: { previous in
+                XCTAssertNil(previous)
+                return HealthKitAnchoredChanges(workouts: workouts, deletedWorkoutIDs: [], newAnchorData: Data([1]))
+            },
+            stage: { samples, first in
+                XCTAssertTrue(first)
+                let selected = HealthKitAnchoredImport.firstImportSelection(
+                    samples, startDate: \.start, now: now, lookbackDays: 180, limit: 100)
+                XCTAssertEqual(selected.map(\.id), ["30", "179"])
+                return selected.count
+            },
+            hideDeleted: { _ in XCTFail("No incremental deletes during initial import"); return 0 }
+        )
+        XCTAssertEqual(outcome.stagedCount, 2)
+        XCTAssertEqual(anchors.values["a"], Data([1]))
+        XCTAssertEqual(anchors.values["b"], old)
+    }
+
+    func testManualRecoveryFailurePreservesOldAnchor() async {
+        let anchors = MemoryAnchors()
+        anchors.values["a"] = Data([2])
+        let outcome = await HealthKitAnchoredImport.run(
+            accountKey: "a", anchors: anchors, plan: .manual(localRunCount: 0),
+            fetch: { _ -> HealthKitAnchoredChanges<FakeWorkout>? in nil },
+            stage: { _, _ in XCTFail(); return 0 }, hideDeleted: { _ in XCTFail(); return 0 })
+        XCTAssertTrue(outcome.readFailed)
+        XCTAssertEqual(anchors.values["a"], Data([2]))
+    }
+
+    func testOnlySparseManualHistoryExpandsTheIncrementalRefresh() {
+        typealias Plan = HealthKitAnchoredImport.ReadPlan
+        XCTAssertFalse(Plan.background.restartFromHistory)
+        XCTAssertFalse(Plan.background.needsHistoricalRefresh)
+        XCTAssertFalse(Plan.manual(localRunCount: 1).restartFromHistory)
+        XCTAssertTrue(Plan.manual(localRunCount: 1).needsHistoricalRefresh)
+        XCTAssertFalse(Plan.manual(localRunCount: 2).needsHistoricalRefresh)
+    }
+
     func testAnchorIsSavedOnlyAfterStagingAndHiding() async {
         let anchors = MemoryAnchors()
         anchors.values["user-a"] = Data("old".utf8)

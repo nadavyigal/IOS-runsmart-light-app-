@@ -31,6 +31,23 @@ enum HealthKitAnchoredImport {
         userID?.uuidString.lowercased() ?? guestAccountKey
     }
 
+    enum ReadPlan {
+        case background
+        case manual(localRunCount: Int)
+
+        var restartFromHistory: Bool {
+            if case .manual(0) = self { return true }
+            return false
+        }
+
+        // Build 58 can leave one newly saved run beside an older anchor. Keep
+        // processing incremental deletions, but also look back beyond the last week.
+        var needsHistoricalRefresh: Bool {
+            if case .manual(1) = self { return true }
+            return false
+        }
+    }
+
     struct Outcome: Equatable {
         var stagedCount: Int
         var hiddenCount: Int
@@ -43,12 +60,14 @@ enum HealthKitAnchoredImport {
     static func run<Workout>(
         accountKey: String,
         anchors: HealthKitAnchorStoring,
+        plan: ReadPlan = .background,
         isCurrentAccount: () -> Bool = { true },
         fetch: (Data?) async -> HealthKitAnchoredChanges<Workout>?,
         stage: ([Workout], _ isFirstImport: Bool) async -> Int,
         hideDeleted: ([String]) -> Int
     ) async -> Outcome {
-        let previous = anchors.workoutAnchorData(accountKey: accountKey)
+        // Override the read only. Don't destroy a valid anchor on failure or account switch.
+        let previous = plan.restartFromHistory ? nil : anchors.workoutAnchorData(accountKey: accountKey)
         let isFirstImport = previous == nil
         guard let changes = await fetch(previous) else {
             return Outcome(stagedCount: 0, hiddenCount: 0, anchorSaved: false, readFailed: true, wasFirstImport: isFirstImport)

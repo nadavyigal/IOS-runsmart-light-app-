@@ -536,9 +536,11 @@ struct HealthKitSyncService {
 
         var readRuns: [RecordedRun] = []
         var batch = HealthKitImportBatch()
+        let plan: HealthKitAnchoredImport.ReadPlan = isBackground ? .background : .manual(localRunCount: existing.count)
         let outcome = await HealthKitAnchoredImport.run(
             accountKey: accountKey,
             anchors: localStore,
+            plan: plan,
             isCurrentAccount: isCurrentAccount,
             fetch: { await anchoredRunningWorkouts(store: store, anchorData: $0) },
             stage: { workouts, isFirstImport in
@@ -550,7 +552,11 @@ struct HealthKitSyncService {
                     // Manual sync also re-reads the last week, so heart rate or a route that
                     // reached Health after the workout itself still refreshes the run.
                     var known = Set(selected.map(\.uuid))
-                    let recent = await readRecentRunningWorkoutSamples(store: store, lookbackDays: 7, limit: 20) ?? []
+                    let recent = await readRecentRunningWorkoutSamples(
+                        store: store,
+                        lookbackDays: plan.needsHistoricalRefresh ? lookbackDays : 7,
+                        limit: plan.needsHistoricalRefresh ? limit : 20
+                    ) ?? []
                     selected += recent.filter { !known.contains($0.uuid) }
                     known.formUnion(recent.map(\.uuid))
                     let lookupIDs = HealthKitImportBatch.lookupRetryIDs(existing, ownerID: completionOwnerID,

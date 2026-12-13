@@ -61,6 +61,17 @@ final class SupabaseSession: ObservableObject {
     // plans/conversations use auth.uid() as profile_id (uuid), not profiles.id (bigint)
     var profileID: UUID? { currentUserID }
 
+    // Share restoration with incoming auth links, without caching the identity
+    // across shell instances or letting a link replace the startup session.
+    private lazy var startupIdentity = Task<UUID?, Never> { @MainActor in
+        guard !RunSmartDemoMode.isEnabled else { return nil }
+        return await RunSmartLocalStore.shared.restoreStartupHistory {
+            guard let session = try? await SupabaseManager.client.auth.session,
+                  !session.isExpired else { return nil }
+            return session.user.id
+        }
+    }
+
     func initialize() async {
 #if DEBUG
         guard !RunSmartDemoMode.isEnabled else {
@@ -68,19 +79,9 @@ final class SupabaseSession: ObservableObject {
             return
         }
 #endif
-        // Builds up to 1.3.1 kept run history for the whole phone. The account still signed in
-        // from before the update already sees it, so it keeps it. `currentUser` is the stored
-        // session, expired or not. With nobody stored, the rows stay unread until a sign-in or
-        // sign-out sets them aside.
-        if let ownerID = supabase.auth.currentUser?.id,
-           RunSmartLocalStore.shared.migrateLegacyHistory(ownerID: ownerID.uuidString) {
-            Self.notifyRunHistoryAccountChanged()
-        }
-
-        // Resolve the initial session before entering the infinite auth-change stream
-        if let session = try? await supabase.auth.session, !session.isExpired {
+        if let id = await startupIdentity.value, currentUserID == id {
             isAuthenticated = true
-            await loadProfile(userID: session.user.id)
+            await loadProfile(userID: id)
         }
         Self.notifyRunHistoryAccountChanged()
         isLoading = false  // spinner off before stream — defer never fires on an infinite loop
@@ -110,6 +111,7 @@ final class SupabaseSession: ObservableObject {
 
     func handleAuthCallback(_ url: URL) async {
         guard RunSmartAuthCallback.matches(url) else { return }
+        _ = await startupIdentity.value
 
         if let message = RunSmartAuthCallback.errorMessage(from: url) {
             lastAuthError = message

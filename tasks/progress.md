@@ -1,3 +1,12 @@
+# 2026-12-13 · Build 58 on hold after missing history report
+
+Current Phase: Hold 1.3.1 (58). Upgrade and HealthKit fixes on `codex/upgrade-history-restore` from a350933.
+Active Story: Protect legacy history before the first account-scoped read or write. Recover the manual Health import window when local history has zero or one run.
+Next Recommended Story: Review the PR and verify a signed-in 1.3.0 upgrade and the affected TestFlight device before shipping build 59.
+Blockers: Exact device cause unconfirmed. Previously quarantined data needs ownership evidence. Full server restoration remains open in #331.
+Last Validation: iPhone Air iOS 26.5 full unit suite passed with 1,946 passed, 52 skipped and 0 failed, including seven new regression tests. No physical device recovery verified.
+Last Updated: 2026-12-13
+
 # 2026-12-13 · GPS recorder account isolation
 
 Current Phase: Run history isolation merged in PR #328. GPS recorder follow-up on `codex/run-recorder-account-isolation`.
