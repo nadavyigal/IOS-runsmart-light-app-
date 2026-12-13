@@ -1,3 +1,12 @@
+# 2026-12-13 · Release 1.3.1 (58)
+
+Current Phase: Build 58 archived and exported as a signed App Store IPA.
+Active Story: Release branch `release/1.3.1-58` from main `a350933`, including account-isolation PRs #328 and #329. Archived project file Git blob `0dff137988206cd526a127727e97368c4349b9dd`.
+Next Recommended Story: Upload the signed build with App Store Connect access in Xcode, then verify it in TestFlight.
+Blockers: Xcode could not find an App Store Connect account for team 8VC4R5M425.
+Last Validation: iPhone Air, iOS 26.5. 1,939 tests passed, 52 skipped, 0 failed. Simulator launch, email sign-in copy and demo Run tab verified. App and Live Activity versions, archive dSYMs, distribution signatures and the packaged backend passed validation.
+Last Updated: 2026-12-13
+
 # 2026-12-13 · GPS recorder account isolation
 
 Current Phase: Run history isolation merged in PR #328. GPS recorder follow-up on `codex/run-recorder-account-isolation`.
