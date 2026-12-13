@@ -40,11 +40,13 @@ private enum LAColor {
 
 /// The layout stays fixed while the active pace target follows the workout step.
 private struct LALayout {
+    let runStartedAt: Date
     let target: Int?
     let goalMeters: Double?
     let isPaceFirst: Bool
 
     init(_ attributes: RunRecordingLiveActivityAttributes, state: LAState) {
+        runStartedAt = attributes.runStartedAt
         target = attributes.liveTargetPace(for: state)
         isPaceFirst = attributes.usesPaceLayout
         goalMeters = attributes.goalDistanceMeters.flatMap { $0 > 0 ? $0 : nil }
@@ -256,6 +258,7 @@ private struct StaleNote: View {
 }
 
 private struct Controls: View {
+    let runStartedAt: Date
     let phase: LAPhase
     var compactFinish = false
 
@@ -268,7 +271,7 @@ private struct Controls: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
         } else {
             HStack(spacing: 8) {
-                Button(intent: PauseRunLiveActivityIntent()) {
+                Button(intent: PauseRunLiveActivityIntent(runStartedAt: runStartedAt)) {
                     Label(phase.isPausedLike ? "Resume" : "Pause", systemImage: phase.isPausedLike ? "play.fill" : "pause.fill")
                         .font(.subheadline.weight(.semibold))
                         .frame(maxWidth: .infinity)
@@ -277,7 +280,7 @@ private struct Controls: View {
                 .tint(phase.isPausedLike ? LAColor.orange : LAColor.berry)
                 .foregroundStyle(phase.isPausedLike ? Color.black : Color.white)
 
-                Button(intent: FinishRunLiveActivityIntent()) {
+                Button(intent: FinishRunLiveActivityIntent(runStartedAt: runStartedAt)) {
                     Label("Finish", systemImage: "stop.fill")
                         .font(.subheadline.weight(.semibold))
                         .frame(maxWidth: compactFinish ? 90 : .infinity)
@@ -312,7 +315,7 @@ private struct RunLiveActivityLockView: View {
             if isStale {
                 StaleNote()
             } else {
-                Controls(phase: state.phase, compactFinish: layout.isPaceFirst)
+                Controls(runStartedAt: layout.runStartedAt, phase: state.phase, compactFinish: layout.isPaceFirst)
             }
         }
         .padding(.horizontal, 16)
@@ -583,7 +586,7 @@ private struct ExpandedBottom: View {
                     Spacer(minLength: 4)
                     SplitChip(state: state)
                 }
-                Controls(phase: state.phase, compactFinish: layout.isPaceFirst)
+                Controls(runStartedAt: layout.runStartedAt, phase: state.phase, compactFinish: layout.isPaceFirst)
             }
         }
         .padding(.horizontal, 4)

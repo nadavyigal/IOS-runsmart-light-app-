@@ -9,6 +9,7 @@ struct RunTabView: View {
 
     @State private var metrics: [MetricTile] = []
     @State private var finishedRun: RecordedRun?
+    @State private var finishedRunOwnerScope: String?
     @State private var postActivityOutcome: PostActivityOutcome?
     @State private var isProcessingFinishedRun = false
     /// The run whose Strava auto-upload waits until the runner finishes the summary (title and notes may still change).
@@ -112,8 +113,8 @@ struct RunTabView: View {
             updateRunSessionSideEffects(for: recorder.phase)
             if router.liveActivityFinishRequested { consumeLiveActivityFinishRequest() }
             if router.pendingDebriefRunStartedAt != nil { consumeDebriefRequest() }
-            recorder.onRecoveredRunAutoSaved = { [services] run in
-                Self.processRecoveredRunSilently(run, services: services)
+            recorder.onRecoveredRunAutoSaved = { [services] run, owner in
+                Self.processRecoveredRunSilently(run, ownerScope: owner, services: services)
             }
         }
         .onDisappear {
@@ -220,22 +221,26 @@ struct RunTabView: View {
             isPresented: Binding(
                 get: { isRecoveryPromptVisible },
                 set: { _ in }
-            )
-        ) {
+            ),
+            presenting: recorder.pendingRecovery
+        ) { checkpoint in
             if recorder.canResumeRecoveredRun {
                 Button("Resume Run") {
+                    guard recorder.pendingRecovery == checkpoint else { return }
                     coachRouteConsent = nil
                     recorder.resumeRecoveredRun()
                 }
             }
             Button("Save Run") {
+                guard recorder.pendingRecovery == checkpoint else { return }
                 saveRecoveredRun()
             }
             Button("Discard", role: .destructive) {
+                guard recorder.pendingRecovery == checkpoint else { return }
                 recorder.discardRecoveredRun()
             }
-        } message: {
-            Text(recoveryMessage)
+        } message: { checkpoint in
+            Text(recoveryMessage(for: checkpoint))
         }
     }
 
@@ -246,8 +251,7 @@ struct RunTabView: View {
             && finishedRun == nil
     }
 
-    private var recoveryMessage: String {
-        guard let checkpoint = recorder.pendingRecovery else { return "" }
+    private func recoveryMessage(for checkpoint: RunSessionCheckpoint) -> String {
         let distance = String(format: "%.2f km", checkpoint.distanceMeters / 1_000)
         let moving = RunRecorder.timeLabel(checkpoint.movingSecondsAtSave)
         let started = Calendar.current.isDateInToday(checkpoint.startedAt)
@@ -418,10 +422,12 @@ struct RunTabView: View {
         guard finishedRun == nil,
               let run = RunLiveActivityCoordinator.debriefRun(startedAt: startedAt, in: RunSmartLocalStore.shared.loadRuns())
         else { return }
-        Task {
+        let store = RunSmartLocalStore.shared
+        let accountRevision = recorder.accountRevision
+        store.taskWithAccountPinned(to: recorder.accountScope) {
             let report = await services.runReport(for: run) ?? SupabaseRunSmartServices.reportSkeleton(for: run)
-            // The report can take a few seconds: never cover a run started in the meantime.
-            guard !Task.isCancelled, recorder.phase != .recording, recorder.phase != .paused else { return }
+            guard store.pinnedAccountIsCurrent, recorder.accountRevision == accountRevision, !Task.isCancelled,
+                  recorder.phase != .recording, recorder.phase != .paused else { return }
             router.open(.runReportDetail(report, run: run))
         }
     }
@@ -441,15 +447,13 @@ struct RunTabView: View {
         let consent = coachRouteConsent
         coachRouteConsent = nil
         let run = recorder.finish()
-        // A run started by another account was saved to that account's history; nothing more
-        // happens for it here (no summary, Health export, processing or upload as this account).
-        if let run, recorder.lastSavedRunBelongsToCurrentAccount {
+        if let run, let owner = recorder.lastSavedRunOwnerScope, recorder.lastSavedRunBelongsToCurrentAccount {
             if let consent, session.isAuthenticated, session.currentUserID == consent.ownerID,
                let link = coachLinks.activeLink(for: consent.ownerID), link.id == consent.linkID {
                 CoachRouteOutbox.shared.stage(run, ownerID: consent.ownerID, link: link,
                                               coachModeEnabled: RunSmartFeatures.coachModeEnabled)
             }
-            presentFinishedRun(run)
+            presentFinishedRun(run, ownerScope: owner)
         } else {
             releaseHeldStravaUpload()
             finishedRun = nil
@@ -462,44 +466,69 @@ struct RunTabView: View {
 
     /// Shared tail of finishing a live run and saving a recovered one: health export,
     /// post-run summary and activity processing.
-    private func presentFinishedRun(_ run: RecordedRun) {
+    private func presentFinishedRun(_ run: RecordedRun, ownerScope: String) {
+        let store = RunSmartLocalStore.shared
+        guard store.canUseRecorderScope(ownerScope) else { return }
         router.dismissPostRunSummaryIfNeeded()
         // A summary that is being replaced no longer waits for its Done tap.
         releaseHeldStravaUpload()
-        Task { await services.saveToHealth(run, allowPermissionPrompt: true) }
+        store.taskWithAccountPinned(to: ownerScope) {
+            await services.saveToHealth(run, allowPermissionPrompt: true)
+        }
         postActivityOutcome = nil
         isProcessingFinishedRun = true
         NotificationCenter.default.post(name: .runSmartRunsDidChange, object: nil)
         finishedRun = run
+        finishedRunOwnerScope = ownerScope
         // Strava: the runner may still edit the title and notes on the summary, so the auto-upload waits
         // until they tap Done (or the summary is left some other way). See `releaseHeldStravaUpload`.
         StravaUploadCoordinator.shared.holdAutoUpload(for: run)
         heldStravaRunID = StravaUploadCoordinator.shared.isHeld(run.id) ? run.id : nil
-        Task {
-            let outcome = await services.processCompletedActivity(run, trigger: .liveRun)
-            Task { await (services as? SupabaseRunSmartServices)?.retryCoachRoutes(coachLinks: coachLinks) }
-            await MainActor.run {
-                postActivityOutcome = outcome
-                isProcessingFinishedRun = false
-                updateTabBarVisibility()
-            }
+        let accountRevision = recorder.accountRevision
+        Self.processFinishedRun(store: store, ownerScope: ownerScope) {
+            await services.processCompletedActivity(run, trigger: .liveRun)
+        } publish: { outcome in
+            guard recorder.accountRevision == accountRevision, finishedRun?.id == run.id else { return }
+            postActivityOutcome = outcome
+            isProcessingFinishedRun = false
+            updateTabBarVisibility()
+        } retry: {
+            await (services as? SupabaseRunSmartServices)?.retryCoachRoutes(coachLinks: coachLinks)
         }
         updateTabBarVisibility()
+    }
+
+    @discardableResult
+    static func processFinishedRun(
+        store: RunSmartLocalStore,
+        ownerScope: String,
+        process: @escaping @MainActor () async -> PostActivityOutcome,
+        publish: @escaping @MainActor (PostActivityOutcome) -> Void,
+        retry: @escaping @MainActor () async -> Void
+    ) -> Task<Void, Never> {
+        store.taskWithAccountPinned(to: ownerScope) {
+            let outcome = await process()
+            guard store.pinnedAccountIsCurrent else { return }
+            publish(outcome)
+            await retry()
+        }
     }
 
     /// The runner is done with the summary: send the held run to Strava with the title and notes as saved.
     /// Off the main actor, never blocks. A failure is kept for the next foreground.
     private func releaseHeldStravaUpload() {
-        guard let runID = heldStravaRunID else { return }
+        guard let runID = heldStravaRunID, let ownerScope = finishedRunOwnerScope else { return }
         heldStravaRunID = nil
-        Task { await StravaUploadCoordinator.shared.releaseHeldUpload(runID: runID) }
+        RunSmartLocalStore.shared.taskWithAccountPinned(to: ownerScope) {
+            await StravaUploadCoordinator.shared.releaseHeldUpload(runID: runID)
+        }
     }
 
     /// A recovered run that was saved because a new run started: same Health export and
     /// processing as any finished run, without taking over the screen the new run is using.
-    private static func processRecoveredRunSilently(_ run: RecordedRun, services: any RunSmartServiceProviding) {
+    private static func processRecoveredRunSilently(_ run: RecordedRun, ownerScope: String, services: any RunSmartServiceProviding) {
         NotificationCenter.default.post(name: .runSmartRunsDidChange, object: nil)
-        processRecovery(store: .shared) {
+        processRecovery(store: .shared, ownerScope: ownerScope) {
             await services.saveToHealth(run, allowPermissionPrompt: false)
         } process: {
             _ = await services.processCompletedActivity(run, trigger: .recovered)
@@ -511,12 +540,12 @@ struct RunTabView: View {
     @discardableResult
     static func processRecovery(
         store: RunSmartLocalStore,
+        ownerScope: String? = nil,
         export: @escaping () async -> Void,
         process: @escaping () async -> Void,
         upload: @escaping () async -> Void
     ) -> Task<Void, Never> {
-        store.taskWithAccountPinned {
-            guard store.pinnedAccountIsCurrent else { return }
+        store.taskWithAccountPinned(to: ownerScope) {
             await export()
             guard store.pinnedAccountIsCurrent else { return }
             await process()
@@ -527,8 +556,8 @@ struct RunTabView: View {
 
     private func saveRecoveredRun() {
         RunSmartHaptics.medium()
-        if let run = recorder.saveRecoveredRun() {
-            presentFinishedRun(run)
+        if let run = recorder.saveRecoveredRun(), let owner = recorder.lastSavedRunOwnerScope {
+            presentFinishedRun(run, ownerScope: owner)
         }
     }
 
@@ -562,22 +591,17 @@ struct RunTabView: View {
     }
 
     private func deleteFinishedRun() {
+        guard let run = finishedRun, let ownerScope = finishedRunOwnerScope,
+              RunSmartLocalStore.shared.canUseRecorderScope(ownerScope) else { return }
         if let heldID = heldStravaRunID {
             heldStravaRunID = nil
             StravaUploadCoordinator.shared.dropHeldUpload(runID: heldID)
         }
-        guard let run = finishedRun else {
-            finishedRun = nil
-            postActivityOutcome = nil
-            isProcessingFinishedRun = false
-            router.dismissPostRunSummaryIfNeeded()
-            router.clearRunContext()
-            updateTabBarVisibility()
-            return
-        }
-        Task {
+        let accountRevision = recorder.accountRevision
+        RunSmartLocalStore.shared.taskWithAccountPinned(to: ownerScope) {
             _ = await services.removeRun(run)
-            await MainActor.run {
+            if RunSmartLocalStore.shared.pinnedAccountIsCurrent,
+               recorder.accountRevision == accountRevision, finishedRun?.id == run.id {
                 finishedRun = nil
                 postActivityOutcome = nil
                 isProcessingFinishedRun = false
