@@ -158,6 +158,18 @@ final class RunHistoryAccountIsolationTests: XCTestCase {
         XCTAssertNotNil(defaults.data(forKey: "runsmart.unassigned.runs"))
     }
 
+    func testStalePinCannotClaimStartupHistoryForAnotherAccount() throws {
+        let local = startupStore()
+        let run = makeRun()
+        try writeLegacyRuns([run])
+        signedIn = accountA
+        local.performPinned(to: accountB.lowercased()) {
+            XCTAssertTrue(local.loadRuns().isEmpty)
+        }
+        XCTAssertNotNil(defaults.data(forKey: "runsmart.runs"))
+        XCTAssertEqual(local.loadRuns().map(\.id), [run.id])
+    }
+
     func testLegacyHistoryGoesToTheAccountSignedInAtUpdate() throws {
         let run = makeRun()
         try writeLegacyRuns([run])

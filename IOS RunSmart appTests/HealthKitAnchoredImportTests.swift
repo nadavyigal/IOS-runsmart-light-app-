@@ -222,6 +222,39 @@ final class HealthKitAnchoredImportTests: XCTestCase {
         XCTAssertEqual(anchors.values["a"], Data([2]))
     }
 
+    func testFailedHistoricalRefreshCanRetryEvenWhenIncrementalRunArrives() async {
+        let anchors = MemoryAnchors()
+        anchors.values["a"] = Data([1])
+        let recent = FakeWorkout(id: "new", start: Date())
+        let older = FakeWorkout(id: "older", start: Date().addingTimeInterval(-30 * 86400))
+        var local = ["original"]
+        var deletions = 0
+        for attempt in 1...2 {
+            let result = await HealthKitAnchoredImport.run(
+                accountKey: "a", anchors: anchors, plan: .manual(localRunCount: local.count),
+                fetch: { previous in
+                    XCTAssertEqual(previous, Data([1]))
+                    return HealthKitAnchoredChanges(workouts: [recent], deletedWorkoutIDs: ["deleted"],
+                                                   newAnchorData: Data([2]))
+                },
+                additionalWorkouts: { _ in attempt == 1 ? nil : [older] },
+                stage: { samples, _ in
+                    local += samples.map(\.id)
+                    return samples.count
+                },
+                hideDeleted: { ids in deletions += ids.count; return ids.count })
+            XCTAssertEqual(result.readFailed, attempt == 1)
+            if attempt == 1 {
+                XCTAssertEqual(local, ["original"])
+                XCTAssertEqual(deletions, 0)
+                XCTAssertEqual(anchors.values["a"], Data([1]))
+            }
+        }
+        XCTAssertEqual(local, ["original", "new", "older"])
+        XCTAssertEqual(deletions, 1)
+        XCTAssertEqual(anchors.values["a"], Data([2]))
+    }
+
     func testOnlySparseManualHistoryExpandsTheIncrementalRefresh() {
         typealias Plan = HealthKitAnchoredImport.ReadPlan
         XCTAssertFalse(Plan.background.restartFromHistory)
