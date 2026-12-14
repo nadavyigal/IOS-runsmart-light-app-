@@ -1,3 +1,7 @@
+## 2026-12-14 | Run history must read the server
+
+A reinstall or second phone has no local copy of a saved run. Read owner-filtered server history inside the account pin, keep full local recordings first, and cache summaries separately. Test offline reads, deletion, UUID case, and an account change during the request. When localizing a distance, check every parser that feeds plan writes and guide targets.
+
 ## 2026-12-12 — Local history must be keyed by the signed-in account
 
 `RunSmartLocalStore` kept runs, reports, hidden runs and routes under one key for the whole phone, and a normal sign-out kept them, so a second account saw the first account's runs (TestFlight 1.3.1 (57)). Any local store that holds one runner's data takes an account id and scopes its keys, like `TrainingThresholdStore`. Do not fix it by deleting on sign-out: that loses unsynced runs. When moving old unscoped rows, give them only to an owner you can prove (the session stored before the update); otherwise set them aside where no account reads them. Tests that reset store keys must go through `storageKey(_:)`, not the raw names.
