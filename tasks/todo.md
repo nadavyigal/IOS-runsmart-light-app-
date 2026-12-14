@@ -1,3 +1,12 @@
+# CoachRunner 1.3.1 (60), 2026-12-14
+
+- [x] Restore owner-only server history with offline fallback and account isolation.
+- [x] Correct Story, Feed and Video branding and preserve fractional workout distances.
+- [x] Separate Health export permission from sync state and respect the account's connection choice.
+- [x] Run the full iPhone Air suite and capture Report and Share.
+- [ ] Founder verifies both phones, Apple Health, coach access and route benchmarks.
+- [ ] Founder confirms the processed build, listing and screenshots before submission.
+
 # GPS recorder isolation after PR #328, 2026-12-13
 
 - [x] Migrate the legacy checkpoint from stored startup identity or quarantine it.

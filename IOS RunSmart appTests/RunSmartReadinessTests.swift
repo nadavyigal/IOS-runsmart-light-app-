@@ -385,6 +385,26 @@ final class RunSmartReadinessTests: XCTestCase {
         )
     }
 
+    func testPlanListAndDetailKeepFractionalKilometers() throws {
+        for (km, expected) in [(3.0, "3"), (3.5, "3.5"), (4, "4"), (4.5, "4.5"), (10, "10")] {
+            let label = expected.replacingOccurrences(of: ".", with: Locale.current.decimalSeparator ?? ".") + " km"
+            for (type, title) in [("easy", "Easy"), ("tempo", "Tempo"), ("long", "Long Run"), ("race-pace", "Race Pace")] {
+                let workout = try makeDBWorkout(planID: UUID(), date: Date(), type: type, distance: km)
+                XCTAssertEqual(workout.workoutTitle, title + " " + label)
+                XCTAssertEqual(workout.toWorkoutSummary().title, workout.workoutTitle)
+                XCTAssertEqual(workout.toWorkoutSummary().distance, label)
+            }
+        }
+        let label = DBWorkout.distanceLabel(3.5, locale: Locale(identifier: "de_DE"))
+        XCTAssertEqual(label, "3,5 km")
+        XCTAssertEqual(PlanPresentationModels.distanceKm(from: label), 3.5)
+        XCTAssertEqual(PlanPresentationModels.plannedDistanceKm(from: label), 3.5)
+        XCTAssertEqual(StructuredWorkoutFactory.parseDistanceMeters(label), 3500)
+        var workout = try makeDBWorkout(planID: UUID(), date: Date(), distance: 3.5, duration: 21).toWorkoutSummary()
+        workout.distance = label
+        XCTAssertEqual(StructuredWorkoutFactory.derivedPaceLabel(workout: workout), "6:00 /km")
+    }
+
     private func makeDBWorkout(
         id: UUID = UUID(),
         planID: UUID,
@@ -5379,6 +5399,23 @@ final class RunSmartReadinessTests: XCTestCase {
     }
 
 #if canImport(HealthKit)
+    func testWorkoutAuthorizationSetsAndIndependentExportStatus() throws {
+        let service = HealthKitSyncService()
+        let writes: Set<HKSampleType> = [
+            HKObjectType.workoutType(), HKSeriesType.workoutRoute(),
+            try XCTUnwrap(HKObjectType.quantityType(forIdentifier: .distanceWalkingRunning)),
+            try XCTUnwrap(HKObjectType.quantityType(forIdentifier: .activeEnergyBurned))
+        ]
+        XCTAssertEqual(service.shareTypes, writes)
+        for type in writes { XCTAssertTrue(service.readTypes.contains(type)) }
+        typealias Export = HealthKitSyncService.WorkoutExport
+        XCTAssertEqual(Export.status(.sharingAuthorized, intent: nil), .pending)
+        XCTAssertEqual(Export.status(.sharingAuthorized, intent: true), .allowed)
+        XCTAssertEqual(Export.status(.sharingDenied, intent: true), .denied)
+        XCTAssertEqual(Export.status(.notDetermined, intent: true), .pending)
+        XCTAssertEqual(Export.status(.sharingAuthorized, intent: false), .disconnected)
+    }
+
     func testHealthKitPermissionOutcomeDistinguishesSheetDismissalFromDenial() {
         XCTAssertEqual(HealthKitSyncService.permissionOutcome(for: .sharingAuthorized), .granted)
         XCTAssertEqual(HealthKitSyncService.permissionOutcome(for: .sharingDenied), .denied)

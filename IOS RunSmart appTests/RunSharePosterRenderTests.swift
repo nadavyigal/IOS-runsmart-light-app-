@@ -60,6 +60,25 @@ final class RunSharePosterRenderTests: XCTestCase {
         try XCTUnwrap(image.pngData()).write(to: folder.appendingPathComponent("\(name).png"), options: .atomic)
     }
 
+    #if DEBUG
+    func testCoachRunnerHeaderInAllExports() throws {
+        for format in [RunShareAssetFormat.story, .feed, .video] {
+            var labels: [(String, CGRect)] = []
+            let image = RunSharePosterRenderer.$observeText.withValue({ labels.append(($0, $1)) }) {
+                RunSharePosterRenderer.image(snapshot: snapshot(points: [], insight: insight), format: format,
+                                             map: nil, logo: RunSharePosterRenderer.logoImage(),
+                                             time: format == .video ? 10 : nil)
+            }
+            let header = try XCTUnwrap(labels.first { $0.0 == "CoachRunner" })
+            XCTAssertFalse(labels.contains { $0.0.uppercased().contains("SMART") })
+            XCTAssertTrue(CGRect(origin: .zero, size: format.pixelSize).contains(header.1))
+            XCTAssertFalse(labels.contains { $0.0 != header.0 && header.1.intersects($0.1) })
+            XCTAssertEqual(image.size, format.pixelSize)
+            try write(image, format.rawValue)
+        }
+    }
+    #endif
+
     func testRouteFillsItsBoxOnEachPoster() {
         let bounds = MKMapRect(x: 1_000, y: 2_000, width: 400, height: 1_000)
         for format in [RunShareAssetFormat.feed, .story] {

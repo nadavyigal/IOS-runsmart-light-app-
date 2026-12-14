@@ -477,6 +477,54 @@ struct HealthKitSyncService {
     }
 
 #if canImport(HealthKit)
+    var shareTypes: Set<HKSampleType> {
+        var types: Set<HKSampleType> = [workoutType, HKSeriesType.workoutRoute()]
+        if let energy = optionalQuantity(.activeEnergyBurned) { types.insert(energy) }
+        if let distance = optionalQuantity(.distanceWalkingRunning) { types.insert(distance) }
+        return types
+    }
+
+    var readTypes: Set<HKObjectType> {
+        var types: Set<HKObjectType> = [workoutType]
+        types.insert(HKSeriesType.workoutRoute())
+        insertIfAvailable(optionalQuantity(.heartRate), into: &types)
+        insertIfAvailable(optionalQuantity(.restingHeartRate), into: &types)
+        insertIfAvailable(optionalQuantity(.heartRateVariabilitySDNN), into: &types)
+        insertIfAvailable(optionalQuantity(.stepCount), into: &types)
+        insertIfAvailable(optionalQuantity(.distanceWalkingRunning), into: &types)
+        insertIfAvailable(optionalQuantity(.activeEnergyBurned), into: &types)
+        insertIfAvailable(optionalCategory(.sleepAnalysis), into: &types)
+        return types
+    }
+
+    enum WorkoutExport: String {
+        case allowed = "Workout export on"
+        case denied = "Workout write access off"
+        case pending = "Set up workout export"
+        case disconnected = "Export disconnected"
+        case unavailable = "Health unavailable"
+
+        static func status(_ permission: HKAuthorizationStatus, intent: Bool?) -> Self {
+            if intent == false { return .disconnected }
+            switch permission {
+            case .sharingAuthorized: return intent == true ? .allowed : .pending
+            case .sharingDenied: return .denied
+            case .notDetermined: return .pending
+            @unknown default: return .unavailable
+            }
+        }
+
+        static var ownerIntent: Bool? {
+            HealthKitConnectionIntent.load() ?? (HealthKitConnectionIntent.connected() ? true : nil)
+        }
+
+        static var current: Self {
+            guard HKHealthStore.isHealthDataAvailable() else { return .unavailable }
+            return status(HKHealthStore().authorizationStatus(for: HKObjectType.workoutType()),
+                          intent: ownerIntent)
+        }
+    }
+
     static func permissionOutcome(for status: HKAuthorizationStatus) -> PermissionPromptOutcome {
         switch status {
         case .sharingAuthorized: .granted
@@ -624,8 +672,10 @@ struct HealthKitSyncService {
         // Only RunSmart's own recordings go back to Health; imported runs came from there.
         guard isOwnerCurrent(), run.source == .runSmart, HKHealthStore.isHealthDataAvailable() else { return }
         let store = HKHealthStore()
-        // No workout write access means the runner never connected Health: stay silent, as before.
-        guard store.authorizationStatus(for: workoutType) == .sharingAuthorized else { return }
+        // Only an opted-in runner finishing a run can get a new permission sheet.
+        let intent = WorkoutExport.ownerIntent
+        let export = WorkoutExport.status(store.authorizationStatus(for: workoutType), intent: intent)
+        guard export == .allowed || (export == .pending && intent == true && allowPermissionPrompt) else { return }
 
         // One save per run at a time: the second caller waits, then finds the first one's workout.
         await HealthKitSaveGate.shared.acquire(run.id)
@@ -639,9 +689,10 @@ struct HealthKitSyncService {
         } requestPermission: {
             _ = try? await store.requestAuthorization(toShare: shareTypes, read: readTypes)
         } isAlreadySaved: {
-            await isAlreadySaved(run, store: store)
+            guard WorkoutExport.current == .allowed else { return nil }
+            return await isAlreadySaved(run, store: store)
         }
-        guard canExport, isOwnerCurrent() else { return }
+        guard canExport, isOwnerCurrent(), WorkoutExport.current == .allowed else { return }
         await writeWorkout(for: run, store: store, isOwnerCurrent: isOwnerCurrent)
 #endif
     }
@@ -682,13 +733,6 @@ struct HealthKitSyncService {
 #if canImport(HealthKit)
 private extension HealthKitSyncService {
     var workoutType: HKWorkoutType { HKObjectType.workoutType() }
-
-    var shareTypes: Set<HKSampleType> {
-        var types: Set<HKSampleType> = [workoutType, HKSeriesType.workoutRoute()]
-        if let energy = optionalQuantity(.activeEnergyBurned) { types.insert(energy) }
-        if let distance = optionalQuantity(.distanceWalkingRunning) { types.insert(distance) }
-        return types
-    }
 
     func canWrite(_ type: HKObjectType, store: HKHealthStore) -> Bool {
         store.authorizationStatus(for: type) == .sharingAuthorized
@@ -795,19 +839,6 @@ private extension HealthKitSyncService {
         } catch {
             routeBuilder.discard()
         }
-    }
-
-    var readTypes: Set<HKObjectType> {
-        var types: Set<HKObjectType> = [workoutType]
-        types.insert(HKSeriesType.workoutRoute())
-        insertIfAvailable(optionalQuantity(.heartRate), into: &types)
-        insertIfAvailable(optionalQuantity(.restingHeartRate), into: &types)
-        insertIfAvailable(optionalQuantity(.heartRateVariabilitySDNN), into: &types)
-        insertIfAvailable(optionalQuantity(.stepCount), into: &types)
-        insertIfAvailable(optionalQuantity(.distanceWalkingRunning), into: &types)
-        insertIfAvailable(optionalQuantity(.activeEnergyBurned), into: &types)
-        insertIfAvailable(optionalCategory(.sleepAnalysis), into: &types)
-        return types
     }
 
     var permissionLabels: [String] {

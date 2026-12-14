@@ -23,7 +23,7 @@ struct RunShareMapPlate {
 @MainActor
 enum RunSharePosterRenderer {
     static let ink = UIColor(red: 6 / 255, green: 6 / 255, blue: 10 / 255, alpha: 1)
-    static let lime = UIColor(red: 0.8, green: 1, blue: 0, alpha: 1)
+    static let accent = UIColor(Color.accentPrimaryOnNight)
     static let white = UIColor(red: 0.95, green: 0.95, blue: 1, alpha: 1)
 
     /// A map uses only the already-private snapshot route. No demo or route service is consulted.
@@ -127,7 +127,7 @@ enum RunSharePosterRenderer {
         )
     }
 
-    /// Darker, less saturated imagery so the lime route and white type carry the image.
+    /// Darker, less saturated imagery so the accent route and white type carry the image.
     static func toneSatelliteImage(_ image: UIImage, maxPixelWidth: CGFloat? = nil) -> UIImage {
         guard let source = image.cgImage else { return image }
         var input = CIImage(cgImage: source)
@@ -280,9 +280,8 @@ enum RunSharePosterRenderer {
         logo?.draw(in: CGRect(x: posterMargin, y: headerTop, width: mark, height: mark))
         let wordmark = UIFont.systemFont(ofSize: feed ? 34 : 38, weight: .black)
         let wordmarkY = headerTop + (mark - wordmark.lineHeight) / 2
-        drawText("RUN", font: wordmark, at: CGPoint(x: posterMargin + mark + 18, y: wordmarkY))
-        drawText("SMART", font: wordmark, color: lime,
-                 at: CGPoint(x: posterMargin + mark + 19 + textWidth("RUN", font: wordmark), y: wordmarkY))
+        drawText(RunSmartBrand.appName, font: wordmark,
+                 at: CGPoint(x: posterMargin + mark + 18, y: wordmarkY))
 
         // The coach line: at most two lines, under the stats.
         let insightFont = UIFont.systemFont(ofSize: feed ? 34 : 36, weight: .semibold)
@@ -294,7 +293,7 @@ enum RunSharePosterRenderer {
             let insightTop = textBottom - insightHeight
             if insightHeight > 0 {
                 faded(context, insightAlpha) {
-                    drawWrapped(snapshot.insight, font: insightFont, color: lime,
+                    drawWrapped(snapshot.insight, font: insightFont, color: accent,
                                 in: CGRect(x: posterMargin, y: insightTop, width: width, height: insightHeight))
                 }
             }
@@ -344,14 +343,14 @@ enum RunSharePosterRenderer {
             drawDistance(distanceText, snapshot: snapshot, fonts: fonts, baseline: distanceBaseline)
         }
         faded(context, statsAlpha) {
-            lime.setFill()
+            accent.setFill()
             context.addPath(CGPath(roundedRect: rule, cornerWidth: 3, cornerHeight: 3, transform: nil))
             context.fillPath()
             drawStats(snapshot, top: rule.maxY + ruleGap, valueSize: valueSize, labelSize: labelSize, width: width)
         }
         if insightHeight > 0 {
             faded(context, insightAlpha) {
-                drawWrapped(snapshot.insight, font: insightFont, color: lime,
+                drawWrapped(snapshot.insight, font: insightFont, color: accent,
                             in: CGRect(x: posterMargin, y: rule.maxY + ruleGap + statsHeight + insightGap,
                                        width: width, height: insightHeight))
             }
@@ -410,7 +409,7 @@ enum RunSharePosterRenderer {
         drawText(text, font: fonts.number, at: CGPoint(x: posterMargin - fonts.number.pointSize * 0.02,
                                                        y: baseline - fonts.number.ascender))
         let unitX = posterMargin + textWidth(snapshot.distanceLabel, font: fonts.number) + fonts.number.pointSize * 0.06
-        drawText(snapshot.distanceUnit, font: fonts.unit, color: lime, at: CGPoint(x: unitX, y: baseline - fonts.unit.ascender))
+        drawText(snapshot.distanceUnit, font: fonts.unit, color: accent, at: CGPoint(x: unitX, y: baseline - fonts.unit.ascender))
     }
 
     private static func statsBlockHeight(valueSize: CGFloat, labelSize: CGFloat) -> CGFloat {
@@ -449,8 +448,8 @@ enum RunSharePosterRenderer {
         let path = visibleRoutePath(points, distanceMeters: last.cumulativeMeters * min(1, max(0, progress)))
         let line = width / zoom
         context.setLineCap(.round); context.setLineJoin(.round)
-        for (color, lineWidth) in [(lime.withAlphaComponent(0.22), line * 3.4), (ink.withAlphaComponent(0.8), line + 8 / zoom),
-                                   (lime, line)] {
+        for (color, lineWidth) in [(accent.withAlphaComponent(0.22), line * 3.4), (ink.withAlphaComponent(0.8), line + 8 / zoom),
+                                   (accent, line)] {
             context.addPath(path); context.setStrokeColor(color.cgColor)
             context.setLineWidth(lineWidth); context.strokePath()
         }
@@ -461,11 +460,11 @@ enum RunSharePosterRenderer {
             context.setLineWidth(strokeWidth / zoom)
             context.fillEllipse(in: rect); context.strokeEllipse(in: rect)
         }
-        marker(first.position, radius: 13, fill: ink, stroke: lime, strokeWidth: 6)
+        marker(first.position, radius: 13, fill: ink, stroke: accent, strokeWidth: 6)
         if progress >= 1 {
-            marker(last.position, radius: 14, fill: lime, stroke: ink, strokeWidth: 5)
+            marker(last.position, radius: 14, fill: accent, stroke: ink, strokeWidth: 5)
         } else if let head = routeHead(points, progress: progress) {
-            marker(head, radius: 11, fill: white, stroke: lime, strokeWidth: 5)
+            marker(head, radius: 11, fill: white, stroke: accent, strokeWidth: 5)
         }
     }
 
@@ -485,7 +484,14 @@ enum RunSharePosterRenderer {
         (text as NSString).size(withAttributes: [.font: font]).width
     }
 
+    #if DEBUG
+    @TaskLocal static var observeText: ((String, CGRect) -> Void)?
+    #endif
+
     private static func drawText(_ text: String, font: UIFont, color: UIColor? = nil, at point: CGPoint) {
+        #if DEBUG
+        observeText?(text, CGRect(origin: point, size: (text as NSString).size(withAttributes: [.font: font])))
+        #endif
         (text as NSString).draw(at: point, withAttributes: [.font: font, .foregroundColor: color ?? white])
     }
 

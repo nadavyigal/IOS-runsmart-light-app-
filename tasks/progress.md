@@ -1,3 +1,12 @@
+# 2026-12-14 · CoachRunner 1.3.1 (60) candidate
+
+Current Phase: Release verification from 26567741. See the build 60 PR for archive and export results.
+Active Story: Restore owner history, correct shares and fractional plan distances, and distinguish Health writes from sync status.
+Next Recommended Story: Run the six device checks and saved-route benchmark check on iPhone 13 and iPhone 17.
+Blockers: Physical Health delivery, cross-device history and coach access need confirmation. Founder owns merge, upload and submission.
+Last Validation: iPhone Air on iOS 26.5 passed 1,958 tests with 52 skipped and 0 failed. Demo screens and three exports are in docs/qa/releases/1.3.1-60.
+Last Updated: 2026-12-14
+
 # 2026-12-13 · TestFlight 1.3.1 (59) candidate
 
 Current Phase: Build 58 remains on hold. Prepare build 59 from PR #332 for internal testing only.

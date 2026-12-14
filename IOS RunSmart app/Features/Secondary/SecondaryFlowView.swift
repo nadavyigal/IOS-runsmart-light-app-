@@ -2391,6 +2391,8 @@ private struct ReminderPreferencesScaffold: View {
 }
 
 private struct ConnectedServiceDetailScaffold: View {
+    @State private var workoutExport = HealthKitSyncService.WorkoutExport.current
+    @Environment(\.openURL) private var openURL
     @Environment(\.runSmartServices) private var services
     @EnvironmentObject private var router: AppRouter
     @EnvironmentObject private var session: SupabaseSession
@@ -2431,6 +2433,19 @@ private struct ConnectedServiceDetailScaffold: View {
                             .foregroundStyle(Color.mutedText)
                     }
                     if serviceName == "HealthKit" {
+                        Text(workoutExport.rawValue).font(.headline)
+                        if workoutExport == .denied {
+                            Text("In Health, tap your profile, then Apps, CoachRunner. Turn on Workouts under Allow to Write.")
+                            Button("Open Health") {
+                                if let health = URL(string: "x-apple-health://") {
+                                    openURL(health) { opened in
+                                        if !opened, let settings = URL(string: UIApplication.openSettingsURLString) {
+                                            openURL(settings)
+                                        }
+                                    }
+                                }
+                            }
+                        }
                         Text("Apple keeps read permission choices private. Manage each data type in Health. An empty sync can mean no data or no read access.")
                             .font(.caption)
                             .foregroundStyle(Color.mutedText)
@@ -2513,6 +2528,9 @@ private struct ConnectedServiceDetailScaffold: View {
                     }
                 }
             }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
+            if serviceName == "HealthKit" { workoutExport = .current }
         }
         .task {
             await load()
@@ -2604,6 +2622,7 @@ private struct ConnectedServiceDetailScaffold: View {
         }
         if serviceName == "HealthKit" {
             let runs = await services.recentRuns()
+            workoutExport = .current
             healthRuns = runs.filter { $0.source == .healthKit }
         }
         firstSyncReview = await services.firstSyncReview(provider: serviceName)

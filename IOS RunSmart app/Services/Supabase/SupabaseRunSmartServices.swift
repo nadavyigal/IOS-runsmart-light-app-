@@ -77,14 +77,24 @@ final class HealthSyncGate: @unchecked Sendable {
 /// The runner's own Connect or Disconnect choice for Apple Health. The saved device status can be
 /// overwritten by a sync error, so background registration follows this instead when it exists.
 enum HealthKitConnectionIntent {
-    static let key = "healthkit.connectionIntent"
+    static let key = "runsmart.healthkit.connectionIntent"
 
-    static func load(_ defaults: UserDefaults = .standard) -> Bool? {
-        defaults.object(forKey: key) as? Bool
+    static func load(_ defaults: UserDefaults = .standard, store: RunSmartLocalStore = .shared) -> Bool? {
+        if let choice = defaults.object(forKey: store.storageKey(key)) as? Bool { return choice }
+        // Old choices were device-wide. Preserve an opt-out, never inherit someone else's opt-in.
+        if defaults.object(forKey: "healthkit.connectionIntent") as? Bool == false { return false }
+        return nil
     }
 
-    static func save(_ connected: Bool, _ defaults: UserDefaults = .standard) {
-        defaults.set(connected, forKey: key)
+    static func connected(_ defaults: UserDefaults = .standard, store: RunSmartLocalStore = .shared) -> Bool {
+        guard store.pinnedAccountIsCurrent else { return false }
+        let state = store.loadDeviceStatuses().first { $0.provider == HealthKitSyncService.providerName }?.state
+        return shouldRegister(intent: load(defaults, store: store), storedState: state)
+    }
+
+    static func save(_ connected: Bool, _ defaults: UserDefaults = .standard, store: RunSmartLocalStore = .shared) {
+        guard store.pinnedAccountIsCurrent else { return }
+        defaults.set(connected, forKey: store.storageKey(key))
     }
 
     /// Before the first Connect or Disconnect on this build, the saved status decides.
@@ -783,17 +793,28 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
 
     private func storedAndGarminRuns(garminLimit: Int) async -> [RecordedRun] {
         return await store.withAccountPinned {
-            var runs = store.visibleRuns(store.loadRuns())
-            if let userID = currentUserID {
+            let owner = currentUserID
+            var garminRuns: [RecordedRun] = []
+            if let userID = owner {
                 let activities = await GarminBridge.shared.recentActivities(authUserID: userID, limit: garminLimit)
-                let garminRuns = await GarminImportProcessor.normalizedRuns(
+                garminRuns = await GarminImportProcessor.normalizedRuns(
                     from: activities,
                     isHidden: store.isRunHidden,
                     routePointLoader: { _ in [] }
                 )
-                runs.append(contentsOf: garminRuns)
             }
-            return runs
+            return await store.historyIncludingServer(garmin: garminRuns) {
+                guard let owner, self.currentUserID == owner else { throw SessionOwnerMismatch() }
+                let since = Date().addingTimeInterval(-365 * 86400)
+                let rows: [HistoryRunRow] = try await self.supabase.from("runs")
+                    .select("auth_user_id,source_provider,source_activity_id,completed_at,distance,duration,pace,heart_rate,last_synced_at")
+                    .eq("auth_user_id", value: owner.uuidString)
+                    .gte("completed_at", value: ISO8601DateFormatter.internet.string(from: since))
+                    .order("completed_at", ascending: false)
+                    .limit(500).execute().value
+                guard self.currentUserID == owner else { throw SessionOwnerMismatch() }
+                return rows.compactMap { $0.recordedRun(owner: owner) }
+            }
         }
     }
 
@@ -903,12 +924,18 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
                 return removedLocally
             }
 
+            guard let owner = currentUserID else {
+                await postRunsChanged()
+                return removedLocally
+            }
             do {
+                // UUIDs have no wildcard characters. Match either case in the text column.
                 _ = try await supabase
                     .from("runs")
                     .delete()
+                    .eq("auth_user_id", value: owner.uuidString)
                     .eq("source_provider", value: "runsmart_ios")
-                    .eq("source_activity_id", value: run.id.uuidString)
+                    .ilike("source_activity_id", pattern: run.id.uuidString)
                     .execute()
                 await postRunsChanged()
                 return true
@@ -1362,10 +1389,7 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
     /// HealthKit requires this on every launch, including background launches.
     static func registerHealthBackgroundDeliveryIfConnected() {
         guard !RunSmartDemoMode.isEnabled else { return }
-        let health = RunSmartLocalStore.shared.loadDeviceStatuses()
-            .first { $0.provider == HealthKitSyncService.providerName }
-        guard HealthKitConnectionIntent.shouldRegister(intent: HealthKitConnectionIntent.load(),
-                                                      storedState: health?.state) else { return }
+        guard HealthKitConnectionIntent.connected() else { return }
         startHealthBackgroundDelivery()
     }
 
@@ -1378,7 +1402,13 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
     func syncHealthData(trigger: HealthKitImportTrigger) async -> ConnectedDeviceStatus {
         return await store.withAccountPinned {
             let gate = HealthSyncGate.shared
-            guard HealthSyncGate.allows(trigger: trigger, signedInUserID: currentUserID), gate.claim(trigger: trigger) else {
+            // The device observer may have been registered by another account.
+            func allowed(_ trigger: HealthKitImportTrigger) -> Bool {
+                HealthSyncGate.allows(trigger: trigger, signedInUserID: self.currentUserID)
+                    && self.store.pinnedAccountIsCurrent
+                    && (trigger != .background || HealthKitConnectionIntent.connected())
+            }
+            guard allowed(trigger), gate.claim(trigger: trigger) else {
                 return store.loadDeviceStatuses().first { $0.provider == HealthKitSyncService.providerName }
                     ?? ConnectedDeviceStatus(provider: HealthKitSyncService.providerName, state: .disconnected,
                                              lastSuccessfulSync: nil, permissions: [], message: "Not synced")
@@ -1386,7 +1416,7 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
             let status = await importHealth(trigger: trigger)
             // A wake or tap that arrived during the import may name a workout its read did not see.
             while let next = gate.finish() {
-                guard HealthSyncGate.allows(trigger: next, signedInUserID: currentUserID) else {
+                guard allowed(next) else {
                     gate.release()
                     break
                 }
@@ -3102,6 +3132,36 @@ private extension ISO8601DateFormatter {
         formatter.formatOptions = [.withInternetDateTime]
         return formatter
     }()
+}
+
+/// The upsert stores start time in completed_at, distance in km and duration in seconds.
+struct HistoryRunRow: Decodable {
+    let auth_user_id: UUID?
+    let source_provider, source_activity_id: String?
+    let completed_at: Date?
+    let distance, duration, pace: Double?
+    let heart_rate: Int?
+    let last_synced_at: Date?
+
+    func recordedRun(owner: UUID) -> RecordedRun? {
+        guard auth_user_id == owner, let provider = source_provider,
+              let key = source_activity_id, !key.isEmpty,
+              let source = RunSourceKey(sourceProvider: provider, sourceActivityID: key).dataSource,
+              let start = completed_at, let km = distance, km >= 0,
+              let seconds = duration, seconds >= 0 else { return nil }
+        let id: UUID
+        if source == .runSmart {
+            guard let uuid = UUID(uuidString: key) else { return nil }
+            id = uuid
+        } else {
+            id = HealthKitRecordedRunMapper.stableUUID(for: key)
+        }
+        return RecordedRun(id: id, providerActivityID: source == .runSmart ? nil : key,
+                           source: source, startedAt: start, endedAt: start.addingTimeInterval(seconds),
+                           distanceMeters: km * 1000, movingTimeSeconds: seconds,
+                           averagePaceSecondsPerKm: pace ?? (km > 0 ? seconds / km : 0),
+                           averageHeartRateBPM: heart_rate, routePoints: [], syncedAt: last_synced_at ?? start)
+    }
 }
 
 struct DBRunInsert: Encodable {

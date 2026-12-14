@@ -556,6 +556,113 @@ final class RunHistoryAccountIsolationTests: XCTestCase {
         defaults.set(try encoder.encode(runs), forKey: "runsmart.runs")
     }
 
+    func testOwnerHistoryMapsNativeRunAndCachesOffline() async throws {
+        signedIn = accountA
+        let owner = try XCTUnwrap(UUID(uuidString: accountA))
+        let id = UUID()
+        let row = HistoryRunRow(auth_user_id: owner, source_provider: "runsmart_ios",
+                                source_activity_id: id.uuidString.lowercased(), completed_at: Date(),
+                                distance: 9.2, duration: 2760, pace: nil, heart_rate: nil, last_synced_at: nil)
+        XCTAssertNil(row.recordedRun(owner: UUID()))
+        let run = try XCTUnwrap(row.recordedRun(owner: owner))
+        let first = await store.historyIncludingServer(garmin: []) { [run] }
+        XCTAssertEqual(first.map(\.id), [id])
+        XCTAssertEqual(run.distanceMeters, 9200)
+        XCTAssertEqual(run.averagePaceSecondsPerKm, 300, accuracy: 0.001)
+        let offline = await store.historyIncludingServer(garmin: []) { throw URLError(.notConnectedToInternet) }
+        XCTAssertEqual(offline.map(\.id), [id])
+        XCTAssertTrue(store.removeRun(run))
+        let deleted = await store.historyIncludingServer(garmin: []) { [run] }
+        XCTAssertTrue(deleted.isEmpty)
+        signedIn = accountB
+        let other = await store.historyIncludingServer(garmin: []) { throw URLError(.notConnectedToInternet) }
+        XCTAssertTrue(other.isEmpty)
+    }
+
+    func testDeletedServerOnlyHealthRunStaysHidden() async {
+        signedIn = accountA
+        var run = makeRun()
+        run.source = .healthKit
+        run.providerActivityID = run.id.uuidString
+        _ = await store.historyIncludingServer(garmin: []) { [run] }
+        XCTAssertTrue(store.hideDeletedHealthWorkout(providerActivityID: run.id.uuidString))
+        let result = await store.historyIncludingServer(garmin: []) { [run] }
+        XCTAssertTrue(result.isEmpty)
+    }
+
+    func testLocalWinsAndDeletionSurvivesServerRefresh() async {
+        signedIn = accountA
+        let run = makeRun()
+        store.saveRun(run)
+        var remote = run
+        remote.distanceMeters = 1
+        let merged = await store.historyIncludingServer(garmin: []) { [remote] }
+        XCTAssertEqual(merged.map(\.distanceMeters), [run.distanceMeters])
+        store.removeRun(run)
+        let refreshed = await store.historyIncludingServer(garmin: []) { [remote] }
+        XCTAssertTrue(refreshed.isEmpty)
+    }
+
+    func testServerErrorKeepsLocalAndSwitchDiscardsResponse() async {
+        signedIn = accountA
+        let run = makeRun()
+        store.saveRun(run)
+        let fallback = await store.historyIncludingServer(garmin: []) { throw URLError(.notConnectedToInternet) }
+        XCTAssertEqual(fallback.map(\.id), [run.id])
+        let switched = await store.historyIncludingServer(garmin: []) {
+            self.signedIn = self.accountB
+            return [run]
+        }
+        XCTAssertTrue(switched.isEmpty)
+        let other = await store.historyIncludingServer(garmin: []) { throw URLError(.notConnectedToInternet) }
+        XCTAssertTrue(other.isEmpty)
+        XCTAssertTrue(store.loadRuns().isEmpty)
+    }
+
+    func testHealthDeletionBeforeFirstServerRead() async {
+        signedIn = accountA
+        var run = makeRun()
+        run.source = .healthKit
+        run.providerActivityID = run.id.uuidString
+        XCTAssertFalse(store.hideDeletedHealthWorkout(providerActivityID: run.id.uuidString))
+        let history = await store.historyIncludingServer(garmin: []) { [run] }
+        XCTAssertTrue(history.isEmpty)
+    }
+
+    func testLegacyDisconnectAndBackgroundObserverRespectCurrentOwner() async {
+        signedIn = accountB
+        defaults.set(false, forKey: "healthkit.connectionIntent")
+        let choice = HealthKitConnectionIntent.load(defaults, store: store)
+        XCTAssertEqual(HealthKitSyncService.WorkoutExport.status(.sharingAuthorized, intent: choice), .disconnected)
+        HealthKitConnectionIntent.save(false, defaults, store: store)
+        signedIn = accountA
+        HealthKitConnectionIntent.save(true, defaults, store: store)
+        XCTAssertTrue(HealthKitConnectionIntent.connected(defaults, store: store))
+        await store.withAccountPinned {
+            self.signedIn = self.accountB
+            XCTAssertFalse(HealthKitConnectionIntent.connected(self.defaults, store: self.store))
+        }
+        XCTAssertFalse(HealthKitConnectionIntent.connected(defaults, store: store))
+        signedIn = UUID().uuidString
+        defaults.set(true, forKey: "healthkit.connectionIntent")
+        XCTAssertFalse(HealthKitConnectionIntent.connected(defaults, store: store))
+    }
+
+    func testHealthConnectionIntentStaysWithOwnerAcrossSwitch() async {
+        signedIn = accountA
+        HealthKitConnectionIntent.save(true, defaults, store: store)
+        await store.withAccountPinned {
+            self.signedIn = self.accountB
+            HealthKitConnectionIntent.save(false, self.defaults, store: self.store)
+        }
+        XCTAssertNil(HealthKitConnectionIntent.load(defaults, store: store))
+        HealthKitConnectionIntent.save(false, defaults, store: store)
+        signedIn = accountA
+        XCTAssertEqual(HealthKitConnectionIntent.load(defaults, store: store), true)
+        signedIn = accountB
+        XCTAssertEqual(HealthKitConnectionIntent.load(defaults, store: store), false)
+    }
+
     private func makeRun() -> RecordedRun {
         let start = Date(timeIntervalSince1970: 1_765_000_000 + Double.random(in: 0...1_000_000).rounded())
         return RecordedRun(

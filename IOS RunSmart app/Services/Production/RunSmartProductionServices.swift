@@ -34,6 +34,8 @@ final class RunSmartLocalStore {
     /// Builds up to 1.3.1 stored them under these names for the whole phone (see `migrateLegacyHistory`).
     static let accountScopedKeys: Set<String> = [
         "runsmart.runs",
+        "runsmart.serverHistory",
+        "runsmart.healthkit.connectionIntent",
         "runsmart.runReports",
         "runsmart.hiddenRuns",
         "runsmart.savedRoutes",
@@ -297,6 +299,20 @@ final class RunSmartLocalStore {
         return updated
     }
 
+    /// Keep summaries out of the recording and pending-upload store. Refresh the cache
+    /// even for an empty response so remote deletions disappear after a successful read.
+    func historyIncludingServer(garmin: [RecordedRun], fetch: () async throws -> [RecordedRun]) async -> [RecordedRun] {
+        await withAccountPinned {
+            let fetched = try? await fetch()
+            guard pinnedAccountIsCurrent else { return [] }
+            let key = "runsmart.serverHistory"
+            if let fetched { save(fetched, key: key) }
+            let server = fetched ?? load([RecordedRun].self, key: key) ?? []
+            var seen = Set<RunSourceKey>()
+            return visibleRuns(loadRuns() + garmin + server).filter { seen.insert($0.runSourceKey).inserted }
+        }
+    }
+
     func visibleRuns(_ runs: [RecordedRun]) -> [RecordedRun] {
         runs.filter { !isRunHidden($0) }
     }
@@ -322,7 +338,7 @@ final class RunSmartLocalStore {
         }
         save(reports, key: "runsmart.runReports")
 
-        if run.providerActivityID != nil {
+        if run.providerActivityID != nil || run.source == .runSmart {
             hideRun(run)
             didRemove = true
         }
@@ -633,10 +649,13 @@ final class RunSmartLocalStore {
     /// kept (Phase 1 policy); a later import of the same id stays hidden. Returns whether a run matched.
     @discardableResult
     func hideDeletedHealthWorkout(providerActivityID: String) -> Bool {
-        guard let run = loadRuns().first(where: { $0.source == .healthKit && $0.providerActivityID == providerActivityID }),
-              !isRunHidden(run) else { return false }
-        hideRun(run)
-        return true
+        let matches: (RecordedRun) -> Bool = { $0.source == .healthKit && $0.providerActivityID == providerActivityID }
+        // The Health anchor may advance before this phone has fetched server history.
+        var keys = Set(loadHiddenRunKeys())
+        guard keys.insert("\(RunSmartDataSource.healthKit.rawValue)|\(providerActivityID)").inserted else { return false }
+        save(Array(keys), key: "runsmart.hiddenRuns")
+        return loadRuns().contains(where: matches)
+            || load([RecordedRun].self, key: "runsmart.serverHistory")?.contains(where: matches) == true
     }
 
     private func hideRun(_ run: RecordedRun) {
