@@ -118,9 +118,14 @@ enum PlanPresentationModels {
             }
     }
 
+    // Plan labels are also inputs to Flex Week, route matching and the live workout guide.
+    nonisolated static func normalizedDistance(_ label: String) -> String {
+        label.replacingOccurrences(of: ",", with: ".").replacingOccurrences(of: "٫", with: ".")
+    }
+
     static func distanceKm(from label: String) -> Double {
         let allowed = CharacterSet.decimalDigits.union(CharacterSet(charactersIn: "."))
-        let token = label
+        let token = normalizedDistance(label)
             .components(separatedBy: allowed.inverted)
             .first { !$0.isEmpty } ?? ""
         return Double(token) ?? 0

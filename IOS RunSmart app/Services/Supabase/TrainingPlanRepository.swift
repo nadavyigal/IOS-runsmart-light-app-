@@ -1325,7 +1325,7 @@ final class TrainingPlanRepository {
 
     static func distanceKm(from value: String?) -> Double? {
         guard let value else { return nil }
-        let normalized = value.replacingOccurrences(of: ",", with: ".")
+        let normalized = PlanPresentationModels.normalizedDistance(value)
         guard let match = normalized.range(of: #"(\d+(\.\d+)?)"#, options: .regularExpression) else {
             return nil
         }
@@ -1796,7 +1796,7 @@ extension DBWorkout {
             date: "\(dayNum)",
             kind: workoutKind,
             title: workoutTitle,
-            distance: distance > 0 ? String(format: "%.1f km", distance) : (duration.map { "\($0) min" } ?? "--"),
+            distance: distance > 0 ? Self.distanceLabel(distance) : (duration.map { "\($0) min" } ?? "--"),
             detail: notes ?? "",
             isToday: isToday,
             isComplete: completed,
@@ -1853,14 +1853,20 @@ extension DBWorkout {
         }
     }
 
+    static func distanceLabel(_ km: Double, locale: Locale = .current) -> String {
+        let value = km.formatted(.number.locale(Locale(identifier: "en_US_POSIX"))
+            .grouping(.never).precision(.fractionLength(0...1)))
+        return value.replacingOccurrences(of: ".", with: locale.decimalSeparator ?? ".") + " km"
+    }
+
     var workoutTitle: String {
         switch type {
-        case "easy": return String(format: "Easy %.0f km", distance)
-        case "tempo": return String(format: "Tempo %.0f km", distance)
-        case "race-pace": return String(format: "Race Pace %.0f km", distance)
+        case "easy": return "Easy " + Self.distanceLabel(distance)
+        case "tempo": return "Tempo " + Self.distanceLabel(distance)
+        case "race-pace": return "Race Pace " + Self.distanceLabel(distance)
         case "intervals": return "Interval Session"
         case "hill": return "Hill Repeats"
-        case "long": return String(format: "Long Run %.0f km", distance)
+        case "long": return "Long Run " + Self.distanceLabel(distance)
         case "recovery": return "Recovery Run"
         case "rest": return "Rest Day"
         case "fartlek": return "Fartlek Run"

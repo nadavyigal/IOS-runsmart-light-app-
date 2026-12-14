@@ -214,9 +214,7 @@ enum RouteSuggestionRanker {
     }
 
     nonisolated static func distanceKm(from label: String) -> Double? {
-        let lowercased = label.lowercased()
-        let normalized = lowercased
-            .replacingOccurrences(of: ",", with: ".")
+        let normalized = PlanPresentationModels.normalizedDistance(label.lowercased())
             .replacingOccurrences(of: "kilometers", with: "km")
             .replacingOccurrences(of: "kilometres", with: "km")
         let pattern = #"([0-9]+(?:\.[0-9]+)?)\s*(km|k|mi|mile|miles)?"#

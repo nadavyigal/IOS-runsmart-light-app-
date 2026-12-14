@@ -389,7 +389,8 @@ enum StructuredWorkoutFactory {
 
     /// "400 m", "1.5 km", "45 min" or "90 sec" as a guide target. Anything else, including rep
     /// notation like "8 x 400m" or a bare number, is not a target.
-    static func parseTarget(_ text: String) -> GuideStep.Target? {
+    static func parseTarget(_ label: String) -> GuideStep.Target? {
+        let text = PlanPresentationModels.normalizedDistance(label)
         guard let regex = quantityRegex else { return nil }
         let range = NSRange(text.startIndex..., in: text)
         guard let match = regex.firstMatch(in: text, options: [], range: range),
@@ -462,7 +463,7 @@ enum StructuredWorkoutFactory {
     }
 
     private static func distanceKm(from distanceString: String) -> Double? {
-        let nums = distanceString.components(separatedBy: CharacterSet.decimalDigits.union(CharacterSet(charactersIn: ".")).inverted).joined()
+        let nums = PlanPresentationModels.normalizedDistance(distanceString).components(separatedBy: CharacterSet.decimalDigits.union(CharacterSet(charactersIn: ".")).inverted).joined()
         return Double(nums)
     }
 
