@@ -5399,6 +5399,22 @@ final class RunSmartReadinessTests: XCTestCase {
     }
 
 #if canImport(HealthKit)
+    func testWorkoutAuthorizationSetsAndIndependentExportStatus() throws {
+        let service = HealthKitSyncService()
+        let writes: Set<HKSampleType> = [
+            HKObjectType.workoutType(), HKSeriesType.workoutRoute(),
+            try XCTUnwrap(HKObjectType.quantityType(forIdentifier: .distanceWalkingRunning)),
+            try XCTUnwrap(HKObjectType.quantityType(forIdentifier: .activeEnergyBurned))
+        ]
+        XCTAssertEqual(service.shareTypes, writes)
+        for type in writes { XCTAssertTrue(service.readTypes.contains(type)) }
+        typealias Export = HealthKitSyncService.WorkoutExport
+        XCTAssertEqual(Export.status(.sharingAuthorized, intent: nil), .allowed)
+        XCTAssertEqual(Export.status(.sharingDenied, intent: true), .denied)
+        XCTAssertEqual(Export.status(.notDetermined, intent: true), .pending)
+        XCTAssertEqual(Export.status(.sharingAuthorized, intent: false), .disconnected)
+    }
+
     func testHealthKitPermissionOutcomeDistinguishesSheetDismissalFromDenial() {
         XCTAssertEqual(HealthKitSyncService.permissionOutcome(for: .sharingAuthorized), .granted)
         XCTAssertEqual(HealthKitSyncService.permissionOutcome(for: .sharingDenied), .denied)

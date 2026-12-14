@@ -35,6 +35,7 @@ final class RunSmartLocalStore {
     static let accountScopedKeys: Set<String> = [
         "runsmart.runs",
         "runsmart.serverHistory",
+        "runsmart.healthkit.connectionIntent",
         "runsmart.runReports",
         "runsmart.hiddenRuns",
         "runsmart.savedRoutes",

@@ -77,14 +77,15 @@ final class HealthSyncGate: @unchecked Sendable {
 /// The runner's own Connect or Disconnect choice for Apple Health. The saved device status can be
 /// overwritten by a sync error, so background registration follows this instead when it exists.
 enum HealthKitConnectionIntent {
-    static let key = "healthkit.connectionIntent"
+    static let key = "runsmart.healthkit.connectionIntent"
 
-    static func load(_ defaults: UserDefaults = .standard) -> Bool? {
-        defaults.object(forKey: key) as? Bool
+    static func load(_ defaults: UserDefaults = .standard, store: RunSmartLocalStore = .shared) -> Bool? {
+        defaults.object(forKey: store.storageKey(key)) as? Bool
     }
 
-    static func save(_ connected: Bool, _ defaults: UserDefaults = .standard) {
-        defaults.set(connected, forKey: key)
+    static func save(_ connected: Bool, _ defaults: UserDefaults = .standard, store: RunSmartLocalStore = .shared) {
+        guard store.pinnedAccountIsCurrent else { return }
+        defaults.set(connected, forKey: store.storageKey(key))
     }
 
     /// Before the first Connect or Disconnect on this build, the saved status decides.

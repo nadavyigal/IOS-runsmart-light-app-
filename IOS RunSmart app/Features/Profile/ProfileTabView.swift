@@ -10,6 +10,7 @@ struct ProfileTabView: View {
 
     @State private var runner = RunnerProfile(name: "", goal: "Loading", streak: "--", level: "--", totalRuns: 0, totalDistance: 0, totalTime: "0h 0m")
     @State private var achievements: [Achievement] = []
+    @State private var workoutExport = HealthKitSyncService.WorkoutExport.current
     @State private var deviceStatuses: [ConnectedDeviceStatus] = []
     @State private var recentRuns: [RecordedRun] = []
     @State private var optimization: ProfileOptimizationSummary = .loading
@@ -47,6 +48,10 @@ struct ProfileTabView: View {
             .navigationDestination(for: SecondaryDestination.self) { destination in
                 SecondaryFlowView(destination: destination)
             }
+        }
+        .onChange(of: navPath.count) { _, _ in workoutExport = .current }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
+            workoutExport = .current
         }
         .sheet(isPresented: $showStravaSheet) {
             StravaConnectionView()
@@ -341,7 +346,7 @@ struct ProfileTabView: View {
                     ) {
                         open(.wellnessTrends)
                     }
-                    ConnectedServiceTile(title: "HealthKit", detail: "HealthKit read/write", status: statusLabel("HealthKit"), symbol: "heart.fill", tint: .accentHeart) {
+                    ConnectedServiceTile(title: "HealthKit", detail: workoutExport.rawValue, status: statusLabel("HealthKit"), symbol: "heart.fill", tint: .accentHeart) {
                         open(.connectedService("HealthKit"))
                     }
                     stravaTile

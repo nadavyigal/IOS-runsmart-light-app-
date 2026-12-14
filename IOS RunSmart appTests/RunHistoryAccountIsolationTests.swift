@@ -619,6 +619,21 @@ final class RunHistoryAccountIsolationTests: XCTestCase {
         XCTAssertTrue(store.loadRuns().isEmpty)
     }
 
+    func testHealthConnectionIntentStaysWithOwnerAcrossSwitch() async {
+        signedIn = accountA
+        HealthKitConnectionIntent.save(true, defaults, store: store)
+        await store.withAccountPinned {
+            self.signedIn = self.accountB
+            HealthKitConnectionIntent.save(false, self.defaults, store: self.store)
+        }
+        XCTAssertNil(HealthKitConnectionIntent.load(defaults, store: store))
+        HealthKitConnectionIntent.save(false, defaults, store: store)
+        signedIn = accountA
+        XCTAssertEqual(HealthKitConnectionIntent.load(defaults, store: store), true)
+        signedIn = accountB
+        XCTAssertEqual(HealthKitConnectionIntent.load(defaults, store: store), false)
+    }
+
     private func makeRun() -> RecordedRun {
         let start = Date(timeIntervalSince1970: 1_765_000_000 + Double.random(in: 0...1_000_000).rounded())
         return RecordedRun(
