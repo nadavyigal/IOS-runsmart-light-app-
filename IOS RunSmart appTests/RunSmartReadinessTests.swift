@@ -5409,7 +5409,8 @@ final class RunSmartReadinessTests: XCTestCase {
         XCTAssertEqual(service.shareTypes, writes)
         for type in writes { XCTAssertTrue(service.readTypes.contains(type)) }
         typealias Export = HealthKitSyncService.WorkoutExport
-        XCTAssertEqual(Export.status(.sharingAuthorized, intent: nil), .allowed)
+        XCTAssertEqual(Export.status(.sharingAuthorized, intent: nil), .pending)
+        XCTAssertEqual(Export.status(.sharingAuthorized, intent: true), .allowed)
         XCTAssertEqual(Export.status(.sharingDenied, intent: true), .denied)
         XCTAssertEqual(Export.status(.notDetermined, intent: true), .pending)
         XCTAssertEqual(Export.status(.sharingAuthorized, intent: false), .disconnected)

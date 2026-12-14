@@ -80,7 +80,16 @@ enum HealthKitConnectionIntent {
     static let key = "runsmart.healthkit.connectionIntent"
 
     static func load(_ defaults: UserDefaults = .standard, store: RunSmartLocalStore = .shared) -> Bool? {
-        defaults.object(forKey: store.storageKey(key)) as? Bool
+        if let choice = defaults.object(forKey: store.storageKey(key)) as? Bool { return choice }
+        // Old choices were device-wide. Preserve an opt-out, never inherit someone else's opt-in.
+        if defaults.object(forKey: "healthkit.connectionIntent") as? Bool == false { return false }
+        return nil
+    }
+
+    static func connected(_ defaults: UserDefaults = .standard, store: RunSmartLocalStore = .shared) -> Bool {
+        guard store.pinnedAccountIsCurrent else { return false }
+        let state = store.loadDeviceStatuses().first { $0.provider == HealthKitSyncService.providerName }?.state
+        return shouldRegister(intent: load(defaults, store: store), storedState: state)
     }
 
     static func save(_ connected: Bool, _ defaults: UserDefaults = .standard, store: RunSmartLocalStore = .shared) {
@@ -1380,10 +1389,7 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
     /// HealthKit requires this on every launch, including background launches.
     static func registerHealthBackgroundDeliveryIfConnected() {
         guard !RunSmartDemoMode.isEnabled else { return }
-        let health = RunSmartLocalStore.shared.loadDeviceStatuses()
-            .first { $0.provider == HealthKitSyncService.providerName }
-        guard HealthKitConnectionIntent.shouldRegister(intent: HealthKitConnectionIntent.load(),
-                                                      storedState: health?.state) else { return }
+        guard HealthKitConnectionIntent.connected() else { return }
         startHealthBackgroundDelivery()
     }
 
@@ -1396,7 +1402,13 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
     func syncHealthData(trigger: HealthKitImportTrigger) async -> ConnectedDeviceStatus {
         return await store.withAccountPinned {
             let gate = HealthSyncGate.shared
-            guard HealthSyncGate.allows(trigger: trigger, signedInUserID: currentUserID), gate.claim(trigger: trigger) else {
+            // The device observer may have been registered by another account.
+            func allowed(_ trigger: HealthKitImportTrigger) -> Bool {
+                HealthSyncGate.allows(trigger: trigger, signedInUserID: self.currentUserID)
+                    && self.store.pinnedAccountIsCurrent
+                    && (trigger != .background || HealthKitConnectionIntent.connected())
+            }
+            guard allowed(trigger), gate.claim(trigger: trigger) else {
                 return store.loadDeviceStatuses().first { $0.provider == HealthKitSyncService.providerName }
                     ?? ConnectedDeviceStatus(provider: HealthKitSyncService.providerName, state: .disconnected,
                                              lastSuccessfulSync: nil, permissions: [], message: "Not synced")
@@ -1404,7 +1416,7 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
             let status = await importHealth(trigger: trigger)
             // A wake or tap that arrived during the import may name a workout its read did not see.
             while let next = gate.finish() {
-                guard HealthSyncGate.allows(trigger: next, signedInUserID: currentUserID) else {
+                guard allowed(next) else {
                     gate.release()
                     break
                 }

@@ -650,11 +650,12 @@ final class RunSmartLocalStore {
     @discardableResult
     func hideDeletedHealthWorkout(providerActivityID: String) -> Bool {
         let matches: (RecordedRun) -> Bool = { $0.source == .healthKit && $0.providerActivityID == providerActivityID }
-        guard let run = loadRuns().first(where: matches)
-                ?? load([RecordedRun].self, key: "runsmart.serverHistory")?.first(where: matches),
-              !isRunHidden(run) else { return false }
-        hideRun(run)
-        return true
+        // The Health anchor may advance before this phone has fetched server history.
+        var keys = Set(loadHiddenRunKeys())
+        guard keys.insert("\(RunSmartDataSource.healthKit.rawValue)|\(providerActivityID)").inserted else { return false }
+        save(Array(keys), key: "runsmart.hiddenRuns")
+        return loadRuns().contains(where: matches)
+            || load([RecordedRun].self, key: "runsmart.serverHistory")?.contains(where: matches) == true
     }
 
     private func hideRun(_ run: RecordedRun) {

@@ -507,17 +507,21 @@ struct HealthKitSyncService {
         static func status(_ permission: HKAuthorizationStatus, intent: Bool?) -> Self {
             if intent == false { return .disconnected }
             switch permission {
-            case .sharingAuthorized: return .allowed
+            case .sharingAuthorized: return intent == true ? .allowed : .pending
             case .sharingDenied: return .denied
             case .notDetermined: return .pending
             @unknown default: return .unavailable
             }
         }
 
+        static var ownerIntent: Bool? {
+            HealthKitConnectionIntent.load() ?? (HealthKitConnectionIntent.connected() ? true : nil)
+        }
+
         static var current: Self {
             guard HKHealthStore.isHealthDataAvailable() else { return .unavailable }
             return status(HKHealthStore().authorizationStatus(for: HKObjectType.workoutType()),
-                          intent: HealthKitConnectionIntent.load())
+                          intent: ownerIntent)
         }
     }
 
@@ -669,7 +673,7 @@ struct HealthKitSyncService {
         guard isOwnerCurrent(), run.source == .runSmart, HKHealthStore.isHealthDataAvailable() else { return }
         let store = HKHealthStore()
         // Only an opted-in runner finishing a run can get a new permission sheet.
-        let intent = HealthKitConnectionIntent.load()
+        let intent = WorkoutExport.ownerIntent
         let export = WorkoutExport.status(store.authorizationStatus(for: workoutType), intent: intent)
         guard export == .allowed || (export == .pending && intent == true && allowPermissionPrompt) else { return }
 

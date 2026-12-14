@@ -619,6 +619,35 @@ final class RunHistoryAccountIsolationTests: XCTestCase {
         XCTAssertTrue(store.loadRuns().isEmpty)
     }
 
+    func testHealthDeletionBeforeFirstServerRead() async {
+        signedIn = accountA
+        var run = makeRun()
+        run.source = .healthKit
+        run.providerActivityID = run.id.uuidString
+        XCTAssertFalse(store.hideDeletedHealthWorkout(providerActivityID: run.id.uuidString))
+        let history = await store.historyIncludingServer(garmin: []) { [run] }
+        XCTAssertTrue(history.isEmpty)
+    }
+
+    func testLegacyDisconnectAndBackgroundObserverRespectCurrentOwner() async {
+        signedIn = accountB
+        defaults.set(false, forKey: "healthkit.connectionIntent")
+        let choice = HealthKitConnectionIntent.load(defaults, store: store)
+        XCTAssertEqual(HealthKitSyncService.WorkoutExport.status(.sharingAuthorized, intent: choice), .disconnected)
+        HealthKitConnectionIntent.save(false, defaults, store: store)
+        signedIn = accountA
+        HealthKitConnectionIntent.save(true, defaults, store: store)
+        XCTAssertTrue(HealthKitConnectionIntent.connected(defaults, store: store))
+        await store.withAccountPinned {
+            self.signedIn = self.accountB
+            XCTAssertFalse(HealthKitConnectionIntent.connected(self.defaults, store: self.store))
+        }
+        XCTAssertFalse(HealthKitConnectionIntent.connected(defaults, store: store))
+        signedIn = UUID().uuidString
+        defaults.set(true, forKey: "healthkit.connectionIntent")
+        XCTAssertFalse(HealthKitConnectionIntent.connected(defaults, store: store))
+    }
+
     func testHealthConnectionIntentStaysWithOwnerAcrossSwitch() async {
         signedIn = accountA
         HealthKitConnectionIntent.save(true, defaults, store: store)
