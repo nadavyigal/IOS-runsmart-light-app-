@@ -16,7 +16,7 @@ struct FirstRunActivationSheet: View {
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 22) {
                     HStack(spacing: 14) {
-                        RunSmartLogoMark(size: 76, filled: false, glow: true)
+                        RunSmartLogoMark(size: 76, filled: false)
                         Image(systemName: "figure.run")
                             .font(.system(size: 24, weight: .black))
                             .foregroundStyle(Color.onAccent)

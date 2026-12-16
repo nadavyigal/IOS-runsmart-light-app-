@@ -1,3 +1,12 @@
+# 2026-12-16: CoachRunner Route Pin brand (iOS)
+
+Current Phase: Brand PR open on brand/coachrunner-route-pin, unmerged.
+Active Story: Apply the Route Pin kit to icons, logos, social tags and colour tokens.
+Next Recommended Story: Founder checks the screens, then decides on remaining "RunSmart" copy.
+Blockers: Founder review and merge.
+Last Validation: Simulator build and 35 brand, share and widget tests passed; full suite not run.
+Last Updated: 2026-12-16
+
 # 2026-12-14 · CoachRunner 1.3.1 (60) candidate
 
 Current Phase: Release verification from 26567741. See the build 60 PR for archive and export results.

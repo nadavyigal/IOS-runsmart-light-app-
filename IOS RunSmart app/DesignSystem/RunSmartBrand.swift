@@ -21,92 +21,59 @@ enum RunSmartBrandMode {
     case full
 }
 
+/// Horizontal lockup, colour on light. `size` is the height of its mark area.
+struct RunSmartLockup: View {
+    var size: CGFloat = 46
+
+    var body: some View {
+        // The exported art includes its clear space, so it is taller than `size`.
+        // Never below the 120 pt minimum width.
+        Image("BrandLockup")
+            .resizable()
+            .scaledToFit()
+            .frame(width: max(120, size * 4))
+            .accessibilityLabel(RunSmartBrand.appName)
+    }
+}
+
 struct RunSmartWordmark: View {
     var mode: RunSmartBrandMode = .full
     var size: CGFloat = 46
-    var glow = false
 
     var body: some View {
-        HStack(spacing: mode == .compact ? 8 : 10) {
-            RunSmartLogoMark(size: size, filled: false, glow: glow)
-
-            if mode != .iconOnly {
-                Text(RunSmartBrand.appName)
-                    .font(.system(size: mode == .compact ? size * 0.38 : size * 0.46, weight: .heavy, design: .rounded))
-                    .italic()
-                    .foregroundStyle(Color.textPrimary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.72)
-            }
+        if mode == .iconOnly {
+            RunSmartLogoMark(size: size)
+                .accessibilityHidden(false)
+                .accessibilityLabel(RunSmartBrand.appName)
+        } else {
+            RunSmartLockup(size: size)
         }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(RunSmartBrand.appName)
     }
 }
 
 struct RunSmartAppBadge: View {
     var mode: RunSmartBrandMode = .compact
     var size: CGFloat = 58
-    var glow = true
 
     var body: some View {
-        HStack(spacing: 10) {
-            RunSmartLogoMark(size: size, filled: false, glow: glow)
-
+        VStack(alignment: .leading, spacing: 2) {
+            RunSmartWordmark(mode: mode, size: size)
             if mode == .full {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(RunSmartBrand.appName)
-                        .font(.headingMD.weight(.heavy))
-                        .italic()
-                    Text(RunSmartBrand.promise.uppercased())
-                        .font(.labelSM)
-                        .foregroundStyle(Color.accentPrimary)
-                }
-                .lineLimit(1)
-                .minimumScaleFactor(0.78)
-            } else if mode == .compact {
-                Text(RunSmartBrand.appName)
-                    .font(.headingMD.weight(.heavy))
-                    .italic()
+                Text(RunSmartBrand.promise.uppercased())
+                    .font(.labelSM)
+                    .foregroundStyle(Color.accentPrimary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.78)
             }
         }
-        .foregroundStyle(Color.textPrimary)
-        .padding(.horizontal, mode == .iconOnly ? 0 : 14)
-        .padding(.vertical, mode == .iconOnly ? 0 : 10)
-        .background {
-            if mode != .iconOnly {
-                RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .fill(Color.surfaceDeepCard.opacity(0.90))
-                    .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(Color.accentPrimary.opacity(0.22), lineWidth: 1))
-            }
-        }
-        .shadow(color: Color.accentPrimary.opacity(glow ? 0.20 : 0), radius: 18)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(RunSmartBrand.appName)
     }
 }
 
 struct RunSmartLaunchLogo: View {
-    var size: CGFloat = 190
-    var glow = true
-
     var body: some View {
-        // Berry mark on a clear background, the same picture as the system launch screen.
-        ZStack {
-            Circle()
-                .fill(Color.accentLime.opacity(glow ? 0.10 : 0))
-                .blur(radius: 44)
-                .frame(width: size * 0.9, height: size * 0.9)
-
-            Image("LaunchMarkLight")
-                .resizable()
-                .scaledToFit()
-                .frame(width: size, height: size)
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(RunSmartBrand.appName)
+        // Same picture and size as the system launch screen.
+        Image("LaunchMarkLight")
+            .accessibilityLabel(RunSmartBrand.appName)
     }
 }
 
@@ -116,7 +83,7 @@ struct RunSmartBrandHeader: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            RunSmartWordmark(mode: compact ? .compact : .full, size: compact ? 34 : 42, glow: true)
+            RunSmartWordmark(mode: compact ? .compact : .full, size: compact ? 34 : 42)
             Spacer(minLength: 10)
             if let subtitle, !compact {
                 Text(subtitle)
@@ -138,7 +105,7 @@ struct RunSmartLaunchView: View {
             RunSmartBackground(context: .neutral)
 
             VStack(spacing: 26) {
-                RunSmartLaunchLogo(size: 210)
+                RunSmartLaunchLogo()
                     .scaleEffect(animate ? 1 : 0.95)
                     .opacity(animate ? 1 : 0.88)
 

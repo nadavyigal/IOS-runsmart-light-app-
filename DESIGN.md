@@ -25,7 +25,7 @@ Swift files:
 
 | Token | Hex | Use | Contrast |
 |---|---|---|---|
-| Berry | `#D23669` | The mark, logo fills, large brand surfaces. Not for text under 18 pt. | 4.43 on cream |
+| Brand Pink | `#E03068` | The mark, logo fills, large brand surfaces. Not for text under 18 pt. | 4.43 on cream |
 | Berry text | `#C42A5E` | Brand-sheet value for small text | 5.16 on cream |
 | Berry action | `#B3245A` | What the screen boards use for every CTA, label, link and selected state (305 uses) | 5.97 on cream, 6.33 white on it |
 | Berry pressed | `#9C1E4E` | Pressed and hover | |
@@ -33,7 +33,7 @@ Swift files:
 | Cream | `#FFF7F0` | App background | |
 
 Decision taken from the boards: UI uses Berry action `#B3245A` for text and fills,
-because it passes AA at every size. `#D23669` stays for the mark only.
+because it passes AA at every size. Brand Pink `#E03068` is for the mark and large brand surfaces only.
 
 ### Map to Swift (`RunSmartDesignSystem.swift:3-35`)
 
@@ -45,7 +45,7 @@ because it passes AA at every size. `#D23669` stays for the mark only.
 | `surfaceDeepCard` | `#030504` | `#FFFFFF` | used by `RunSmartBrand.card`; same as card |
 | `surfaceGreenBlack` | `#040E09` | `#F4ECEF` | used by `RunSmartBrand.secondaryCard` |
 | `accentPrimary` | `#CCFF00` | `#B3245A` | CTA fill, section labels, selected tab, links |
-| `accentLime` | `#BFFF00` | `#D23669` | brand berry, logo gradients only |
+| `accentLime` | `#BFFF00` | `#E03068` | Brand Pink, large brand surfaces only |
 | `accentEnergy` | `#FB923C` | `#FB923C` (keep) | tempo and interval tiles, chip tint |
 | `accentRecovery` | `#60A5FA` | `#60A5FA` (keep) | strength tile, coach (Dana) identity tint |
 | `accentHeart` | `#FB7185` | `#F05252` | pain and danger tint (`rgba(240,82,82,0.16)`) |

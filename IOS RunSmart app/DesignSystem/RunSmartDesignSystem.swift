@@ -19,7 +19,13 @@ extension Color {
     static let surfaceGreenBlack = Color(rgbHex: 0xF4ECEF)
 
     static let accentPrimary = Color(rgbHex: 0xB3245A) // berry action
-    static let accentLime = Color(rgbHex: 0xD23669) // brand berry, mark and logo only
+    static let accentLime = brandPink // large brand surfaces only, never small text
+
+    // CoachRunner brand kit.
+    static let brandPink = Color(rgbHex: 0xE03068)
+    static let brandNavy = Color(rgbHex: 0x14183A)
+    static let brandDark = Color(rgbHex: 0x0E1026)
+    static let brandLight = Color(rgbHex: 0xFFF5F8)
     static let accentEnergy = Color(rgbHex: 0xFB923C)
     static let accentRecovery = Color(rgbHex: 0x60A5FA)
     static let accentHeart = Color(rgbHex: 0xF05252)
@@ -129,41 +135,23 @@ struct RunSmartBackground: View {
     }
 }
 
+/// The Route Pin mark. `filled` shows it on its pink tile, otherwise it stands alone.
+/// Brand rules: no recolouring, shadows or outlines. Standalone needs 32 pt, the tile 29 pt.
 struct RunSmartLogoMark: View {
     var size: CGFloat = 34
     var filled = true
-    var glow = true
 
     var body: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: size * 0.30, style: .continuous)
-                .fill(
-                    filled
-                    ? LinearGradient(colors: [Color.accentLime, Color.accentPrimary], startPoint: .topLeading, endPoint: .bottomTrailing)
-                    : LinearGradient(colors: [Color.surfaceCard, Color.accentPrimarySoft], startPoint: .topLeading, endPoint: .bottomTrailing)
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: size * 0.30, style: .continuous)
-                        .stroke(Color.accentPrimary.opacity(filled ? 0 : 0.45), lineWidth: max(1, size * 0.045))
-                )
-
-            Text("CR")
-                .font(.system(size: size * 0.37, weight: .black, design: .rounded))
-                .italic()
-                .foregroundStyle(filled ? Color.onAccent : Color.accentPrimary)
-                .offset(x: size * 0.01, y: -size * 0.02)
-
-            Capsule(style: .continuous)
-                .fill(filled ? Color.onAccent.opacity(0.9) : Color.accentPrimary)
-                .frame(width: size * 0.50, height: max(2, size * 0.065))
-                .rotationEffect(.degrees(-24))
-                .offset(x: size * 0.10, y: size * 0.24)
-        }
-        .frame(width: size, height: size)
-        .shadow(color: Color.accentPrimary.opacity(glow ? 0.18 : 0), radius: size * 0.24, y: size * 0.08)
+        Image(filled ? "BrandTile" : "BrandMark")
+            .resizable()
+            .scaledToFit()
+            .frame(width: size, height: size)
+            .clipShape(RoundedRectangle(cornerRadius: filled ? size * 0.22 : 0, style: .continuous))
+            .accessibilityHidden(true)
     }
 }
 
+/// A small status glyph for rows and lists. Not the logo, so it may take status tints.
 struct RunSmartIconMark: View {
     var size: CGFloat = 34
     var tint: Color = .accentPrimary
@@ -174,16 +162,12 @@ struct RunSmartIconMark: View {
             Circle()
                 .fill(selected ? tint : Color.surfaceCard)
                 .overlay(Circle().stroke(tint.opacity(selected ? 0 : 0.45), lineWidth: 1))
-            Text("CR")
-                .font(.system(size: size * 0.28, weight: .black, design: .rounded))
+            Image(systemName: "figure.run")
+                .font(.system(size: size * 0.48, weight: .bold))
                 .foregroundStyle(selected ? Color.onAccent : tint)
-            Capsule(style: .continuous)
-                .fill(selected ? Color.onAccent.opacity(0.9) : tint)
-                .frame(width: size * 0.34, height: max(2, size * 0.055))
-                .rotationEffect(.degrees(-24))
-                .offset(x: size * 0.05, y: size * 0.18)
         }
         .frame(width: size, height: size)
+        .accessibilityHidden(true)
     }
 }
 
@@ -196,7 +180,7 @@ struct RunSmartTopBar: View {
     var body: some View {
         HStack(spacing: 12) {
             if showBrand {
-                RunSmartWordmark(mode: .compact, size: 36, glow: true)
+                RunSmartWordmark(mode: .compact, size: 36)
             } else if let title {
                 Text(title)
                     .font(.displayMD)
@@ -519,23 +503,11 @@ struct CoachAvatar: View {
 
     var body: some View {
         ZStack(alignment: .bottomTrailing) {
-            Circle()
-                .fill(
-                    LinearGradient(colors: [Color.surfaceCard, Color.accentPrimarySoft], startPoint: .topLeading, endPoint: .bottomTrailing)
-                )
-                .overlay(
-                    RunSmartLogoMark(size: size * 0.62, filled: false)
-                )
-                .overlay(
-                    Circle()
-                        .trim(from: 0.08, to: 0.9)
-                        .stroke(
-                            AngularGradient(colors: [Color.accentEnergy, Color.accentPrimary, Color.accentSuccess], center: .center),
-                            style: StrokeStyle(lineWidth: max(2, size * 0.035), lineCap: .round)
-                        )
-                        .rotationEffect(.degrees(-72))
-                )
+            Image("BrandAvatar")
+                .resizable()
+                .scaledToFit()
                 .frame(width: size, height: size)
+                .clipShape(Circle())
 
             if showBolt {
                 RunSmartIconMark(size: max(24, size * 0.28), tint: .accentPrimary, selected: true)
@@ -622,7 +594,7 @@ struct RunSmartHeader: View {
     var body: some View {
         HStack {
             if showLogo {
-                RunSmartWordmark(mode: .compact, size: 36, glow: true)
+                RunSmartWordmark(mode: .compact, size: 36)
             }
             if let title {
                 Text(title)

@@ -102,7 +102,7 @@ struct ProgressShareCard: View {
                 HStack {
                     SectionLabel(title: payload.kind.rawValue)
                     Spacer()
-                    RunSmartLogoMark(size: 28, filled: false, glow: false)
+                    RunSmartLogoMark(size: 32)
                 }
 
                 VStack(alignment: .leading, spacing: 4) {

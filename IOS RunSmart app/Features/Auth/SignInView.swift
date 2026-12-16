@@ -95,19 +95,11 @@ struct SignInView: View {
 
                 VStack(spacing: 28) {
                     VStack(spacing: 16) {
-                        ZStack {
-                            Circle()
-                                .fill(Color.lime.opacity(0.15))
-                                .frame(width: 100, height: 100)
-                                .shadow(color: Color.lime.opacity(0.5), radius: 28)
-                            Image(systemName: "bolt.fill")
-                                .font(.system(size: 46, weight: .black))
-                                .foregroundStyle(Color.lime)
-                        }
-
-                        Text("CoachRunner")
-                            .font(.system(size: 38, weight: .black, design: .rounded))
-                            .foregroundStyle(Color.textPrimary)
+                        Image("BrandLockupStacked")
+                            .resizable()
+                            .scaledToFit()
+                            .frame(width: 200)
+                            .accessibilityLabel("CoachRunner")
 
                         Text("Personal coaching before and after runs.\nSmart reports. Adaptive plan guidance.")
                             .font(.subheadline)

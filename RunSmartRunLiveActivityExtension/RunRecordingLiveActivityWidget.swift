@@ -13,8 +13,8 @@ private typealias LAState = RunRecordingLiveActivityAttributes.ContentState
 private typealias LAPhase = RunRecordingLiveActivityAttributes.Phase
 
 private enum LAColor {
-    /// Brand berry #D23669, matching the light redesign (release hand test 2026-12-04).
-    static let berry = Color(red: 0.824, green: 0.212, blue: 0.412)
+    /// CoachRunner Brand Pink #E03068.
+    static let berry = Color(red: 0.878, green: 0.188, blue: 0.408)
     static let orange = Color(red: 0.984, green: 0.573, blue: 0.235)
     static let green = Color(red: 0.176, green: 0.863, blue: 0.510)
     static let blue = Color(red: 0.376, green: 0.647, blue: 0.980)
