@@ -1,3 +1,12 @@
+# 2026-12-16: CoachRunner brand verification (iOS)
+
+Current Phase: Brand PR #335 open, unmerged.
+Active Story: Full local test run, leftover RunSmart text and visual checks.
+Next Recommended Story: Founder checks screenshots, merges, and ships the icon in the version after 1.3.1.
+Blockers: Founder yes; CI macOS runner queue.
+Last Validation: Full local suite 1,958 passed, 0 failed, 52 skipped; simulator screens checked.
+Last Updated: 2026-12-16
+
 # 2026-12-16: CoachRunner Route Pin brand (iOS)
 
 Current Phase: Brand PR open on brand/coachrunner-route-pin, unmerged.
