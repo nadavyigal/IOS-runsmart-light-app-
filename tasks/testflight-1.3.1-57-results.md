@@ -11,7 +11,7 @@ The live release is CoachRunner 1.3.1, released Dec 14. The submission record sh
 | Three workout titles with wrong distance | Pass (build 60) | Fixed in `2285f96`, unit tests, device check 4 |
 | Run history on the second iPhone | Pass (build 60) | Device check 1 |
 | Apple Health export of a new outdoor run | Pass (build 60) | Device check 5 |
-| (a) "Nadav published your plan" on the athlete phone | Not run | One server send logged Dec 11; handset never confirmed |
+| (a) "Nadav published your plan" on the athlete phone | Pass | Founder saw it on Dec 16 (founder report, no screenshot). One server send logged Dec 11 |
 | (b) Dec 12 run in Apple Health on the iPhone 17 | Not run | The build 60 pass used a new recording |
 | (c) Lock screen display, outdoor pause and resume | Not run | Not among the build 60 checks |
 | Club-only broadcast targeting | Not run | Needs a test-only audience and a send |

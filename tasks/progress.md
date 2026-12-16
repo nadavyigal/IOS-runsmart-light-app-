@@ -3,8 +3,8 @@
 Current Phase: CoachRunner 1.3.1 live since Dec 14; build 60 per submission record.
 Active Story: Close leftover phone checks; status table in tasks/testflight-1.3.1-57-results.md.
 Next Recommended Story: Founder checks the Dec 12 run in Apple Health, then lock screen and pause/resume.
-Blockers: Notification, club broadcast and two-athlete checks need a publish or send the founder approves.
-Last Validation: Notes reviewed on Dec 16; no device checks run that day.
+Blockers: Club broadcast and two-athlete checks need a send the founder approves.
+Last Validation: Founder confirmed the plan notification on the athlete phone, Dec 16.
 Last Updated: 2026-12-16
 
 # 2026-12-14 · CoachRunner 1.3.1 (60) candidate
