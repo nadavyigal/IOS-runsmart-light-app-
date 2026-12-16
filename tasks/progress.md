@@ -1,3 +1,12 @@
+# 2026-12-16 · Open phone checks after 1.3.1 release
+
+Current Phase: CoachRunner 1.3.1 live since Dec 14; build 60 per submission record.
+Active Story: Close leftover phone checks; status table in tasks/testflight-1.3.1-57-results.md.
+Next Recommended Story: Founder checks the Dec 12 run in Apple Health, then lock screen and pause/resume.
+Blockers: Notification, club broadcast and two-athlete checks need a publish or send the founder approves.
+Last Validation: Notes reviewed on Dec 16; no device checks run that day.
+Last Updated: 2026-12-16
+
 # 2026-12-14 · CoachRunner 1.3.1 (60) candidate
 
 Current Phase: Release verification from 26567741. See the build 60 PR for archive and export results.
@@ -33,6 +42,28 @@ Next Recommended Story: Independent review of the follow-up PR.
 Blockers: Review of the follow-up head is pending.
 Last Validation: Full iOS suite on iPhone Air with iOS 26.5. 1,939 passed, 52 skipped, 0 failed.
 Last Updated: 2026-12-13
+
+# 2026-12-12 · CoachRunner TestFlight 1.3.1 (57)
+
+The second Cursor session and live data confirm A5 passed at 17:49 Israel time on Dec 11. Do not publish again for the existing test. On iPhone 13 the ten B3 targets matched, but three titles rounded half-kilometers incorrectly. B4 has one server send and no confirmed handset count. B6 initially failed with Health disconnected. Connect opened Health Access for the owner. The iPhone 17 outdoor run saved successfully with a route and matched Garmin to about 0.75% by displayed distance (about 69 m) and 19 seconds of moving time. Local duplicate tests passed. It was absent from the iPhone 13 Report. Verify Health export and the live report on the recording phone, plus lock-screen behavior and pause/resume. A3 club targeting and A4 with two eligible athletes remain unverified. See [the current QA results](testflight-1.3.1-57-results.md) before continuing.
+
+# 2026-12-11: TestFlight 1.3.1 (57) athlete checks
+
+Current Phase: CoachRunner 1.3.1 build 57 TestFlight check on iPhone 13.
+Active Story: Athlete checks B1, B2, B7, and B8 passed. The A4 workout is on the athlete plan. Published-plan B3 and B4 wait for A5.
+Next Recommended Story: A5 stays blocked until the server bug is fixed. Published-plan B3 and B4 wait for A5. No ready-to-submit verdict yet.
+Blockers: A5 is blocked by a server bug that is being fixed. B6 failed because the new run is not in Apple Health while HealthKit is Disconnected.
+Last Validation: The stationary run saved as Afternoon Run, 0.00 km, moving time 1:22:02, source CoachRunner. Report still shows only the 8 Dec run. Apple Health newest workout is 20 Nov at 8:40.
+Last Updated: 2026-12-13
+
+# 2026-12-11: TestFlight 1.3.1 (57) device pass
+
+Current Phase: CoachRunner 1.3.1 build 57 TestFlight check on iPhone 13.
+Active Story: Recorded A1–A5 and B1–B8 in tasks/testflight-1.3.1-57-results.md.
+Next Recommended Story: Sign in as the test athlete and finish B1–B8, including the outdoor run.
+Blockers: Athlete sign-in needs credentials or the iPhone passcode for saved passwords. A4 added the workout for 1 of 2 athletes. A5 publish failed because the athlete was reported as no longer linked.
+Last Validation: Device confirmed CoachRunner 1.3.1 (57). Coach account signed out at the end of the pass; phone left on the email sign-in sheet.
+Last Updated: 2026-12-11
 
 # 2026-12-12: Run history kept per account
 
