@@ -12,7 +12,8 @@ The live release is CoachRunner 1.3.1, released Dec 14. The submission record sh
 | Run history on the second iPhone | Pass (build 60) | Device check 1 |
 | Apple Health export of a new outdoor run | Pass (build 60) | Device check 5 |
 | (a) "Nadav published your plan" on the athlete phone | Pass | Founder saw it on Dec 16 (founder report, no screenshot). One server send logged Dec 11 |
-| (b) Dec 12 run in Apple Health on the iPhone 17 | Not run | The build 60 pass used a new recording |
+| (b) Dec 12 run in Apple Health on the iPhone 17 | Pass | Founder screenshot Dec 16: source CoachRunner, start 8:26:15, duration 52m 58s. Garmin Connect wrote its own copy on Dec 16 (start 8:26:45, 52m 40s). Route map not checked |
+| Report counts the Dec 12 run once, now that Health holds both copies | Not run | First chance to check the live duplicate merge |
 | (c) Lock screen display, outdoor pause and resume | Not run | Not among the build 60 checks |
 | Club-only broadcast targeting | Not run | Needs a test-only audience and a send |
 | Assignment to two eligible athletes | Not run | Needs a second eligible test athlete |
