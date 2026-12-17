@@ -135,6 +135,9 @@ struct CoachLockNoticeModifier: ViewModifier {
     var isActive: () -> Bool
     var openReply: () -> Void
 
+    /// C7.9: the counted goal-change warning and the offline line.
+    @ObservedObject var goalChange: GoalChangeWarningCenter = .shared
+
     @State private var alertText: String?
     @State private var showsPlanBlock = false
 
@@ -162,6 +165,7 @@ struct CoachLockNoticeModifier: ViewModifier {
             ) {
                 Button(CoachLockCopy.ok, role: .cancel) { alertText = nil }
             }
+            .background(goalChangeAlerts)
             .sheet(isPresented: $showsPlanBlock) {
                 CoachPlanLockedBlock(
                     coachName: coachName,
@@ -174,6 +178,43 @@ struct CoachLockNoticeModifier: ViewModifier {
                 .presentationDetents([.medium])
                 .presentationDragIndicator(.visible)
             }
+    }
+}
+
+extension CoachLockNoticeModifier {
+    /// P5 Phase 1 (C7.9 AC 1, AC 3, AC 4) and AC 6. Separate views so each alert owns
+    /// its own presentation.
+    @ViewBuilder
+    var goalChangeAlerts: some View {
+        ZStack {
+            Color.clear
+                .alert(
+                    GoalChangeCopy.title,
+                    isPresented: Binding(
+                        get: { goalChange.pending != nil && isActive() },
+                        set: { if !$0 { goalChange.resolve(false) } }
+                    ),
+                    presenting: goalChange.pending
+                ) { _ in
+                    Button(GoalChangeCopy.cancel, role: .cancel) { goalChange.resolve(false) }
+                    Button(GoalChangeCopy.changeAnyway, role: .destructive) { goalChange.resolve(true) }
+                } message: { request in
+                    Text(request.isGroupPlan
+                         ? GoalChangeCopy.groupBody(coach: coachName)
+                         : GoalChangeCopy.body(coach: coachName, count: request.count))
+                }
+            Color.clear
+                .alert(
+                    GoalChangeCopy.needsConnection,
+                    isPresented: Binding(
+                        get: { goalChange.showsOfflineNotice && isActive() },
+                        set: { if !$0 { goalChange.dismissOfflineNotice() } }
+                    )
+                ) {
+                    Button(CoachLockCopy.ok, role: .cancel) { goalChange.dismissOfflineNotice() }
+                }
+        }
+        .accessibilityHidden(true)
     }
 }
 

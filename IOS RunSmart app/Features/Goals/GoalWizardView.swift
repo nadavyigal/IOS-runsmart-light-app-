@@ -241,7 +241,6 @@ struct GoalWizardView: View {
         profile.goal = selectedGoal.planGoal
         profile.weeklyRunDays = Int(weeklyRuns)
         profile.preferredDays = preferredDays
-        await session.completeOnboarding(profile)
 
         let request = TrainingGoalRequest(
             displayName: profile.displayName,
@@ -256,13 +255,19 @@ struct GoalWizardView: View {
             targetDate: targetDate
         )
 
+        // C7.9: the profile is saved only after the goal change goes through, so Cancel on
+        // the warning, or the offline line, leaves the old goal in place.
         let saved = await services.saveTrainingGoal(request)
+        if saved {
+            await session.completeOnboarding(profile)
+        }
         isSaving = false
         if saved {
             RunSmartHaptics.success()
             dismiss()
-        } else if CoachLockNotices.planLockedRecently() {
+        } else if CoachLockNotices.planLockedRecently() || GoalChangeWarningCenter.shared.handledRecently() {
             // C8.5 AC 7: the coach manages this plan; the P5 block explains, so no error line.
+            // C7.9: Cancel on the counted warning, or the offline line, changed nothing.
             errorMessage = nil
         } else {
             errorMessage = "Could not save your goal. Check your connection and try again."
