@@ -1,3 +1,12 @@
+# 2026-12-17: CoachRunner 1.3.2 (61) candidate
+
+Current Phase: Version bump to 1.3.2 (61) on release/1.3.2-61; ships the Route Pin look.
+Active Story: Full local test run, then PR and founder yes for TestFlight upload.
+Next Recommended Story: Upload to TestFlight, check icon and launch screen on a real iPhone, then App Store Connect rename and screenshots.
+Blockers: Founder yes for upload; App Store Connect name, listing and screenshots are founder-only.
+Last Validation: Simulator build of main checked (onboarding is pink); full suite 2,007 run, 52 skipped, 0 failed.
+Last Updated: 2026-12-17
+
 # 2026-12-16: CoachRunner brand verification (iOS)
 
 Current Phase: Brand PR #335 open, unmerged.

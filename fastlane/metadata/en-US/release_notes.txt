@@ -1,4 +1,5 @@
 RunSmart is now CoachRunner. Your account, plan and run history stay the same.
 
+- New CoachRunner app icon, launch screen and pink look.
 - The CoachRunner name now shows across the app, including the source label on your run reports.
 - Bug fixes and reliability improvements.
