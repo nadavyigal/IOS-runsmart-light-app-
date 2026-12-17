@@ -70,7 +70,7 @@ platform :ios do
       skip_submission: true,
       distribute_external: false,
       notify_external_testers: false,
-      changelog: ENV["TESTFLIGHT_CHANGELOG"] || "New RunSmart native iOS build"
+      changelog: ENV["TESTFLIGHT_CHANGELOG"] || "New CoachRunner iOS build"
     )
   end
 

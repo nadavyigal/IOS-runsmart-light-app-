@@ -184,7 +184,7 @@ struct ProfileTabView: View {
                         .stroke(Color.accentPrimary.opacity(0.42), lineWidth: 3)
                         .frame(width: 122, height: 122)
                         .shadow(color: Color.accentPrimary.opacity(0.45), radius: 24)
-                    RunSmartLogoMark(size: 82, filled: false, glow: true)
+                    RunSmartLogoMark(size: 82, filled: false)
                 }
                 .frame(width: 128)
             }

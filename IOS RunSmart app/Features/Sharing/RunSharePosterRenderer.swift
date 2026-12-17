@@ -203,7 +203,7 @@ enum RunSharePosterRenderer {
     }
 
     static func logoImage() -> UIImage? {
-        let renderer = ImageRenderer(content: RunSmartLogoMark(size: 64, filled: true, glow: false))
+        let renderer = ImageRenderer(content: RunSmartLogoMark(size: 64, filled: true))
         renderer.scale = 2
         return renderer.uiImage
     }

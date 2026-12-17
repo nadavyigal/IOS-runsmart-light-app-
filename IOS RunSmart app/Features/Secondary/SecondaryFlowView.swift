@@ -1675,7 +1675,7 @@ private struct RunReportNextWorkoutCard: View {
                         Task { await save(next) }
                     } label: {
                         HStack {
-                            RunSmartLogoMark(size: 24)
+                            Image(systemName: "figure.run")
                             Text(saveState.buttonTitle(isSaving: isSaving))
                                 .font(.buttonLabel)
                             Spacer()

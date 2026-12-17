@@ -38,7 +38,7 @@ struct CoachFlowView: View {
 
     private var header: some View {
         HStack(spacing: 12) {
-            RunSmartAppBadge(mode: .iconOnly, size: 54, glow: true)
+            RunSmartAppBadge(mode: .iconOnly, size: 54)
             VStack(alignment: .leading, spacing: 3) {
                 Text("CoachRunner Coach")
                     .font(.headingMD)

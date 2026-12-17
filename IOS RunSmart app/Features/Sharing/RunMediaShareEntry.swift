@@ -17,7 +17,7 @@ struct RunMediaShareEntry: View {
                             .foregroundStyle(Color.textPrimary)
                     }
                     Spacer()
-                    RunSmartLogoMark(size: 36, filled: true, glow: false)
+                    RunSmartLogoMark(size: 36, filled: true)
                 }
                 Text("Create a photo or short video of your run. The map hides the first and last 200 m.")
                     .font(.bodyMD)

@@ -126,7 +126,7 @@ struct GoalWizardView: View {
                     .fill(Color.surfaceGreenBlack.opacity(0.82))
                     .frame(width: 94, height: 94)
                     .shadow(color: Color.accentSuccess.opacity(0.32), radius: 34)
-                RunSmartLogoMark(size: 62, filled: false, glow: true)
+                RunSmartLogoMark(size: 62, filled: false)
             }
             .padding(.top, 6)
 
