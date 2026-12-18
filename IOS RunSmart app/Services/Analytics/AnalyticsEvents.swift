@@ -406,10 +406,6 @@ extension Analytics {
                 "duration_s": durationSeconds,
                 "run_type": runType
             ])
-            Task { @MainActor in
-                try? await Task.sleep(nanoseconds: 1_500_000_000)
-                AppStoreReviewPrompt.requestAfterFirstRunIfNeeded()
-            }
         }
     }
 
@@ -422,6 +418,12 @@ extension Analytics {
         guard !defaults.bool(forKey: key) else { return }
 
         let isFirst = !defaults.bool(forKey: completedRunFlagKey)
+        AppStoreReviewPrompt.recordCompletion(
+            defaults: defaults,
+            previousRuns: isFirst ? 0 : defaults.dictionaryRepresentation().keys.filter {
+                $0.hasPrefix(completedRunKeyPrefix)
+            }.count
+        )
         defaults.set(true, forKey: key)
         defaults.set(true, forKey: completedRunFlagKey)
         trackRunCompleted(
@@ -431,6 +433,7 @@ extension Analytics {
             runType: runType ?? run.source.rawValue,
             isFirstRun: isFirst
         )
+        AppStoreReviewPrompt.scheduleAfterRun(defaults: defaults)
     }
 
     static func trackRunAbandoned(durationSeconds: Int, distanceKm: Double) {
