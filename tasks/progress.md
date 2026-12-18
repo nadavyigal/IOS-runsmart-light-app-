@@ -1,3 +1,19 @@
+# 2026-12-18: CoachRunner 1.3.2 (62)
+
+- Cleaned the App Store listing and invite guide. Kept the existing domain, invite links and safety disclaimer.
+- Review requests follow distinct completed runs at milestones 1, 3 and 6, with an active scene, a 30-day cooldown and a quiet period for legacy installs.
+- Release simulator build passed (93 warnings outside the changed files). All 40 targeted tests passed on iPhone 17 Pro, iOS 26.5. All nine metadata files passed the listing checks.
+- Build 61 was verified on device. Build 62 needs a new upload by the founder. PR #336 stays open.
+
+# 2026-12-17: CoachRunner 1.3.2 (61) candidate
+
+Current Phase: Version bump to 1.3.2 (61) on release/1.3.2-61; ships the Route Pin look.
+Active Story: Full local test run, then PR and founder yes for TestFlight upload.
+Next Recommended Story: Upload to TestFlight, check icon and launch screen on a real iPhone, then App Store Connect rename and screenshots.
+Blockers: Founder yes for upload; App Store Connect name, listing and screenshots are founder-only.
+Last Validation: Simulator build of main checked (onboarding is pink); full suite 2,007 run, 52 skipped, 0 failed.
+Last Updated: 2026-12-17
+
 # 2026-12-16: CoachRunner brand verification (iOS)
 
 Current Phase: Brand PR #335 open, unmerged.

@@ -34,7 +34,7 @@ Host this JSON at `https://www.runsmart-ai.com/.well-known/apple-app-site-associ
 
 `https://www.runsmart-ai.com/join/{CODE}` is what opens when the app is not installed.
 
-- Show a control titled **Get RunSmart**.
+- Show a control titled **Get CoachRunner**.
 - On tap, copy `{CODE}` to the clipboard, then open the App Store listing `https://apps.apple.com/app/id6768297840` (`ExternalURLs.appStore`).
 - Do not add a deferred-deep-link SDK. After install and sign-in, the join screen's Paste code control reads the clipboard only when the athlete taps it.
 
@@ -45,4 +45,4 @@ Host this JSON at `https://www.runsmart-ai.com/.well-known/apple-app-site-associ
 3. On a signed-in athlete, tap `https://www.runsmart-ai.com/join/{CODE}`. The app should open on Join a coach with the code filled in, then the consent screen.
 4. Signed out: sign in. The same code should still be on the join screen.
 5. A code that is the wrong shape, unknown, inactive, or looked up while offline lands on Join a coach with an empty field and the hint "Enter your coach's code". Typing a code still works.
-6. Delete the app, tap the link, tap Get RunSmart, install, sign in, and tap Paste code. The field fills from the code or the full link. The app does not read the clipboard by itself.
+6. Delete the app, tap the link, tap Get CoachRunner, install, sign in, and tap Paste code. The field fills from the code or the full link. The app does not read the clipboard by itself.
