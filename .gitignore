@@ -1,5 +1,7 @@
 DerivedData/
 build/
+.track-status.md
+
 env.local
 local.env
 .env
