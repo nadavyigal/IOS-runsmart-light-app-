@@ -35,8 +35,15 @@ start=$(date +%s)
 step "Script tests (python3 -m unittest, scripts/test_*.py)"
 python3 -m unittest discover -s scripts -p 'test_*.py'
 
-step "Migration filenames (scripts/check_migrations.py)"
-python3 scripts/check_migrations.py --dir supabase/migrations
+step "Migration filenames and history (scripts/check_migrations.py)"
+migration_args=(--dir supabase/migrations)
+# Same history check as CI: shipped migrations must not be edited.
+if git rev-parse --verify --quiet origin/main >/dev/null; then
+  migration_args+=(--base origin/main)
+else
+  echo "origin/main not found: skipping the migration history check (CI still runs it)." >&2
+fi
+python3 scripts/check_migrations.py "${migration_args[@]}"
 
 mkdir -p "$BUILD_DIR/check"
 
