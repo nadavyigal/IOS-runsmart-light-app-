@@ -1,3 +1,12 @@
+# 2026-12-19: scripts/check.sh and REVIEW.md (iOS)
+
+Current Phase: Agent guardrails Wave 2: one pre-done check command plus review rules in every product repo.
+Active Story: scripts/check.sh (script tests, migration names, xcodebuild test like CI with xcresult proof; --fast builds only), AGENTS.md pointer, REVIEW.md.
+Next Recommended Story: Wave 3 in a week: Stop hook that runs check.sh, verify skill, sandbox trial.
+Blockers: PR needs one AI review before merge.
+Last Validation: 2026-12-19 check.sh green in 434s cold: 1,958 passed, 0 failed, 52 skipped (iPhone 17 Pro); --fast 173s.
+Last Updated: 2026-12-19
+
 # 2026-12-16: CoachRunner brand verification (iOS)
 
 Current Phase: Brand PR #335 open, unmerged.

@@ -1,5 +1,7 @@
 # AGENTS.md - RunSmart iOS (native SwiftUI)
 
+**Run `scripts/check.sh` before saying done** (`--fast` builds without the simulator run). Review rules: `REVIEW.md`.
+
 > Read tasks/progress.md, tasks/todo.md, and tasks/session-log.md at session start.
 > Update tasks/progress.md before ending any session that changes project state.
 
