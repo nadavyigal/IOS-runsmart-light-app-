@@ -1,3 +1,12 @@
+# 2026-12-20: CoachRunner 1.3.2 (62) ready for review
+
+Current Phase: 1.3.2 (62) on TestFlight; founder says it looks good. PR #336 merged with main, conflict in this file only.
+Active Story: Founder merges PR #336 and submits 1.3.2 (62) for App Review in App Store Connect.
+Next Recommended Story: Physical-device route smoke (record, save, benchmark, re-run, compare) if not already done on build 62.
+Blockers: Merge and App Store Connect submit are founder-only.
+Last Validation: Merge of origin/main is clean apart from this file; CI reruns on push. No new device test this session.
+Last Updated: 2026-12-20
+
 # 2026-12-19: scripts/check.sh and REVIEW.md (iOS)
 
 Current Phase: Agent guardrails Wave 2: one pre-done check command plus review rules in every product repo.
@@ -6,6 +15,22 @@ Next Recommended Story: Wave 3 in a week: Stop hook that runs check.sh, verify s
 Blockers: none. Opus and Sonnet reviewed; migration history check added in a83ec6c.
 Last Validation: 2026-12-19 check.sh green in 434s cold: 1,958 passed, 0 failed, 52 skipped (iPhone 17 Pro); --fast 173s. After fix: --fast 22s, 57 migrations checked against origin/main.
 Last Updated: 2026-12-19
+
+# 2026-12-18: CoachRunner 1.3.2 (62)
+
+- Cleaned the App Store listing and invite guide. Kept the existing domain, invite links and safety disclaimer.
+- Review requests follow distinct completed runs at milestones 1, 3 and 6, with an active scene, a 30-day cooldown and a quiet period for legacy installs.
+- Release simulator build passed (93 warnings outside the changed files). All 40 targeted tests passed on iPhone 17 Pro, iOS 26.5. All nine metadata files passed the listing checks.
+- Build 61 was verified on device. Build 62 needs a new upload by the founder. PR #336 stays open.
+
+# 2026-12-17: CoachRunner 1.3.2 (61) candidate
+
+Current Phase: Version bump to 1.3.2 (61) on release/1.3.2-61; ships the Route Pin look.
+Active Story: Full local test run, then PR and founder yes for TestFlight upload.
+Next Recommended Story: Upload to TestFlight, check icon and launch screen on a real iPhone, then App Store Connect rename and screenshots.
+Blockers: Founder yes for upload; App Store Connect name, listing and screenshots are founder-only.
+Last Validation: Simulator build of main checked (onboarding is pink); full suite 2,007 run, 52 skipped, 0 failed.
+Last Updated: 2026-12-17
 
 # 2026-12-16: CoachRunner brand verification (iOS)
 

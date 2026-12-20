@@ -1,26 +1,21 @@
-RunSmart is now CoachRunner. Same app, same account. Your plan and run history are where you left them.
+CoachRunner is an AI running coach app for iPhone, built for beginner and returning runners. Get daily workout guidance and a plan that adjusts when you miss a run. Record outdoor runs with your iPhone’s GPS and get a plain-language debrief when you finish. No watch required.
 
-CoachRunner gives beginner and returning runners a clear daily answer: what to run today, a plan that adjusts when life gets in the way, and an honest summary after every run.
+WHAT SHOULD I RUN TODAY?
+Open Today to see your workout, why it fits your plan, and a suggested route. Ask the coach about your training and get answers based on your plan and recent runs.
 
-TODAY
-See your next session, why it fits today, and a route suggestion.
+WHAT IF I MISS A RUN?
+Choose the workout you missed and see how your plan can adjust for the rest of the week. Review the changes before you decide.
 
-A PLAN THAT ADAPTS
-Set a goal and get a week-by-week plan. When life gets in the way, the plan adjusts to the runs you actually completed.
+HOW DID MY RUN GO?
+Record your distance, time, pace, and route. Your run report explains how the session went and what to focus on next. Save a route to compare repeat runs with your previous effort, your best, and your average pace.
 
-RECORD WITH GPS
-Track outdoor runs with GPS. Pause and resume, then save the run with its route map.
+RUN WITH YOUR COACH
+If your coach uses Coach Mode, enter their invite code and choose whether to share your runs. Your coach can then see the runs you share.
 
-RUN REPORTS
-Read a plain-language debrief of each run. Save a route once and compare repeat runs with your previous run, your best on that route, your average pace and your trend.
-
-SHARE ON YOUR TERMS
-Share a run as a Story or Feed image or a short route video. Maps stay off until you choose to include them, and route endpoints are trimmed for privacy.
-
-TRAINING CHAT
-Ask about your training and get answers that use your plan and recent runs.
+SHARE A RUN
+Create a Story, a feed image, or a short route video. Maps are off by default. If you include a map, the start and end of your route are trimmed for privacy.
 
 APPLE HEALTH
-With your permission, CoachRunner uses Apple Health data to support training readiness and workout history.
+With your permission, CoachRunner uses Apple Health data for training readiness and workout history.
 
 CoachRunner is built for calm, consistent running. It does not diagnose medical conditions, replace professional medical advice, or guarantee race outcomes. Listen to your body and seek professional guidance if you feel pain, dizziness, chest pain, fainting, or other unusual symptoms.
