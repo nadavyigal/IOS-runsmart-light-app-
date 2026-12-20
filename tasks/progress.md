@@ -1,3 +1,12 @@
+# 2026-12-20 · Store description: share-map claim
+
+Current Phase: 1.3.2 (62) submitted to App Review with a description that says share maps are off by default.
+Active Story: Next-version description says only that an included map has its start and end trimmed; Share Run adds the map automatically.
+Next Recommended Story: Decide whether Share Run should get an opt-in map toggle (spec 2026-10-27 and web privacy policy say off by default).
+Blockers: Editing the in-review 1.3.2 description in App Store Connect is founder-only.
+Last Validation: Script tests 10/10 pass. Metadata text change only; no app code changed, xcodebuild not run.
+Last Updated: 2026-12-20
+
 # 2026-12-20: CoachRunner 1.3.2 (62) ready for review
 
 Current Phase: 1.3.2 (62) on TestFlight; founder says it looks good. PR #336 merged with main, conflict in this file only.

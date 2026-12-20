@@ -13,7 +13,7 @@ RUN WITH YOUR COACH
 If your coach uses Coach Mode, enter their invite code and choose whether to share your runs. Your coach can then see the runs you share.
 
 SHARE A RUN
-Create a Story, a feed image, or a short route video. Maps are off by default. If you include a map, the start and end of your route are trimmed for privacy.
+Create a Story, a feed image, or a short route video. If your run includes a map, the start and end of your route are trimmed for privacy.
 
 APPLE HEALTH
 With your permission, CoachRunner uses Apple Health data for training readiness and workout history.
