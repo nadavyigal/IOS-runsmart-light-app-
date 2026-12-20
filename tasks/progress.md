@@ -1,3 +1,12 @@
+# 2026-12-20: CoachRunner agent work list (Codex, Grok, Muse)
+
+Current Phase: 1.3.2 (62) in App Review; App Store still shows 1.3.1. Social posts held until 1.3.2 is live.
+Active Story: tasks/2026-12-20-agent-worklist.md: founder-only list, 6 Codex, 3 Grok, 4 Muse prompts, PR triage.
+Next Recommended Story: Founder pastes C1, G1 and M1; Claude reviews the output against repo and Muse kit.
+Blockers: App Review approval; founder pastes Muse kit addenda before M1.
+Last Validation: gh pr list both repos, iTunes lookup (1.3.1 live), reel cut 2 at 8c2c772 read. Docs only, no code.
+Last Updated: 2026-12-20
+
 # 2026-12-20: CoachRunner 1.3.2 (62) ready for review
 
 Current Phase: 1.3.2 (62) on TestFlight; founder says it looks good. PR #336 merged with main, conflict in this file only.
