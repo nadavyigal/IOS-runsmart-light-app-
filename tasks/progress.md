@@ -1,3 +1,21 @@
+# 2026-12-20: CoachRunner 1.3.2 (62) ready for review
+
+Current Phase: 1.3.2 (62) on TestFlight; founder says it looks good. PR #336 merged with main, conflict in this file only.
+Active Story: Founder merges PR #336 and submits 1.3.2 (62) for App Review in App Store Connect.
+Next Recommended Story: Physical-device route smoke (record, save, benchmark, re-run, compare) if not already done on build 62.
+Blockers: Merge and App Store Connect submit are founder-only.
+Last Validation: Merge of origin/main is clean apart from this file; CI reruns on push. No new device test this session.
+Last Updated: 2026-12-20
+
+# 2026-12-19: scripts/check.sh and REVIEW.md (iOS)
+
+Current Phase: Agent guardrails Wave 2: one pre-done check command plus review rules in every product repo.
+Active Story: scripts/check.sh (script tests, migration names, xcodebuild test like CI with xcresult proof; --fast builds only), AGENTS.md pointer, REVIEW.md.
+Next Recommended Story: Wave 3 in a week: Stop hook that runs check.sh, verify skill, sandbox trial.
+Blockers: none. Opus and Sonnet reviewed; migration history check added in a83ec6c.
+Last Validation: 2026-12-19 check.sh green in 434s cold: 1,958 passed, 0 failed, 52 skipped (iPhone 17 Pro); --fast 173s. After fix: --fast 22s, 57 migrations checked against origin/main.
+Last Updated: 2026-12-19
+
 # 2026-12-18: CoachRunner 1.3.2 (62)
 
 - Cleaned the App Store listing and invite guide. Kept the existing domain, invite links and safety disclaimer.
