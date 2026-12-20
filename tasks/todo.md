@@ -1,3 +1,9 @@
+# Next release 1.3.3: must-include, set 2026-12-20
+
+- [ ] Store description: ship the corrected SHARE A RUN line from PR #338 ("If your run includes a map, the start and end of your route are trimmed for privacy."). 1.3.2 (62) went live with "Maps are off by default", which is not true for Share Run. Founder chose to let 1.3.2 go live and fix it here.
+- [ ] Before submitting 1.3.3, open fastlane/metadata/en-US/description.txt and confirm "off by default" is gone.
+- [ ] Open decision: Share Run map opt-in toggle (off by default) to match the 2026-10-27 share spec and the web privacy policy (v0/app/privacy/page.tsx:97). Founder has not decided.
+
 # CoachRunner 1.3.1 (60), 2026-12-14
 
 - [x] Restore owner-only server history with offline fallback and account isolation.
