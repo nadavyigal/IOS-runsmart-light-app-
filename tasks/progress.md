@@ -1,3 +1,12 @@
+# 2026-12-21: CoachRunner 1.3.2 (62) live
+
+Current Phase: 1.3.2 (62) live on the App Store since 2026-12-20 21:17 UTC.
+Active Story: None in progress. Next is the physical-device route smoke on build 62.
+Next Recommended Story: Decide the Share Run map privacy mismatch (#338) before 1.3.3.
+Blockers: Physical-device smoke and the #338 decision are founder-only.
+Last Validation: App Store lookup 2026-12-21 05:55:56 UTC, version 1.3.2, released 2026-12-20T21:17:12Z.
+Last Updated: 2026-12-21
+
 # 2026-12-20: CoachRunner 1.3.2 (62) ready for review
 
 Current Phase: 1.3.2 (62) on TestFlight; founder says it looks good. PR #336 merged with main, conflict in this file only.
