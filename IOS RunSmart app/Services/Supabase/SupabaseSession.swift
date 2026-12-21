@@ -22,6 +22,7 @@ final class SupabaseSession: ObservableObject {
     private let planAdjustmentConfirmationsKey = "runsmart.notifications.planAdjustmentConfirmations"
     private var appleDisplayNameSeed: String?
     private var appleEmailSeed: String?
+    private var cancellables = Set<AnyCancellable>()
 
     init() {
 #if DEBUG
@@ -34,6 +35,16 @@ final class SupabaseSession: ObservableObject {
         if RunCheckpointStore.shared.migrateLegacyCheckpoint(startupOwnerID: supabase.auth.currentUser?.id.uuidString) {
             Self.notifyRunHistoryAccountChanged()
         }
+        // C7.9 AC 3: the old goal was written back after a cancelled re-warn; show it.
+        NotificationCenter.default.publisher(for: .runSmartGoalChangeReverted)
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in
+                Task { @MainActor [weak self] in
+                    guard let self, let userID = self.currentUserID else { return }
+                    await self.loadProfile(userID: userID)
+                }
+            }
+            .store(in: &cancellables)
         Task { await initialize() }
     }
 
