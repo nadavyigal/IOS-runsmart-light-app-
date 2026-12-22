@@ -1042,15 +1042,10 @@ private struct CoachV2GateHooks: View {
                     await flushOutbox()
                 }
             }
-            // C7.2 AC3: every goal-save caller ends in SupabaseRunSmartServices.saveTrainingGoal, which posts
-            // `.generating` only after the goal is saved. One hook covers them all.
-            .onReceive(NotificationCenter.default.publisher(for: .runSmartPlanGenerationStatusDidChange)) { note in
-                guard case .generating? = note.object as? RunSmartPlanGenerationStatus,
-                      !RunSmartDemoMode.isEnabled, gate.state == .on, let userID else { return }
-                // Skip only when the link store has loaded and found no coach. The server checks again.
-                guard !(coachLinks.didAttemptLoad && coachLinks.currentLink == nil) else { return }
-                Task { await CoachV2Outbox.shared.logGoalChange(userID: userID) }
-            }
+            // C7.9 AC 2: a linked athlete's plan replacement goes through
+            // `athlete_replace_training_plan`, which logs the coach's "Changed goal" event
+            // itself. The C7.2 client-side `athlete_log_goal_change` call is gone, so there
+            // is no double event. Items already queued in `CoachV2Outbox` still flush.
             .onChange(of: gate.state) { _, state in
                 Task { await athletes.applyCoachV2(state) }
             }
