@@ -1,3 +1,12 @@
+# 2026-12-23: Route smoke passed on 1.3.2 (62)
+
+Current Phase: 1.3.2 (62) live since 2026-12-20. Physical-device route smoke passed.
+Active Story: None in progress.
+Next Recommended Story: Decide the Share Run map privacy mismatch (#338) before 1.3.3.
+Blockers: The #338 decision is founder-only.
+Last Validation: Founder's 2026-12-20 outdoor run on build 62, checked in Supabase and PostHog. Report: docs/qa/reports/2026-12-20-route-smoke-1.3.2-62.md.
+Last Updated: 2026-12-23
+
 # 2026-12-21: CoachRunner 1.3.2 (62) live
 
 Current Phase: 1.3.2 (62) live on the App Store since 2026-12-20 21:17 UTC.
