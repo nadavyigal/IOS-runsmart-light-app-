@@ -354,6 +354,8 @@ struct CoachTodaySnapshot: Equatable {
     var needCount: Int { rows.count { $0.group.needsYou } }
     var planCount: Int { rows.count { $0.group != .noPlan } }
 
+    /// F24: Today's verdict on one athlete, for the Athletes list. Nil while the runs call failed: nobody can be judged.
+    func row(for athleteID: UUID) -> CoachTodayRow? { runsLoaded ? rows.first { $0.id == athleteID } : nil }
 
     /// Groups that have rows. A group with no rows has no header.
     var groups: [CoachTodayGroup] {

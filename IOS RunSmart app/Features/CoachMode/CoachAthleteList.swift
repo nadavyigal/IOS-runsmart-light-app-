@@ -694,10 +694,12 @@ struct CoachAthleteList: View {
                 CoachClubFilterEmptyCard()
             }
             // P4.3: one card per group (board CoachPlanAthletes).
-            ForEach(CoachRosterSection.groups(visible), id: \.section) { group in
+            // F24: with v2 on, Today decides who needs the coach.
+            let today = model.coachV2 == .on ? model.today : nil
+            ForEach(CoachRosterSection.groups(visible, today: today), id: \.section) { group in
                 CoachRosterGroupCard(
                     section: group.section, rows: group.rows, coachV2: model.coachV2 == .on,
-                    athletesNeedingUpdate: model.athletesNeedingUpdate,
+                    athletesNeedingUpdate: model.athletesNeedingUpdate, today: today,
                     opensDetail: !planSetupUnavailable
                 )
             }

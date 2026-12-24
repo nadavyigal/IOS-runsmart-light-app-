@@ -1,8 +1,8 @@
-# 2026-12-24: Release 1.3.3, coach cards open the right thing (F04)
+# 2026-12-24: Release 1.3.3, both coach lists agree (F24)
 
 Current Phase: 1.3.2 (62) live. Release 1.3.3 (63) is being built on branch release/1.3.3-63.
-Active Story: F04 done: a Pain card opens the athlete page, a New run card opens that run's day.
-Next Recommended Story: Both coach lists agree (F24), then join buttons (F15), then the rest of the 1.3.3 handoff.
+Active Story: F24 done: Athletes uses Today's rule and chip, so both lists name the same people.
+Next Recommended Story: Pin the join buttons (F15), then Plan complete (F05), then the rest of the 1.3.3 handoff.
 Blockers: None.
 Last Validation: CoachTodayTests, CoachRosterTests, CoachSeenStateTests: 82 passed, 0 failed, iOS 26.5. Full suite after F02: 1,974 passed, 0 failed, 52 skipped.
 Last Updated: 2026-12-24
