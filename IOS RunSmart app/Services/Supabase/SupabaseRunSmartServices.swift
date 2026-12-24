@@ -3333,9 +3333,10 @@ extension SupabaseRunSmartServices {
         let effort = fallbackEffort(for: run)
         let planned = upcomingWorkouts.first { Calendar.current.isDate($0.scheduledDate, inSameDayAs: run.startedAt) }
         let nextWorkout = upcomingWorkouts.first { $0.scheduledDate > run.startedAt } ?? upcomingWorkouts.first
+        let shortfall = planned.flatMap { PlannedRunFit.shortfall(run: run, workout: $0) }
         let comparison: String
         if let planned {
-            comparison = "Compared with today's planned \(planned.title), this completed \(String(format: "%.1f", distanceKm)) km run gives the plan real activity data to work from."
+            comparison = shortfall ?? "That covers today's planned \(planned.title)."
         } else {
             comparison = "No planned workout was close enough to mark complete, so this counts as an extra completed run in your recent load."
         }
@@ -3359,7 +3360,8 @@ extension SupabaseRunSmartServices {
                 nextSessionNudge: nextWorkout.map { "Next recommended: \($0.title), \($0.distance)." } ?? "Next recommended: an easy aerobic run or recovery day based on how you feel tomorrow.",
                 keyInsights: [
                     "Benefit: aerobic endurance and weekly consistency.",
-                    planned == nil ? "Plan impact: logged as extra training load." : "Plan impact: compared against today's planned workout.",
+                    planned == nil ? "Plan impact: logged as extra training load."
+                        : shortfall == nil ? "Plan impact: planned run done." : "Plan impact: partly done.",
                     nextWorkout.map { "Next: \($0.title)." } ?? "Next: keep effort easy unless recovery is strong."
                 ],
                 pacing: "Average pace: \(pace)/km.",

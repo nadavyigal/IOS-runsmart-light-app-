@@ -692,7 +692,7 @@ private struct ShortActivityNotice: View {
     }
 }
 
-private struct PostActivityPlanCard: View {
+struct PostActivityPlanCard: View {
     @Environment(\.runSmartServices) private var services
     var outcome: PostActivityOutcome?
     var isShortActivity = false
@@ -765,14 +765,16 @@ private struct PostActivityPlanCard: View {
         }
     }
 
-    private var statusText: String {
+    private var statusText: String { Self.statusText(outcome: outcome, isShortActivity: isShortActivity) }
+
+    static func statusText(outcome: PostActivityOutcome?, isShortActivity: Bool) -> String {
         if isShortActivity { return "Review" }
-        if outcome?.didCompletePlannedWorkout == true { return "Plan complete" }
-        return "Extra run"
+        guard let outcome, outcome.didCompletePlannedWorkout else { return "Extra run" }
+        return outcome.planShortfall == nil ? "Plan complete" : "Partly done"
     }
 
     private var statusTint: Color {
-        if isShortActivity { return .accentEnergy }
+        if isShortActivity || outcome?.planShortfall != nil { return .accentEnergy }
         return outcome?.didCompletePlannedWorkout == true ? Color.accentSuccess : Color.accentPrimary
     }
 
@@ -782,6 +784,9 @@ private struct PostActivityPlanCard: View {
             return "This short activity is in your history, but CoachRunner will not use it as a meaningful training signal."
         }
         guard let outcome else { return nil }
+        if let shortfall = outcome.planShortfall {
+            return "\(shortfall) No need to make up the rest. Do your next run as planned."
+        }
         if let workout = outcome.completedWorkout {
             return "Matched to \(workout.title) on your training plan and marked complete. Future suggested workouts still wait for your approval."
         }

@@ -1,10 +1,10 @@
-# 2026-12-24: Release 1.3.3, join buttons above the tab bar (F15)
+# 2026-12-24: Release 1.3.3, a short run is partly done (F05)
 
 Current Phase: 1.3.2 (62) live. Release 1.3.3 (63) is being built on branch release/1.3.3-63.
-Active Story: F15 done: Share and Not now stay above the tab bar, with one line on what the runner gets.
-Next Recommended Story: Partly done instead of Plan complete (F05), then F06 and the rest of the 1.3.3 handoff.
+Active Story: F05 done: a run under 80% of the plan says Partly done, with the real numbers and one next step.
+Next Recommended Story: Show every saved run (F06), then F11 and the rest of docs/plans/2026-12-24-release-1.3.3-handoff.md.
 Blockers: None.
-Last Validation: Join, consent and group plan suites: 69 passed, 0 failed, iOS 26.5. Full suite after F02: 1,974 passed, 0 failed, 52 skipped.
+Last Validation: PlannedRunFitTests with eight neighbour suites: 132 passed, 0 failed, iOS 26.5. Full suite after F02: 1,974 passed, 0 failed, 52 skipped.
 Last Updated: 2026-12-24
 
 # 2026-12-24: Release 1.3.3 branch started
