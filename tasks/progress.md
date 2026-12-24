@@ -1,3 +1,12 @@
+# 2026-12-24: Share Run map switch, off by default
+
+Current Phase: 1.3.2 (62) live. Share Run map switch built for 1.3.3, PR open.
+Active Story: Share Run shows no map until "Include route map" is on; first and last 200 m stay trimmed.
+Next Recommended Story: Merge the switch, then ship it in 1.3.3 so the live store text is true.
+Blockers: None. This replaces #338; the store description needs no change.
+Last Validation: Full suite on iOS 26.5, two simulators: 1,967 passed, 0 failed, 52 skipped. Script tests 10/10.
+Last Updated: 2026-12-24
+
 # 2026-12-23: Route smoke passed on 1.3.2 (62)
 
 Current Phase: 1.3.2 (62) live since 2026-12-20. Physical-device route smoke passed.
