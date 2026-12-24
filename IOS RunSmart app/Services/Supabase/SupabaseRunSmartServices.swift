@@ -130,6 +130,9 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
         return session
     }
 
+    /// The server answers again after a launch without it.
+    func forgetCachedPlan() { planRepo.invalidateActivePlanCache() }
+
     // MARK: TodayProviding
 
     func todayRecommendation() async -> TodayRecommendation {
@@ -138,12 +141,14 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
                 return TodayRecommendation.placeholder
             }
 
-            async let profileTask = fetchProfile(userID: userID)
-            async let metricsTask = latestGarminMetrics(userID: userID)
-            async let streakTask = fetchStreak(userID: userID)
+            // While offline each request can hang for a minute, so none is made.
+            let isOffline = RunSmartConnection.isOffline
+            async let profileTask = isOffline ? nil : fetchProfile(userID: userID)
+            async let metricsTask = isOffline ? nil : latestGarminMetrics(userID: userID)
+            async let streakTask = isOffline ? nil : fetchStreakDays(userID: userID)
 
-            let (dbProfile, metrics, streak) = await (profileTask, metricsTask, streakTask)
-            guard dbProfile != nil else { return TodayRecommendation.placeholder }
+            let (dbProfile, metrics, streakDays) = await (profileTask, metricsTask, streakTask)
+            guard dbProfile != nil || store.loadFinishedSetup(for: userID) != nil else { return TodayRecommendation.placeholder }
 
             let activePlan = await planRepo.activePlan(authUserID: userID)
             let todayWorkout = activePlan?.uncompletedTodayWorkout ?? activePlan?.nextActionableWorkout
@@ -154,14 +159,13 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
                 health: store.loadHealthKitDailySnapshot()
             )
 
-            let coachMessage = await latestCoachMessage(profileID: userID)
-                ?? "Ready for your next run. Let's make today count."
+            let savedMessage = isOffline ? nil : await latestCoachMessage(profileID: userID)
+            let coachMessage = savedMessage ?? "Ready for your next run. Let's make today count."
 
             let weeklyDone = String(format: "%.1f", Double(activePlan?.completedKmThisWeek ?? 0.0))
             let weeklyTotal = String(format: "%.1f", Double(activePlan?.totalKmThisWeek ?? 0.0))
             let weekGoalKm = activePlan?.totalKmThisWeek
             Task { @MainActor in RunSmartWidgetSnapshotWriter.shared.recordWeekGoal(kilometers: weekGoalKm) }
-            let streakDays = streak?.currentStreak ?? 0
             let healthSnapshot = store.loadHealthKitDailySnapshot()
             let sleepHours = metrics?.sleepDurationS.map {
                 let totalSeconds = Int($0)
@@ -210,7 +214,7 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
                 elevation: "--",
                 coachMessage: coachMessage,
                 weeklyProgress: "\(weeklyDone) / \(weeklyTotal) km",
-                streak: "\(streakDays) days",
+                streak: TrainingMetrics.streakText(days: streakDays),
                 recovery: sleepHours,
                 hrv: hrvLabel,
                 rationale: generatedRationale,
@@ -261,7 +265,7 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
     /// without the cache and treats any failure as unknown.
     func isActivePlanConfirmedMissing() async -> Bool {
         return await store.withAccountPinned {
-            guard let userID = currentUserID else { return false }
+            guard let userID = currentUserID, !RunSmartConnection.isOffline else { return false }
             return await planRepo.activePlanPresence(authUserID: userID) == false
         }
     }
@@ -420,6 +424,7 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
                     startDate: request.planStartDate ?? Date()
                 )
                 if persistFailure == nil {
+                    planRepo.forgetSavedPlan(authUserID: userID)
                     await refreshAppleWorkoutExports()
                     Analytics.trackPlanGenerated(
                         planType: request.goal,
@@ -694,12 +699,14 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
 
     func runnerProfile() async -> RunnerProfile {
         return await store.withAccountPinned {
-            guard let userID = currentUserID,
-                  let profile = await fetchProfile(userID: userID) else {
-                return RunnerProfile(name: "Runner", goal: "--", streak: "--", level: "--", totalRuns: 0, totalDistance: 0, totalTime: "--")
-            }
+            let none = RunnerProfile(name: "Runner", goal: "--", streak: "--", level: "--", totalRuns: 0, totalDistance: 0, totalTime: "--")
+            guard let userID = currentUserID else { return none }
+            let isOffline = RunSmartConnection.isOffline
+            let profile = isOffline ? nil : await fetchProfile(userID: userID)
+            let saved = store.loadFinishedSetup(for: userID)
+            guard let goal = profile?.goal ?? saved?.goal, let experience = profile?.experience ?? saved?.experience else { return none }
 
-            async let streakTask = fetchStreak(userID: userID)
+            async let streakTask = isOffline ? nil : fetchStreakDays(userID: userID)
             async let runsTask = recentRuns(limit: 250)
             let (streak, runs) = await (streakTask, runsTask)
 
@@ -709,10 +716,10 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
             let totalTime = formatTotalTime(seconds: totalSeconds)
 
             return RunnerProfile(
-                name: RunnerName.label(profile.name),
-                goal: profile.goal.capitalized,
-                streak: "\(streak?.currentStreak ?? 0) day streak",
-                level: profile.experience.capitalized,
+                name: RunnerName.label(profile?.name ?? saved?.displayName),
+                goal: goal.capitalized,
+                streak: streak.map { "\($0) day streak" } ?? "--",
+                level: experience.capitalized,
                 totalRuns: totalRuns,
                 totalDistance: Int(totalMeters / 1000),
                 totalTime: totalTime
@@ -1479,7 +1486,7 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
                             loadWorkouts: {
                                 guard self.currentUserID == userID else { return nil }
                                 self.planRepo.invalidateActivePlanCache(authUserID: userID)
-                                guard let plan = await self.planRepo.activePlan(authUserID: userID),
+                                guard let plan = await self.planRepo.activePlan(authUserID: userID, acceptsSavedCopy: false),
                                       self.currentUserID == userID else { return nil }
                                 return plan.workouts.map { $0.toWorkoutSummary() }
                             },
@@ -2250,6 +2257,8 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
     func shouldPresentManualMorningCheckin() async -> Bool {
         return await store.withAccountPinned {
             guard let userID = currentUserID else { return true }
+            // Unknown while offline: asking twice in a day is worse than not asking.
+            guard !RunSmartConnection.isOffline else { return false }
             if await hasMorningCheckinToday(userID: userID) { return false }
 
             let connection = await fetchGarminConnection(userID: userID)
@@ -2688,7 +2697,8 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
         } catch { return nil }
     }
 
-    private func fetchStreak(userID: UUID) async -> DBUserStreak? {
+    /// Nil when the read failed; 0 when the runner has no streak.
+    private func fetchStreakDays(userID: UUID) async -> Int? {
         do {
             let rows: [DBUserStreak] = try await supabase
                 .from("user_streaks")
@@ -2697,7 +2707,7 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
                 .limit(1)
                 .execute()
                 .value
-            return rows.first
+            return rows.first?.currentStreak ?? 0
         } catch { return nil }
     }
 

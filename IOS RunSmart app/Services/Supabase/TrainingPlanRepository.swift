@@ -4,7 +4,7 @@ import SwiftUI
 
 // MARK: - Active plan bundle
 
-struct ActivePlan {
+struct ActivePlan: Codable {
     let plan: DBPlan
     let workouts: [DBWorkout]
 
@@ -158,7 +158,7 @@ extension ISO8601DateFormatter {
 
 final class TrainingPlanRepository {
     private let supabase = SupabaseManager.client
-    private var activePlanCache: [UUID: (plan: ActivePlan?, expiry: Date)] = [:]
+    private var activePlanCache: [UUID: (plan: ActivePlan?, expiry: Date, isSavedCopy: Bool)] = [:]
     private static let activePlanCacheTTL: TimeInterval = 30
     private static let profileDateFormatter: ISO8601DateFormatter = {
         let formatter = ISO8601DateFormatter()
@@ -201,19 +201,79 @@ final class TrainingPlanRepository {
         }
     }
 
-    func activePlan(authUserID: UUID) async -> ActivePlan? {
-        if let cached = activePlanCache[authUserID], Date() < cached.expiry {
+    /// The active plan, or the copy this phone saved when the server does not answer.
+    /// Work that must know the server's plan now, or try again later, passes `acceptsSavedCopy: false`.
+    func activePlan(authUserID: UUID, acceptsSavedCopy: Bool = true) async -> ActivePlan? {
+        if let cached = activePlanCache[authUserID], Date() < cached.expiry, acceptsSavedCopy || !cached.isSavedCopy {
             return cached.plan
         }
 
-        let resolved = await resolveActivePlan(authUserID: authUserID)
-        activePlanCache[authUserID] = (resolved, Date().addingTimeInterval(Self.activePlanCacheTTL))
+        let store = RunSmartLocalStore.shared
+        guard acceptsSavedCopy else {
+            guard let fetched = await resolveActivePlan(authUserID: authUserID) else { return nil }
+            store.saveActivePlan(fetched, for: authUserID)
+            remember(fetched, authUserID: authUserID, isSavedCopy: false)
+            return fetched
+        }
+        var isFromServer = false
+        let resolved = await Self.planUsingSavedCopy(
+            authUserID: authUserID, isOffline: RunSmartConnection.isOffline, store: store,
+            fetch: {
+                let fetched = await self.resolveActivePlan(authUserID: authUserID)
+                isFromServer = fetched != nil
+                return fetched
+            },
+            presence: { await self.activePlanPresence(authUserID: authUserID) }
+        )
+        remember(resolved, authUserID: authUserID, isSavedCopy: resolved != nil && !isFromServer)
+        return resolved
+    }
+
+    /// Offline: the saved plan, without a request. A failed read also gives the saved plan, unless
+    /// the server confirms this account has no active plan.
+    static func planUsingSavedCopy(
+        authUserID: UUID,
+        isOffline: Bool,
+        store: RunSmartLocalStore,
+        fetch: () async -> ActivePlan?,
+        presence: () async -> Bool?
+    ) async -> ActivePlan? {
+        if isOffline { return store.loadActivePlan(for: authUserID) }
+        if let fetched = await fetch() {
+            store.saveActivePlan(fetched, for: authUserID)
+            return fetched
+        }
+        guard store.loadActivePlan(for: authUserID) != nil else { return nil }
+        if await presence() == false {
+            store.clearActivePlan(for: authUserID)
+            return nil
+        }
+        return store.loadActivePlan(for: authUserID)
+    }
+
+    /// The saved plan's workouts in a date range. Empty when `planID` is not the saved plan.
+    static func savedWorkouts(planID: UUID, authUserID: UUID, from startDate: Date, to endDate: Date, store: RunSmartLocalStore) -> [DBWorkout] {
+        guard let saved = store.loadActivePlan(for: authUserID), saved.plan.id == planID else { return [] }
+        let start = ISO8601DateFormatter.shortDate.string(from: startDate)
+        let end = ISO8601DateFormatter.shortDate.string(from: endDate)
+        return saved.workouts
+            .filter { $0.scheduledDate >= start && $0.scheduledDate <= end }
+            .sorted { $0.scheduledDate < $1.scheduledDate }
+    }
+
+    /// A new plan was stored: a failed read must not bring the old one back.
+    func forgetSavedPlan(authUserID: UUID) {
+        invalidateActivePlanCache(authUserID: authUserID)
+        RunSmartLocalStore.shared.clearActivePlan(for: authUserID)
+    }
+
+    private func remember(_ resolved: ActivePlan?, authUserID: UUID, isSavedCopy: Bool) {
+        activePlanCache[authUserID] = (resolved, Date().addingTimeInterval(Self.activePlanCacheTTL), isSavedCopy)
         // C8.5 AC 1: AI requests carry the locked ids (linked athletes only; solo stays `.solo`).
         CoachContextSource.shared.replaceLockedWorkouts(
             resolved?.workouts.filter(\.locked).map(\.id) ?? [],
             ownerID: authUserID
         )
-        return resolved
     }
 
     private func resolveActivePlan(authUserID: UUID) async -> ActivePlan? {
@@ -411,10 +471,14 @@ final class TrainingPlanRepository {
     }
     func planWorkouts(authUserID: UUID, from startDate: Date, to endDate: Date) async -> [DBWorkout] {
         guard let plan = await activePlan(authUserID: authUserID) else { return [] }
-        return await workouts(planID: plan.plan.id, from: startDate, to: endDate)
+        return await workouts(planID: plan.plan.id, authUserID: authUserID, from: startDate, to: endDate)
     }
 
-    func workouts(planID: UUID, from startDate: Date, to endDate: Date) async -> [DBWorkout] {
+    private func workouts(planID: UUID, authUserID: UUID, from startDate: Date, to endDate: Date) async -> [DBWorkout] {
+        func saved() -> [DBWorkout] {
+            Self.savedWorkouts(planID: planID, authUserID: authUserID, from: startDate, to: endDate, store: .shared)
+        }
+        if RunSmartConnection.isOffline { return saved() }
         do {
             let startStr = ISO8601DateFormatter.shortDate.string(from: startDate)
             let endStr = ISO8601DateFormatter.shortDate.string(from: endDate)
@@ -434,7 +498,7 @@ final class TrainingPlanRepository {
             if !(error is CancellationError) {
                 print("[TrainingPlanRepo] planWorkouts error:", error)
             }
-            return []
+            return saved()
         }
     }
 
@@ -959,7 +1023,7 @@ final class TrainingPlanRepository {
             loadRuns: { await self.unlinkedSyncedRuns(authUserID: authUserID, localRuns: localRuns, isHidden: isHidden) },
             loadWorkouts: {
                 self.invalidateActivePlanCache(authUserID: authUserID)
-                guard let active = await self.activePlan(authUserID: authUserID) else { return nil }
+                guard let active = await self.activePlan(authUserID: authUserID, acceptsSavedCopy: false) else { return nil }
                 return active.workouts.filter { !$0.completed }.map { $0.toWorkoutSummary() }
             },
             loadLinkedRuns: { workouts in
@@ -1122,7 +1186,7 @@ final class TrainingPlanRepository {
     }
 
     func applyFlexWeek(authUserID: UUID, outcome: FlexWeekOutcome) async -> Bool {
-        guard let active = await activePlan(authUserID: authUserID) else {
+        guard let active = await activePlan(authUserID: authUserID, acceptsSavedCopy: false) else {
             print("[TrainingPlanRepo] applyFlexWeek failed: no active plan")
             return false
         }

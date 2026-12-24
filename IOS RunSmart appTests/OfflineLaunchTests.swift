@@ -182,6 +182,51 @@ final class OfflineLaunchTests: XCTestCase {
         XCTAssertFalse(session.openedOffline)
     }
 
+    func testAnotherAccountNeverSeesTheFirstAccountsSetup() async {
+        fake.signedIn = accountA
+        store.saveFinishedSetup(savedSetup(name: "Maya"), for: accountA)
+        let session = makeSession()
+        session.connect()
+        await waitUntil("A opened offline") { session.screen == .main }
+
+        fake.signedIn = accountB
+        session.connect()
+        XCTAssertNotEqual(session.screen, .main)
+        XCTAssertEqual(session.onboardingProfile, .empty)
+        await waitUntil("B has nothing saved") { session.screen == .needsConnection }
+        XCTAssertEqual(session.displayName, "")
+        session.stopConnecting()
+    }
+
+    func testAFailedRetryDoesNotCloseSetup() async {
+        fake.signedIn = accountA
+        fake.restore = { [accountA] in accountA }
+        fake.profile = { _ in nil }
+        let session = makeSession()
+        session.connect()
+        await waitUntil("setup") { session.screen == .onboarding }
+        fake.profile = { _ in throw URLError(.notConnectedToInternet) }
+        session.connect()
+        await waitUntil("offline during setup") { session.isOffline }
+        XCTAssertEqual(session.screen, .onboarding)
+        session.stopConnecting()
+    }
+
+    func testTryAgainKeepsTheCantReachScreenUntilTheServerAnswers() async throws {
+        fake.signedIn = accountA
+        let session = makeSession()
+        session.connect()
+        await waitUntil("asks for a connection") { session.needsConnection }
+        let found = try row()
+        fake.restore = { [accountA] in accountA }
+        fake.profile = { _ in found }
+        session.connect()
+        XCTAssertEqual(session.screen, .needsConnection, "Never sign-in or setup in between")
+        await waitUntil("open") { session.screen == .main }
+        XCTAssertEqual(session.reconnectCount, 1)
+        XCTAssertFalse(session.openedOffline)
+    }
+
     func testServerConfirmedMissingSetupShowsSetupAndForgetsTheSavedOne() async throws {
         fake.signedIn = accountA
         fake.restore = { [accountA] in accountA }

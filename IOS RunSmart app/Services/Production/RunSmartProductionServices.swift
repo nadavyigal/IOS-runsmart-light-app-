@@ -44,6 +44,8 @@ final class RunSmartLocalStore {
         "runsmart.healthkit.dailySnapshot",
         "runsmart.device.statuses",
         "runsmart.weeklySummary",
+        "runsmart.finishedSetup",
+        "runsmart.activePlan",
     ]
     static let signedOutScope = "signed-out"
     /// Pre-1.3.2 history with no known owner. No account reads it and nothing uploads it.
@@ -208,6 +210,34 @@ final class RunSmartLocalStore {
 
     func loadOnboardingProfile() -> OnboardingProfile? {
         load(OnboardingProfile.self, key: "runsmart.onboarding.profile")
+    }
+
+    // MARK: Saved for a launch without a connection
+
+    /// The setup the server confirmed as finished for this account.
+    func saveFinishedSetup(_ profile: OnboardingProfile, for userID: UUID) {
+        performPinned(to: userID.uuidString.lowercased()) { save(profile, key: "runsmart.finishedSetup") }
+    }
+
+    func loadFinishedSetup(for userID: UUID) -> OnboardingProfile? {
+        performPinned(to: userID.uuidString.lowercased()) { load(OnboardingProfile.self, key: "runsmart.finishedSetup") }
+    }
+
+    func clearFinishedSetup(for userID: UUID) {
+        performPinned(to: userID.uuidString.lowercased()) { defaults.removeObject(forKey: storageKey("runsmart.finishedSetup")) }
+    }
+
+    /// The last active plan the server returned for this account.
+    func saveActivePlan(_ plan: ActivePlan, for userID: UUID) {
+        performPinned(to: userID.uuidString.lowercased()) { save(plan, key: "runsmart.activePlan") }
+    }
+
+    func loadActivePlan(for userID: UUID) -> ActivePlan? {
+        performPinned(to: userID.uuidString.lowercased()) { load(ActivePlan.self, key: "runsmart.activePlan") }
+    }
+
+    func clearActivePlan(for userID: UUID) {
+        performPinned(to: userID.uuidString.lowercased()) { defaults.removeObject(forKey: storageKey("runsmart.activePlan")) }
     }
 
     /// Saves a run. A provider copy (Garmin, Health) replaces the stored one, but the fields the runner set on

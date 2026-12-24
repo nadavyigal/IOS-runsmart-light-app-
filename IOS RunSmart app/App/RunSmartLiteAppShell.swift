@@ -300,29 +300,24 @@ struct RunSmartLiteAppShell: View {
                     .onAppear {
                         openGate4ScreenshotDestinationIfNeeded()
                     }
-            } else if session.isLoading {
-                RunSmartLaunchView()
-            } else if !session.isAuthenticated {
-                signedOutContent
-            } else if !session.hasCompletedOnboarding {
-                onboardingContent
             } else {
-                tabbedContent
+                sessionContent
             }
             #else
             if RunSmartDemoMode.isEnabled {
                 tabbedContent
-            } else if session.isLoading {
-                RunSmartLaunchView()
-            } else if !session.isAuthenticated {
-                signedOutContent
-            } else if !session.hasCompletedOnboarding {
-                onboardingContent
             } else {
-                tabbedContent
+                sessionContent
             }
             #endif
 
+            // Its own view for the same reason as the C7.0 hooks below.
+            OfflineLaunchHooks(session: session, isAnalyticsReady: isAnalyticsReady) {
+                refreshCoachState()
+                Task { await coachV2Gate.sync(userID: coachRoleCheckUserID) }
+                Task { await StravaUploadCoordinator.shared.retryPending() }
+                Task { await (services as? SupabaseRunSmartServices)?.retryPendingWorkoutCompletions() }
+            }
             // C7.0 hooks live in their own view so this body's modifier chain stays type-checkable.
             CoachV2GateHooks(gate: coachV2Gate, athletes: coachAthletes, coachLinks: coachLinks, userID: coachRoleCheckUserID)
             // C7.3: effort and note sharing follow the gate, the link and the consent.
@@ -493,17 +488,7 @@ struct RunSmartLiteAppShell: View {
         .onChange(of: scenePhase) { _, phase in
             // Strava: finish uploads that failed or were still processing. Quiet, no UI.
             guard phase == .active, !RunSmartDemoMode.isEnabled else { return }
-            if RunSmartFeatures.coachModeEnabled {
-                Task { await coachMode.refresh(userID: coachRoleCheckUserID) }
-            }
-            if let userID = coachRoleCheckUserID {
-                Task { await athleteFeedback.load() }
-                Task { await athleteBroadcasts.load() }
-                Task {
-                    await coachLinks.refresh(userID: userID)
-                    await (services as? SupabaseRunSmartServices)?.retryCoachRoutes(coachLinks: coachLinks)
-                }
-            }
+            refreshCoachState()
             Task { await StravaUploadCoordinator.shared.retryPending() }
             Task { await (services as? SupabaseRunSmartServices)?.retryPendingWorkoutCompletions() }
         }
@@ -624,6 +609,34 @@ struct RunSmartLiteAppShell: View {
             .presentationDragIndicator(.visible)
             .environmentObject(router)
             .environmentObject(session)
+        }
+    }
+
+    @ViewBuilder
+    private var sessionContent: some View {
+        switch session.screen {
+        case .launch: RunSmartLaunchView()
+        case .needsConnection:
+            ConnectionNeededView(onTryAgain: { session.connect() }, onSignOut: { await session.signOut() })
+        case .signedOut: signedOutContent
+        case .onboarding: onboardingContent
+        case .main: tabbedContent
+        }
+    }
+
+    /// What a foreground and a returned connection both need. The user id is the same then, so
+    /// the tasks keyed on it do not run again.
+    private func refreshCoachState() {
+        if RunSmartFeatures.coachModeEnabled {
+            Task { await coachMode.refresh(userID: coachRoleCheckUserID) }
+        }
+        if let userID = coachRoleCheckUserID {
+            Task { await athleteFeedback.load() }
+            Task { await athleteBroadcasts.load() }
+            Task {
+                await coachLinks.refresh(userID: userID)
+                await (services as? SupabaseRunSmartServices)?.retryCoachRoutes(coachLinks: coachLinks)
+            }
         }
     }
 
@@ -1002,9 +1015,10 @@ struct RunSmartLiteAppShell: View {
         guard !RunSmartDemoMode.isEnabled else { return nil }
         return ActivationFirstFrameScreen.resolved(
             isLaunchOverlayVisible: isShowingLaunch,
-            isLoading: session.isLoading,
+            isLoading: session.screen == .launch,
             isAuthenticated: session.isAuthenticated,
             hasCompletedOnboarding: session.hasCompletedOnboarding,
+            needsConnection: session.needsConnection,
             isGuestJourneyActive: RunSmartFeatureFlags.guestModeEnabled
                 && guestJourney.state.isActive
                 && !isShowingGuestAuthentication
@@ -1013,6 +1027,28 @@ struct RunSmartLiteAppShell: View {
 
     private var activationFirstFrameTrackingKey: String {
         "\(isAnalyticsReady)-\(isShowingLaunch)-\(resolvedActivationFirstFrameScreen?.rawValue ?? "loading")"
+    }
+}
+
+/// F01: records a launch that opened without the server, and refreshes what the shell loads once
+/// per sign-in when the server answers again. Renders nothing.
+private struct OfflineLaunchHooks: View {
+    @ObservedObject var session: SupabaseSession
+    let isAnalyticsReady: Bool
+    let onReconnect: () -> Void
+
+    var body: some View {
+        Color.clear
+            .frame(width: 0, height: 0)
+            .accessibilityHidden(true)
+            .task(id: isAnalyticsReady && session.openedOffline) {
+                guard isAnalyticsReady, session.openedOffline, !RunSmartDemoMode.isEnabled else { return }
+                Analytics.trackLaunchOfflineOpened()
+            }
+            .onChange(of: session.reconnectCount) { _, _ in
+                guard !RunSmartDemoMode.isEnabled else { return }
+                onReconnect()
+            }
     }
 }
 

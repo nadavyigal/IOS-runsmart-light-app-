@@ -1,10 +1,10 @@
-# 2026-12-24: Release 1.3.3, weekly card fixed (F02)
+# 2026-12-24: Release 1.3.3, open with no connection (F01)
 
-Current Phase: 1.3.2 (62) live. Branch release/1.3.3-63 holds the map switch, GPS accuracy fix and F02.
-Active Story: F02 done: the weekly card belongs to one account and rebuilds after each run.
-Next Recommended Story: Offline launch (F01). Design and draft tests are in docs/plans/2026-12-24-release-1.3.3-handoff.md.
-Blockers: None. The founder approved editing the local store file on this branch.
-Last Validation: RunHistoryAccountIsolationTests on F02: 44 passed, 0 failed, iOS 26.5. Full suite before F02: 1,970 passed, 0 failed, 52 skipped.
+Current Phase: 1.3.2 (62) live. Release 1.3.3 (63) is being built on branch release/1.3.3-63.
+Active Story: F01 done: without a connection the app opens from the saved setup and plan, and never shows setup by mistake.
+Next Recommended Story: Coach cards open the right thing (F04), then the rest of docs/plans/2026-12-24-release-1.3.3-handoff.md.
+Blockers: None.
+Last Validation: OfflineLaunchTests and three neighbour suites: 86 passed, 0 failed, iOS 26.5. Full suite after F02: 1,974 passed, 0 failed, 52 skipped.
 Last Updated: 2026-12-24
 
 # 2026-12-24: Release 1.3.3 branch started

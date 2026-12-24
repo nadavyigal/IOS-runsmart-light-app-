@@ -40,6 +40,11 @@ extension Analytics {
         ])
     }
 
+    /// The server did not answer and the app opened from what this phone saved.
+    static func trackLaunchOfflineOpened() {
+        shared.track("launch_offline_opened", properties: [:])
+    }
+
     static func trackPreAuthScreenViewed(_ screen: PreAuthScreen) {
         shared.track("pre_auth_screen_viewed", properties: ["screen": screen.rawValue])
     }

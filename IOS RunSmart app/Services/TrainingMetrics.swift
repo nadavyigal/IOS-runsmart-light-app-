@@ -47,6 +47,11 @@ enum TrainingMetrics {
         return Int(trimmed[match])
     }
 
+    /// "12 days", or "--" when the streak could not be read. Unknown is not zero.
+    static func streakText(days: Int?) -> String {
+        days.map { "\($0) days" } ?? "--"
+    }
+
     /// The one canonical streak rendering.
     static func streakLabel(days: Int) -> String {
         days == 1 ? "1 day streak" : "\(days) day streak"

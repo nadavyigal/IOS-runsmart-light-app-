@@ -34,6 +34,8 @@ struct TodayTabView: View {
     @State private var isStriver = false
     @State private var weeklySummary: WeeklyProgressSummary? = nil
     @State private var pendingLoadTask: Task<Void, Never>?
+    /// The newest load. An older one that answers late, after an offline launch, is dropped.
+    @State private var newestLoad = 0
     /// Opening a coach note's run. Cancelled by a newer Read or by leaving Today.
     @State private var coachNoteOpenTask: Task<Void, Never>?
     // Adaptive Coach: dismissal persists 24h (policy-enforced); shown-event
@@ -300,6 +302,20 @@ struct TodayTabView: View {
     private func loadData() async {
         // P4.2: a coach with no plan of their own sees only athletes here. Nothing to load.
         guard showsOwnRun else { return }
+        newestLoad += 1
+        let load = newestLoad
+        if session.isOffline {
+            // The full load below waits for its slowest request. Show the saved plan first.
+            let rec = await services.todayRecommendation()
+            let week = await services.weeklyPlan()
+            let next = await services.nextWorkouts(limit: 3)
+            let plan = await services.activeTrainingPlan()
+            guard !Task.isCancelled, load == newestLoad else { return }
+            recommendation = rec
+            weekWorkouts = week
+            nextWorkouts = next
+            activePlan = plan
+        }
         async let recommendationTask = services.todayRecommendation()
         async let weekTask = services.weeklyPlan()
         async let nextWorkoutsTask = services.nextWorkouts(limit: 3)
@@ -331,6 +347,7 @@ struct TodayTabView: View {
         let rts = await services.rankedRouteSuggestions(targetDistanceKm: nil)
         let health = await services.todayHealthSummary()
         let missing = plan == nil ? await services.isActivePlanConfirmedMissing() : false
+        guard load == newestLoad else { return }
         recommendation = rec
         routes = rts
         healthSummary = health
@@ -356,7 +373,7 @@ struct TodayTabView: View {
         // Every load: the service returns the saved card until this week's runs change.
         let summary = await services.generateWeeklySummary()
         // A cancelled load returns nil, and a newer one is already on its way.
-        guard !Task.isCancelled else { return }
+        guard !Task.isCancelled, load == newestLoad else { return }
         weeklySummary = summary
     }
 
@@ -391,6 +408,7 @@ struct TodayTabView: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
+                if session.isOffline { OfflineStatusLine() }
             }
             Spacer(minLength: 12)
             AICoachHeaderButton { router.openCoach(context: .today) }
