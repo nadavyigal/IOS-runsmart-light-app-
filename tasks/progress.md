@@ -1,3 +1,12 @@
+# 2026-12-24: Release 1.3.3 branch started
+
+Current Phase: 1.3.2 (62) live. Branch release/1.3.3-63 holds the map switch and GPS accuracy fix.
+Active Story: Audit trust fixes for 1.3.3. Designs settled, no fix code written yet.
+Next Recommended Story: Weekly card per account (F02), then offline launch (F01); see docs/plans/2026-12-24-release-1.3.3-handoff.md.
+Blockers: Bash firewall refuses shell edits under Services/Production; needs the founder's yes.
+Last Validation: check.sh --fast passed 2026-12-24 (build only). Unit tests not run on this branch.
+Last Updated: 2026-12-24
+
 # 2026-12-24: Share Run map switch, off by default
 
 Current Phase: 1.3.2 (62) live. Share Run map switch built for 1.3.3, PR open.
