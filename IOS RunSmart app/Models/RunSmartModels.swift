@@ -1959,6 +1959,20 @@ struct WeeklyProgressSummary: Hashable, Codable {
     }
 }
 
+/// What a saved weekly card was built from. A different value means the card is out of date.
+struct WeeklySummarySignature: Codable, Hashable {
+    let isoWeekKey: String
+    let runCount: Int
+    /// Total distance to 0.1 km, as shown on the card.
+    let distanceTenthsKm: Int
+
+    init(isoWeekKey: String, runs: [RecordedRun]) {
+        self.isoWeekKey = isoWeekKey
+        runCount = runs.count
+        distanceTenthsKm = Int((runs.reduce(0) { $0 + $1.distanceMeters } / 100).rounded())
+    }
+}
+
 struct PostActivityOutcome: Hashable {
     var canonicalRun: RecordedRun
     var report: RunReportDetail?

@@ -1778,13 +1778,6 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
     func generateWeeklySummary() async -> WeeklyProgressSummary? {
         return await store.withAccountPinned {
             let currentKey = WeeklyProgressSummary.currentISOWeekKey()
-            let cacheKey = "runsmart.weekly_summary.\(currentKey)"
-
-            // Return cached summary if it exists for this week
-            if let cached = UserDefaults.standard.data(forKey: cacheKey),
-               let summary = try? JSONDecoder().decode(WeeklyProgressSummary.self, from: cached) {
-                return summary
-            }
 
             // Gather week stats from local store
             let cal = Calendar(identifier: .iso8601)
@@ -1799,6 +1792,10 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
             // Guard: no card if zero runs this week
             guard !weekRuns.isEmpty else { return nil }
 
+            // Saved per account, and only for exactly these runs.
+            let signature = WeeklySummarySignature(isoWeekKey: currentKey, runs: weekRuns)
+            if let saved = store.loadWeeklySummary(signature: signature) { return saved }
+
             let totalDistanceKm = weekRuns.reduce(0.0) { $0 + $1.distanceMeters / 1_000.0 }
 
             // Previous week distance for step-up context
@@ -1809,12 +1806,11 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
 
             // Fetch from AI
             guard let authSession = try? await ownedSession() else {
-                let fallback = WeeklyProgressSummary.fallback(
+                // Not saved: the next load with a session asks for the real one.
+                return WeeklyProgressSummary.fallback(
                     runsCompleted: weekRuns.count,
                     totalDistanceKm: totalDistanceKm
                 )
-                cacheWeeklySummary(fallback, forKey: cacheKey)
-                return fallback
             }
 
             let formatter = ISO8601DateFormatter()
@@ -1838,7 +1834,7 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
                     runsCompleted: weekRuns.count,
                     totalDistanceKm: totalDistanceKm
                 )
-                cacheWeeklySummary(fallback, forKey: cacheKey)
+                store.saveWeeklySummary(fallback, signature: signature)
                 return fallback
             }
 
@@ -1878,7 +1874,7 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
                         runsCompleted: weekRuns.count,
                         totalDistanceKm: totalDistanceKm
                     )
-                    cacheWeeklySummary(fallback, forKey: cacheKey)
+                    store.saveWeeklySummary(fallback, signature: signature)
                     return fallback
                 }
                 let summary = WeeklyProgressSummary(
@@ -1890,7 +1886,7 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
                     isoWeekKey: currentKey,
                     source: .ai
                 )
-                cacheWeeklySummary(summary, forKey: cacheKey)
+                store.saveWeeklySummary(summary, signature: signature)
                 return summary
             } catch {
                 switch error {
@@ -1905,15 +1901,9 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
                     runsCompleted: weekRuns.count,
                     totalDistanceKm: totalDistanceKm
                 )
-                cacheWeeklySummary(fallback, forKey: cacheKey)
+                store.saveWeeklySummary(fallback, signature: signature)
                 return fallback
             }
-        }
-    }
-
-    private func cacheWeeklySummary(_ summary: WeeklyProgressSummary, forKey key: String) {
-        if let data = try? JSONEncoder().encode(summary) {
-            UserDefaults.standard.set(data, forKey: key)
         }
     }
 

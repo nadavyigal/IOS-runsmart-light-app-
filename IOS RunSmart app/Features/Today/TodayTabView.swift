@@ -33,7 +33,6 @@ struct TodayTabView: View {
     @State private var healthSummary: HealthDailySummary = .empty
     @State private var isStriver = false
     @State private var weeklySummary: WeeklyProgressSummary? = nil
-    @State private var weeklySummaryFetchedKey: String = ""    // ISO week key of last fetch attempt
     @State private var pendingLoadTask: Task<Void, Never>?
     /// Opening a coach note's run. Cancelled by a newer Read or by leaving Today.
     @State private var coachNoteOpenTask: Task<Void, Never>?
@@ -354,12 +353,11 @@ struct TodayTabView: View {
         )
         activeChallenge = challenge
         challengeLoaded = true
-        // Fetch once per ISO week; guard covers both nil result (zero runs) and populated result
-        let currentWeekKey = WeeklyProgressSummary.currentISOWeekKey()
-        if weeklySummaryFetchedKey != currentWeekKey {
-            weeklySummaryFetchedKey = currentWeekKey
-            weeklySummary = await services.generateWeeklySummary()
-        }
+        // Every load: the service returns the saved card until this week's runs change.
+        let summary = await services.generateWeeklySummary()
+        // A cancelled load returns nil, and a newer one is already on its way.
+        guard !Task.isCancelled else { return }
+        weeklySummary = summary
     }
 
     private var header: some View {

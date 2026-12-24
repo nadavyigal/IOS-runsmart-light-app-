@@ -43,6 +43,7 @@ final class RunSmartLocalStore {
         "runsmart.firstSync.reviews",
         "runsmart.healthkit.dailySnapshot",
         "runsmart.device.statuses",
+        "runsmart.weeklySummary",
     ]
     static let signedOutScope = "signed-out"
     /// Pre-1.3.2 history with no known owner. No account reads it and nothing uploads it.
@@ -376,6 +377,27 @@ final class RunSmartLocalStore {
         statuses.removeAll { $0.provider == status.provider }
         statuses.append(status)
         save(statuses, key: "runsmart.device.statuses")
+    }
+
+    private struct SavedWeeklySummary: Codable {
+        var signature: WeeklySummarySignature
+        var summary: WeeklyProgressSummary
+    }
+
+    /// The weekly card for exactly these runs. Another week, a new run or a changed distance returns nil,
+    /// so the card is built again.
+    func loadWeeklySummary(signature: WeeklySummarySignature) -> WeeklyProgressSummary? {
+        guard let saved = load(SavedWeeklySummary.self, key: "runsmart.weeklySummary"),
+              saved.signature == signature else { return nil }
+        return saved.summary
+    }
+
+    func saveWeeklySummary(_ summary: WeeklyProgressSummary, signature: WeeklySummarySignature) {
+        save(SavedWeeklySummary(signature: signature, summary: summary), key: "runsmart.weeklySummary")
+        // Builds up to 1.3.2 kept one card per week for the whole phone, so another account saw it.
+        for key in defaults.dictionaryRepresentation().keys where key.hasPrefix("runsmart.weekly_summary.") {
+            defaults.removeObject(forKey: key)
+        }
     }
 
     func loadDeviceStatuses() -> [ConnectedDeviceStatus] {
