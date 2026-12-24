@@ -3484,7 +3484,9 @@ extension SupabaseRunSmartServices {
 
     static func reportRequest(for run: RecordedRun, recentRuns: [RecordedRun], upcomingWorkouts: [WorkoutSummary]) -> RunSmartDTO.RunReportRequest {
         let routePoints = run.routePoints
-        let averageAccuracy = routePoints.isEmpty ? nil : routePoints.reduce(0.0) { $0 + $1.horizontalAccuracy } / Double(routePoints.count)
+        // Core Location marks an invalid fix with a negative horizontalAccuracy.
+        let validAccuracies = routePoints.map(\.horizontalAccuracy).filter { $0 >= 0 }
+        let averageAccuracy = validAccuracies.isEmpty ? nil : validAccuracies.reduce(0, +) / Double(validAccuracies.count)
         let isoFormatter = ISO8601DateFormatter()
         let shortDateFormatter = ISO8601DateFormatter.shortDate
         let weekly7Start = Calendar.current.date(byAdding: .day, value: -7, to: Date()) ?? Date()
@@ -3503,8 +3505,8 @@ extension SupabaseRunSmartServices {
         )
         let gps = RunSmartDTO.RunReportRequest.GPSContext(
             points: routePoints.count,
-            startAccuracy: routePoints.first?.horizontalAccuracy,
-            endAccuracy: routePoints.last?.horizontalAccuracy,
+            startAccuracy: validAccuracies.first,
+            endAccuracy: validAccuracies.last,
             averageAccuracy: averageAccuracy
         )
         let workoutContexts: [RunSmartDTO.WorkoutReportContext] = upcomingWorkouts.map { workout in

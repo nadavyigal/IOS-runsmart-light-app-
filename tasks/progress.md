@@ -7,6 +7,15 @@ Blockers: None. This replaces #338; the store description needs no change.
 Last Validation: Full suite on iOS 26.5, two simulators: 1,967 passed, 0 failed, 52 skipped. Script tests 10/10.
 Last Updated: 2026-12-24
 
+# 2026-12-23: Run report ignores invalid GPS accuracies
+
+Current Phase: 1.3.2 (62) live. Run report accuracy fix is in an open PR, not released.
+Active Story: Run report request leaves negative GPS accuracies out of its first, last and average values.
+Next Recommended Story: Decide the Share Run map privacy mismatch (#338) before 1.3.3.
+Blockers: The #338 decision is founder-only. This fix needs one independent AI review before merge.
+Last Validation: check.sh 2026-12-23 on iPhone 17 Pro simulator: 1,967 passed, 0 failed, 52 skipped.
+Last Updated: 2026-12-23
+
 # 2026-12-23: Route smoke passed on 1.3.2 (62)
 
 Current Phase: 1.3.2 (62) live since 2026-12-20. Physical-device route smoke passed.
