@@ -754,6 +754,7 @@ struct RunSmartLiteAppShell: View {
 
     private var tabbedContent: some View {
         tabContent
+            .environment(\.floatingTabBarHeight, router.isTabBarHidden ? 0 : CustomTabBar.contentAvoidancePadding)
             .safeAreaPadding(.bottom, router.isTabBarHidden ? 0 : CustomTabBar.contentAvoidancePadding)
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 if !router.isTabBarHidden {

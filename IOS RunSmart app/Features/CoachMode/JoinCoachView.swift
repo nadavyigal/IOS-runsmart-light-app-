@@ -5,6 +5,7 @@ import SwiftUI
 struct JoinCoachView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.runSmartServices) private var services
+    @Environment(\.floatingTabBarHeight) private var tabBarHeight
     @EnvironmentObject private var session: SupabaseSession
     @EnvironmentObject private var router: AppRouter
     @EnvironmentObject private var coachLinks: CoachLinkStore
@@ -18,32 +19,73 @@ struct JoinCoachView: View {
     }
 
     var body: some View {
-        Group {
-            if !session.isAuthenticated {
-                Text("Sign in to join a coach.")
-                    .font(.body)
-                    .foregroundStyle(Color.textSecondary)
-            } else {
-                switch model.phase {
-                case .enterCode:
-                    codeEntry
-                case .resolvingLink:
-                    consentSkeleton
-                case .consent(let coach, _):
-                    consent(coach)
-                case .groupConfirm(let confirm):
-                    groupConfirm(confirm)
-                case .building(let coachName):
-                    building(coachName)
-                }
-            }
+        ScrollView {
+            content.padding(20)
+                .padding(.bottom, tabBarHeight)
         }
+        .scrollDismissesKeyboard(.interactively)
+        // F15: the choice stays on screen, above the tab bar, however long the text is.
+        .safeAreaInset(edge: .bottom, spacing: 0) { pinnedActions }
         .onAppear {
             model.attachLivePlansIfNeeded(services: services, profile: { session.onboardingProfile })
             consumeInviteIfNeeded()
         }
         .onChange(of: coachLinks.pendingInvite) { _, _ in
             consumeInviteIfNeeded()
+        }
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        if !session.isAuthenticated {
+            Text("Sign in to join a coach.")
+                .font(.body)
+                .foregroundStyle(Color.textSecondary)
+        } else {
+            switch model.phase {
+            case .enterCode:
+                codeEntry
+            case .resolvingLink:
+                consentSkeleton
+            case .consent(let coach, _):
+                consent(coach)
+            case .groupConfirm(let confirm):
+                groupConfirm(confirm)
+            case .building(let coachName):
+                building(coachName)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var pinnedActions: some View {
+        if session.isAuthenticated {
+            switch model.phase {
+            case .consent: actionBar(message: model.errorMessage) { consentActions }
+            case .groupConfirm(let confirm): actionBar(message: model.groupFailureMessage) { groupActions(confirm) }
+            case .enterCode, .resolvingLink, .building: EmptyView()
+            }
+        }
+    }
+
+    /// The message sits with the buttons, so a failed Share is seen without scrolling.
+    private func actionBar(message: String?, @ViewBuilder _ actions: () -> some View) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if let message {
+                Text(message)
+                    .font(.callout)
+                    .foregroundStyle(Color.accentHeartText)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            actions()
+        }
+        .padding(.horizontal, 20)
+        .padding(.vertical, 12)
+        .padding(.bottom, tabBarHeight)
+        .background(alignment: .top) {
+            Color.surfaceBase
+                .overlay(alignment: .top) { Divider().overlay(Color.border) }
+                .ignoresSafeArea(edges: .bottom)
         }
     }
 
@@ -152,6 +194,10 @@ struct JoinCoachView: View {
             }
             Text(CoachConsentCopy.title(coach: coach.displayName))
                 .font(.displayMDScaled)
+            Text(CoachConsentCopy.benefit(coach: coach.displayName))
+                .font(.bodyLGScaled)
+                .foregroundStyle(Color.textPrimary)
+                .fixedSize(horizontal: false, vertical: true)
             // C7.8: the v2 copy (P8) only when the server said it applies to this coach.
             Text(coach.consentVersion >= 2
                  ? CoachConsentCopy.v2Body(coach: coach.displayName)
@@ -159,46 +205,6 @@ struct JoinCoachView: View {
                 .font(.body)
                 .foregroundStyle(Color.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
-
-            if let errorMessage = model.errorMessage {
-                Text(errorMessage)
-                    .font(.callout)
-                    .foregroundStyle(Color.accentHeartText)
-            }
-
-            HStack(spacing: 12) {
-                Button {
-                    guard let athleteID = session.currentUserID else { return }
-                    Task {
-                        await model.share(athleteID: athleteID)
-                        finishIfJoined(athleteID: athleteID)
-                    }
-                } label: {
-                    Text("Share")
-                        .font(.body.weight(.semibold))
-                        .frame(maxWidth: .infinity, minHeight: 48)
-                }
-                .buttonStyle(.plain)
-                .foregroundStyle(Color.textPrimary)
-                .background(Color.surfaceElevated, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Color.border, lineWidth: 1))
-                .disabled(model.isWorking)
-                .accessibilityLabel("Share")
-
-                Button {
-                    model.notNow()
-                } label: {
-                    Text("Not now")
-                        .font(.body.weight(.semibold))
-                        .frame(maxWidth: .infinity, minHeight: 48)
-                }
-                .buttonStyle(.plain)
-                .foregroundStyle(Color.textPrimary)
-                .background(Color.surfaceElevated, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Color.border, lineWidth: 1))
-                .disabled(model.isWorking)
-                .accessibilityLabel("Not now")
-            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -217,58 +223,90 @@ struct JoinCoachView: View {
                     .foregroundStyle(Color.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            if let message = model.groupFailureMessage {
-                Text(message)
-                    .font(.callout)
-                    .foregroundStyle(Color.accentHeartText)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-
-            HStack(spacing: 12) {
-                Button {
-                    guard let athleteID = session.currentUserID else { return }
-                    Task {
-                        await model.useGroupPlan(athleteID: athleteID)
-                        finishIfJoined(athleteID: athleteID)
-                    }
-                } label: {
-                    Group {
-                        if model.isWorking {
-                            ProgressView()
-                        } else if confirm.failure == nil {
-                            Text(GroupPlanConfirmCopy.useButton(coach: confirm.coach.displayName))
-                        } else {
-                            Text(GroupPlanConfirmCopy.retry)
-                        }
-                    }
-                    .font(.body.weight(.semibold))
-                    .frame(maxWidth: .infinity, minHeight: 48)
-                }
-                .buttonStyle(.plain)
-                .foregroundStyle(Color.textPrimary)
-                .background(Color.surfaceElevated, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Color.border, lineWidth: 1))
-                .disabled(model.isWorking)
-                .accessibilityLabel(confirm.failure == nil
-                    ? GroupPlanConfirmCopy.useButton(coach: confirm.coach.displayName)
-                    : GroupPlanConfirmCopy.retry)
-
-                Button {
-                    model.cancelGroupPlan()
-                } label: {
-                    Text(GroupPlanConfirmCopy.cancel)
-                        .font(.body.weight(.semibold))
-                        .frame(maxWidth: .infinity, minHeight: 48)
-                }
-                .buttonStyle(.plain)
-                .foregroundStyle(Color.textPrimary)
-                .background(Color.surfaceElevated, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Color.border, lineWidth: 1))
-                .disabled(model.isWorking)
-                .accessibilityLabel(GroupPlanConfirmCopy.cancel)
-            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var consentActions: some View {
+        HStack(spacing: 12) {
+            Button {
+                guard let athleteID = session.currentUserID else { return }
+                Task {
+                    await model.share(athleteID: athleteID)
+                    finishIfJoined(athleteID: athleteID)
+                }
+            } label: {
+                Text("Share")
+                    .font(.body.weight(.semibold))
+                    .frame(maxWidth: .infinity, minHeight: 48)
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(Color.textPrimary)
+            .background(Color.surfaceElevated, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Color.border, lineWidth: 1))
+            .disabled(model.isWorking)
+            .accessibilityLabel("Share")
+
+            Button {
+                model.notNow()
+            } label: {
+                Text("Not now")
+                    .font(.body.weight(.semibold))
+                    .frame(maxWidth: .infinity, minHeight: 48)
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(Color.textPrimary)
+            .background(Color.surfaceElevated, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Color.border, lineWidth: 1))
+            .disabled(model.isWorking)
+            .accessibilityLabel("Not now")
+        }
+    }
+
+    private func groupActions(_ confirm: GroupPlanConfirm) -> some View {
+        HStack(spacing: 12) {
+            Button {
+                guard let athleteID = session.currentUserID else { return }
+                Task {
+                    await model.useGroupPlan(athleteID: athleteID)
+                    finishIfJoined(athleteID: athleteID)
+                }
+            } label: {
+                Group {
+                    if model.isWorking {
+                        ProgressView()
+                    } else if confirm.failure == nil {
+                        Text(GroupPlanConfirmCopy.useButton(coach: confirm.coach.displayName))
+                    } else {
+                        Text(GroupPlanConfirmCopy.retry)
+                    }
+                }
+                .font(.body.weight(.semibold))
+                .frame(maxWidth: .infinity, minHeight: 48)
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(Color.textPrimary)
+            .background(Color.surfaceElevated, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Color.border, lineWidth: 1))
+            .disabled(model.isWorking)
+            .accessibilityLabel(confirm.failure == nil
+                ? GroupPlanConfirmCopy.useButton(coach: confirm.coach.displayName)
+                : GroupPlanConfirmCopy.retry)
+
+            Button {
+                model.cancelGroupPlan()
+            } label: {
+                Text(GroupPlanConfirmCopy.cancel)
+                    .font(.body.weight(.semibold))
+                    .frame(maxWidth: .infinity, minHeight: 48)
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(Color.textPrimary)
+            .background(Color.surfaceElevated, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Color.border, lineWidth: 1))
+            .disabled(model.isWorking)
+            .accessibilityLabel(GroupPlanConfirmCopy.cancel)
+        }
     }
 
     private func building(_ coachName: String) -> some View {

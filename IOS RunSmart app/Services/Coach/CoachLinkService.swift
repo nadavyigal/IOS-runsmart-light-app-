@@ -462,6 +462,11 @@ enum CoachConsentCopy {
         BidiText.fill("Join {Coach}'s {Group} group", ["Coach": coach, "Group": group])
     }
 
+    /// F15: what the runner gets, before the list of what the coach sees.
+    static func benefit(coach: String) -> String {
+        "\(coach) follows your training and can send you feedback on your runs."
+    }
+
     /// Body under the title, word for word from Story 1.3.
     static func body(coach: String) -> String {
         """
