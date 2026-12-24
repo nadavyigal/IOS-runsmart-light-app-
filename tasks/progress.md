@@ -1,10 +1,10 @@
-# 2026-12-24: Release 1.3.3, open with no connection (F01)
+# 2026-12-24: Release 1.3.3, coach cards open the right thing (F04)
 
 Current Phase: 1.3.2 (62) live. Release 1.3.3 (63) is being built on branch release/1.3.3-63.
-Active Story: F01 done: without a connection the app opens from the saved setup and plan, and never shows setup by mistake.
-Next Recommended Story: Coach cards open the right thing (F04), then the rest of docs/plans/2026-12-24-release-1.3.3-handoff.md.
+Active Story: F04 done: a Pain card opens the athlete page, a New run card opens that run's day.
+Next Recommended Story: Both coach lists agree (F24), then join buttons (F15), then the rest of the 1.3.3 handoff.
 Blockers: None.
-Last Validation: OfflineLaunchTests and three neighbour suites: 86 passed, 0 failed, iOS 26.5. Full suite after F02: 1,974 passed, 0 failed, 52 skipped.
+Last Validation: CoachTodayTests, CoachRosterTests, CoachSeenStateTests: 82 passed, 0 failed, iOS 26.5. Full suite after F02: 1,974 passed, 0 failed, 52 skipped.
 Last Updated: 2026-12-24
 
 # 2026-12-24: Release 1.3.3 branch started

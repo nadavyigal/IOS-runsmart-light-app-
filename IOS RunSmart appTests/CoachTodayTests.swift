@@ -170,6 +170,53 @@ final class CoachTodayTests: XCTestCase {
         XCTAssertEqual(row.reason?.chip, "Missed yesterday")
     }
 
+    // MARK: F04 (1.3.3) a card opens what its chip names
+
+    private func focus(
+        workouts: [CoachWorkoutSummary], runs: [CoachRunSummary] = [], runsLoaded: Bool = true,
+        news: CoachAthleteNews? = nil, flags: [CoachRunFlag] = []
+    ) throws -> (reason: CoachTodayReason?, day: String?) {
+        let now = iso("2026-11-18T12:00:00Z")
+        let snapshot = CoachTodaySnapshot.make(
+            athletes: [summary()], workouts: workouts, runs: runs, runsLoaded: runsLoaded,
+            news: news.map { [athleteID: $0] } ?? [:], flags: flags,
+            now: now, week: CoachAthleteWeek(now: now, locale: en, timeZone: .gmt), locale: Locale(identifier: "en_US")
+        )
+        let row = try XCTUnwrap(snapshot.rows.first)
+        return (row.reason, row.focusDayISO)
+    }
+
+    func testAPainOrSomethingOffCardOpensTheAthletePageNotAnEmptyDay() throws {
+        for kind in [RunFlagKind.pain, .off] {
+            let flag = CoachRunFlag(id: UUID(), athleteID: athleteID, kind: kind, createdAt: iso("2026-11-16T08:00:00Z"))
+            let opened = try focus(workouts: [workout("2026-11-18")], flags: [flag])
+            XCTAssertEqual(opened.reason, kind == .pain ? .pain : .somethingOff)
+            XCTAssertNil(opened.day, "the open flag is on top of the athlete page, a day would cover it")
+        }
+    }
+
+    func testANewRunCardOpensTheDayOfTheNewestRun() throws {
+        let done = UUID()
+        let runs = try [
+            run(1, at: "2026-11-15T07:00:00Z"), run(2, at: "2026-11-17T07:00:00Z", linkedTo: done),
+            run(3, at: "2026-11-18T06:00:00Z", athlete: UUID()),
+        ]
+        let opened = try focus(
+            workouts: [workout(done, "2026-11-17"), workout("2026-11-18")], runs: runs,
+            news: CoachAthleteNews(newRuns: 1, oldestNewAt: iso("2026-11-17T07:00:00Z"))
+        )
+        XCTAssertEqual(opened.reason, .newRun)
+        XCTAssertEqual(opened.day, "2026-11-17", "the run's day, not today's workout and not another athlete's run")
+    }
+
+    func testANewRunCardWithNoRunToShowOpensTheAthletePage() throws {
+        let opened = try focus(
+            workouts: [workout("2026-11-18")], runsLoaded: false, news: CoachAthleteNews(newRuns: 1)
+        )
+        XCTAssertEqual(opened.reason, .newRun)
+        XCTAssertNil(opened.day)
+    }
+
     func testAfterTheCutoffTheYesterdayGroupDissolves() throws {
         // One old miss, nothing today: after 20:00 the athlete is behind, not "missed yesterday".
         let yesterday = try workout("2026-11-17")
