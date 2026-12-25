@@ -35,7 +35,7 @@ Demo mode is DEBUG only. It uses made-up data and skips sign-in. Always pass it,
 | `-INITIAL_TAB Run -AUTO_START_RUN -DEMO_GUIDE_INTERVALS` | A run with short intervals |
 | `-INITIAL_TAB Run -AUTO_START_RUN -DEMO_TARGET_PACE` | A run with a pace target |
 
-Wait until real content shows before you take a screenshot. A fresh install opens the calorie estimate sheet over the first run: tap Done to see the run.
+Wait until real content shows before you take a screenshot. A fresh install opens the calorie estimate sheet over the first run: tap Done to see the run. Relaunching during a run opens "Unfinished run found": tap Discard.
 
 ## 3. Try to break it
 Pick what fits the change:
