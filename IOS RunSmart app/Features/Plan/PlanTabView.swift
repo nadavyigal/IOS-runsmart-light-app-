@@ -215,7 +215,7 @@ struct PlanTabView: View {
     private func loadPlanData() async {
         async let weekTask = services.weeklyPlan()
         async let nextTask = services.nextWorkouts(limit: 3)
-        async let runsTask = services.recentRuns()
+        async let runsTask = services.recentRuns().trainingRuns
         async let planTask = services.activeTrainingPlan()
         async let todayTask = services.todayRecommendation()
         async let goalTask = services.activeGoal()

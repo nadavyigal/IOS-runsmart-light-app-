@@ -915,7 +915,7 @@ struct RunSmartLiteAppShell: View {
     private func refreshReturnLoopReminders() async {
         guard session.isAuthenticated, session.hasCompletedOnboarding else { return }
         async let workoutsTask = services.nextWorkouts(limit: 8)
-        async let runsTask = services.recentRuns()
+        async let runsTask = services.recentRuns().trainingRuns
         async let recoveryTask = services.recoverySnapshot()
         let (workouts, runs, recovery) = await (workoutsTask, runsTask, recoveryTask)
         await PushService.shared.scheduleReturnLoopReminders(

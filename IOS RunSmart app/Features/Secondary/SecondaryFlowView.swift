@@ -2094,7 +2094,7 @@ private struct TrainingDataEditor: View {
         }
         .task {
             loadInitialState()
-            recentRuns = await services.recentRuns()
+            recentRuns = await services.recentRuns().trainingRuns
             if session.onboardingProfile.averageWeeklyDistanceKm == nil,
                let estimate = estimatedWeeklyDistance,
                weeklyDistanceKm <= 0 {

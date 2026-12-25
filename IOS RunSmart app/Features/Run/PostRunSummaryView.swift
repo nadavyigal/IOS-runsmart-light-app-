@@ -591,7 +591,7 @@ struct PostRunSummaryView: View {
             noticeContext = nil
             return
         }
-        let recentRuns = await services.recentRuns()
+        let recentRuns = await services.recentRuns().trainingRuns
         let priorRuns = recentRuns.filter { $0.id != run.id }
 
         if let achievement = AchievementDetector.detect(currentRun: run, priorRuns: priorRuns) {

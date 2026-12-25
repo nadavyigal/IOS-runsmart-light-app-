@@ -16,15 +16,17 @@ enum ActivityConsolidationService {
     /// threshold estimate. A shorter list makes missing history read as rest.
     static let analyticsLookbackDays = 120
 
-    /// Consolidated, user-visible runs from the analytics window (not the 14-day screen list).
+    /// Consolidated training runs from the analytics window (not the 14-day screen list).
     static func analyticsRuns(
         _ runs: [RecordedRun],
         now: Date = Date(),
         calendar: Calendar = .current
     ) -> [RecordedRun] {
-        userVisibleRecentRuns(runs, now: now, lookbackDays: analyticsLookbackDays, calendar: calendar)
+        userVisibleRecentRuns(runs, now: now, lookbackDays: analyticsLookbackDays, calendar: calendar).trainingRuns
     }
 
+    /// The runs a list shows. A run saved in the app is always one of them, however short:
+    /// the runner saw it saved. Short or odd imports stay hidden.
     static func userVisibleRecentRuns(
         _ runs: [RecordedRun],
         now: Date = Date(),
@@ -34,12 +36,14 @@ enum ActivityConsolidationService {
         let start = calendar.date(byAdding: .day, value: -lookbackDays, to: now) ?? now.addingTimeInterval(TimeInterval(-lookbackDays * 86_400))
         let futureTolerance = now.addingTimeInterval(6 * 3_600)
 
-        return consolidatedRuns(runs, calendar: calendar)
-            .filter { run in
-                run.startedAt >= start &&
-                run.startedAt <= futureTolerance &&
-                isUserVisibleRun(run)
+        return groups(for: runs, calendar: calendar)
+            .filter { group in
+                let run = group.canonicalRun
+                return run.startedAt >= start &&
+                    run.startedAt <= futureTolerance &&
+                    (group.runs.contains { $0.source == .runSmart } || isUserVisibleRun(run))
             }
+            .map(\.canonicalRun)
     }
 
     static func canonicalRun(for target: RecordedRun, in runs: [RecordedRun], calendar: Calendar = .current) -> RecordedRun {
@@ -98,6 +102,7 @@ enum ActivityConsolidationService {
             durationDelta <= max(durationTolerance, min(lhs.movingTimeSeconds, rhs.movingTimeSeconds) * 0.15)
     }
 
+    /// The old list limits. Imports still need them to be listed, and every training decision reads them.
     static func isUserVisibleRun(_ run: RecordedRun) -> Bool {
         guard run.distanceMeters >= 1_000 else { return false }
         guard run.movingTimeSeconds >= 8 * 60 else { return false }
@@ -246,5 +251,13 @@ enum ActivityConsolidationService {
             components.hour ?? 0,
             components.minute ?? 0
         )
+    }
+}
+
+extension [RecordedRun] {
+    /// The runs that training decisions read: long enough and at a believable pace.
+    /// Lists show every run saved in the app; plans, load and Today's state must not react to a 300 m run.
+    var trainingRuns: [RecordedRun] {
+        filter(ActivityConsolidationService.isUserVisibleRun)
     }
 }

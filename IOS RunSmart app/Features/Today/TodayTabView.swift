@@ -321,7 +321,7 @@ struct TodayTabView: View {
         async let nextWorkoutsTask = services.nextWorkouts(limit: 3)
         async let reportsTask = services.latestRunReports(limit: 3)
         async let activePlanTask = services.activeTrainingPlan()
-        async let runsTask = services.recentRuns()
+        async let runsTask = services.recentRuns().trainingRuns
         async let recoveryTask = services.recoverySnapshot()
         async let trendsTask = services.wellnessTrendSeries(days: 7)
         async let devicesTask = services.deviceStatuses()

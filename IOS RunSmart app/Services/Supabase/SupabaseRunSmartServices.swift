@@ -338,7 +338,7 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
             }
 
             do {
-                let recent = await recentRuns(limit: 50)
+                let recent = await recentRuns(limit: 50).trainingRuns
                 let planAverageWeeklyKm = TrainingDataBaseline.planAverageWeeklyKm(
                     saved: request.averageWeeklyDistanceKm,
                     runs: recent
@@ -1655,7 +1655,7 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
                 return existing.withGarminDeviceFallback(for: run, fallbackGarminDeviceName: fallbackGarminDeviceName)
             }
 
-            let recent = Array((await recentRuns()).prefix(5))
+            let recent = Array((await recentRuns()).trainingRuns.prefix(5))
             let upcoming = Array((await nextWorkouts(limit: 3)))
             let fallback = Self
                 .fallbackRunReport(for: run, recentRuns: recent, upcomingWorkouts: upcoming)
@@ -2238,7 +2238,7 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
     func reminders() async -> [ReminderPreference] { [] }
 
     func trainingLoadSnapshot() async -> TrainingLoadSnapshot {
-        let runs = await recentRuns()
+        let runs = await recentRuns().trainingRuns
         guard !runs.isEmpty else { return .loading }
         let sevenDaysAgo = Calendar.current.date(byAdding: .day, value: -7, to: Date()) ?? Date()
         let recentKm = runs.filter { $0.startedAt >= sevenDaysAgo }.reduce(0.0) { $0 + $1.distanceMeters } / 1_000

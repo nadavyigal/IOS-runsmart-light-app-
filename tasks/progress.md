@@ -1,11 +1,11 @@
-# 2026-12-24: Release 1.3.3, a short run is partly done (F05)
+# 2026-12-25: Release 1.3.3, every run saved in the app is listed (F06)
 
 Current Phase: 1.3.2 (62) live. Release 1.3.3 (63) is being built on branch release/1.3.3-63.
-Active Story: F05 done: a run under 80% of the plan says Partly done, with the real numbers and one next step.
-Next Recommended Story: Show every saved run (F06), then F11 and the rest of docs/plans/2026-12-24-release-1.3.3-handoff.md.
+Active Story: F06 done: a run saved in the app is always in Report and Profile. Plans, load and Today keep the old limits.
+Next Recommended Story: Suggested workout date and duplicate (F11), then F03 and the rest of docs/plans/2026-12-24-release-1.3.3-handoff.md.
 Blockers: None.
-Last Validation: PlannedRunFitTests with eight neighbour suites: 132 passed, 0 failed, iOS 26.5. Full suite after F02: 1,974 passed, 0 failed, 52 skipped.
-Last Updated: 2026-12-24
+Last Validation: ShortRunVisibilityTests with six neighbour suites on iOS 26.5: 352 passed, 0 failed. Full suite last ran after F02.
+Last Updated: 2026-12-25
 
 # 2026-12-24: Release 1.3.3 branch started
 
