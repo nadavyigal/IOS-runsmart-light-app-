@@ -46,12 +46,10 @@ enum StructuredWorkoutFactory {
         if let pace = workout.targetPaceSecondsPerKm, pace > 0 {
             return paceLabel(secondsPerKm: pace)
         }
-        if let mins = workout.durationMinutes, mins > 0,
-           let km = distanceKm(from: workout.distance), km > 0 {
-            let sPerKm = Int(Double(mins * 60) / km)
-            return paceLabel(secondsPerKm: sPerKm)
-        }
-        return nil
+        // "45 min" has no distance, and the time of repeats includes the recoveries.
+        guard let mins = workout.durationMinutes, mins > 0, parseIntervalReps(from: workout.distance) == nil else { return nil }
+        let km = PlanPresentationModels.plannedDistanceKm(from: workout.distance)
+        return km > 0 ? paceLabel(secondsPerKm: Int(Double(mins * 60) / km)) : nil
     }
 
     static func paceLabel(secondsPerKm: Int) -> String {
@@ -457,11 +455,6 @@ enum StructuredWorkoutFactory {
             return "\(main):00"
         }
         return workout.distance
-    }
-
-    private static func distanceKm(from distanceString: String) -> Double? {
-        let nums = PlanPresentationModels.normalizedDistance(distanceString).components(separatedBy: CharacterSet.decimalDigits.union(CharacterSet(charactersIn: ".")).inverted).joined()
-        return Double(nums)
     }
 
     private static func formatSeconds(_ seconds: Int) -> String {

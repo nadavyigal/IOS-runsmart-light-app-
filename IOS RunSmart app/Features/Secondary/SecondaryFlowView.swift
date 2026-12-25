@@ -435,6 +435,23 @@ private struct FlowHeader: View {
     }
 }
 
+/// The numbers and notes on a planned workout's screen.
+enum WorkoutDetailFacts {
+    /// Distance, time, pace. An unknown time is left out; an unknown pace says the effort in words.
+    static func chips(for workout: WorkoutSummary) -> [String] {
+        let written = workout.durationMinutes.flatMap { $0 > 0 ? "\($0) min" : nil }
+        let time = written ?? PlanPresentationModels.plannedMinutes(for: workout).map { "~\($0) min" }
+        let pace = StructuredWorkoutFactory.derivedPaceLabel(workout: workout) ?? TrainingMetrics.effortLabel(for: workout.kind)
+        var seen = Set<String>()
+        return [workout.distance, time, pace].compactMap { $0 }.filter { !$0.isEmpty && seen.insert($0).inserted }
+    }
+
+    /// The workout's own note is already printed under the title, so a step does not repeat it.
+    static func note(of step: WorkoutStep, in workout: WorkoutSummary) -> String {
+        step.note == workout.detail ? "" : step.note
+    }
+}
+
 private struct WorkoutDetailScaffold: View {
     @Environment(\.runSmartServices) private var services
     @Environment(\.coachAssistantActive) private var coachAssistantActive
@@ -495,7 +512,7 @@ private struct WorkoutDetailScaffold: View {
                     .padding(.top, 2)
                 if let steps = StructuredWorkoutFactory.makeSteps(for: workout) {
                     ForEach(steps) { step in
-                        WorkoutStepRow(step: step, isLast: step.id == steps.last?.id)
+                        WorkoutStepRow(step: step, note: WorkoutDetailFacts.note(of: step, in: workout), isLast: step.id == steps.last?.id)
                     }
                 } else {
                     Text("Workout breakdown unavailable for this plan item.")
@@ -591,9 +608,7 @@ private struct WorkoutDetailScaffold: View {
 
     @ViewBuilder
     private var chips: some View {
-        WorkoutDetailChip(text: workout.distance)
-        WorkoutDetailChip(text: workout.durationMinutes.map { "\($0) min" } ?? estimatedDuration)
-        WorkoutDetailChip(text: StructuredWorkoutFactory.derivedPaceLabel(workout: workout) ?? targetZone)
+        ForEach(WorkoutDetailFacts.chips(for: workout), id: \.self) { WorkoutDetailChip(text: $0) }
         if let phase = workout.trainingPhase, !phase.isEmpty {
             WorkoutDetailChip(text: phase)
         }
@@ -637,23 +652,6 @@ private struct WorkoutDetailScaffold: View {
         case .recovery:
             return "Absorb the week. Keep movement easy and leave fresher than you started."
         }
-    }
-
-    private var estimatedDuration: String {
-        switch workout.kind {
-        case .long: "70-90 min"
-        case .tempo, .intervals, .hills: "45-55 min"
-        case .race: "Goal effort"
-        case .strength: "40 min"
-        case .recovery: "20-30 min"
-        default: "25-35 min"
-        }
-    }
-
-    // WP-44 S3: single-sourced effort vocabulary (was a second, drifting
-    // kind→zone mapper).
-    private var targetZone: String {
-        TrainingMetrics.effortLabel(for: workout.kind)
     }
 
     private func removeWorkout() async {
@@ -2753,6 +2751,7 @@ private struct FirstSyncActivityRow: View {
 private struct WorkoutStepRow: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     var step: WorkoutStep
+    var note: String
     var isLast = false
 
     var body: some View {
@@ -2793,8 +2792,8 @@ private struct WorkoutStepRow: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             }
-            if !step.note.isEmpty {
-                Text(step.note)
+            if !note.isEmpty {
+                Text(note)
                     .font(.labelLGScaled)
                     .foregroundStyle(Color.textSecondary)
                     .padding(.leading, 20)
