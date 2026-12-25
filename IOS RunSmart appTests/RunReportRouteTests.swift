@@ -161,6 +161,40 @@ final class RunReportRouteTests: XCTestCase {
                        "Reopened report must open the existing route rather than offer Save Route again")
     }
 
+    // Core Location reports a negative horizontalAccuracy for an invalid fix.
+    func testReportRequestIgnoresNegativeAccuracies() throws {
+        let gps = try encodedGPS(accuracies: [-1, 4, -1, 10, 7, -1])
+        XCTAssertEqual(gps["startAccuracy"] as? Double, 4)
+        XCTAssertEqual(gps["endAccuracy"] as? Double, 7)
+        XCTAssertEqual(gps["averageAccuracy"] as? Double, 7)
+        XCTAssertEqual(gps["points"] as? Int, 6, "The point count still covers the whole route")
+    }
+
+    func testReportRequestOmitsAccuraciesWhenEveryFixIsInvalid() throws {
+        let gps = try encodedGPS(accuracies: [-1, -1])
+        XCTAssertEqual(Set(gps.keys), ["points"])
+        XCTAssertEqual(gps["points"] as? Int, 2)
+    }
+
+    func testReportRequestKeepsValidAccuraciesIncludingZero() throws {
+        let gps = try encodedGPS(accuracies: [0, 9, 6])
+        XCTAssertEqual(gps["startAccuracy"] as? Double, 0)
+        XCTAssertEqual(gps["endAccuracy"] as? Double, 6)
+        XCTAssertEqual(gps["averageAccuracy"] as? Double, 5)
+        XCTAssertEqual(gps["points"] as? Int, 3)
+    }
+
+    private func encodedGPS(accuracies: [Double]) throws -> [String: Any] {
+        var run = makeRun(daysAgo: 1)
+        run.routePoints = accuracies.enumerated().map { index, accuracy in
+            RunRoutePoint(latitude: 32, longitude: 34, timestamp: run.startedAt.addingTimeInterval(Double(index)),
+                          horizontalAccuracy: accuracy, altitude: nil)
+        }
+        let request = SupabaseRunSmartServices.reportRequest(for: run, recentRuns: [], upcomingWorkouts: [])
+        let json = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(request)) as? [String: Any])
+        return try XCTUnwrap(json["gps"] as? [String: Any])
+    }
+
     private func makeRun(daysAgo: Int, seconds: Double = 2_000) -> RecordedRun {
         let start = Calendar.current.date(byAdding: .day, value: -daysAgo, to: Date())!
         let points = (0..<40).map { index in

@@ -14,6 +14,16 @@ final class SupabaseSession: ObservableObject {
     @Published var displayName: String = ""
     @Published var isLoading = true
     @Published var lastAuthError: String?
+    /// The server has not answered since this launch, and the app is open from what this phone saved.
+    @Published private(set) var isOffline = false
+    /// The server does not answer and this phone has nothing saved to open with.
+    @Published private(set) var needsConnection = false
+    /// The server said this account never finished setup. Nothing else may show setup.
+    @Published private(set) var isSetupConfirmedMissing = false
+    /// This launch opened from the saved setup. Stays true after the connection is back.
+    @Published private(set) var openedOffline = false
+    /// Goes up each time the server answers after a launch that had to wait for it.
+    @Published private(set) var reconnectCount = 0
 
     let supabase = SupabaseManager.client
 
@@ -23,7 +33,32 @@ final class SupabaseSession: ObservableObject {
     private var appleDisplayNameSeed: String?
     private var appleEmailSeed: String?
 
+    private let backend: SessionBackend
+    private let store: RunSmartLocalStore
+    /// The account the setup in memory belongs to.
+    private var setupOwnerID: UUID?
+    /// Goes up with every save of the setup, so a profile read that started before it is ignored.
+    private var setupRevision = 0
+    private var didUseStartupRestore = false
+    private var connectTask: Task<Void, Never>?
+    private var deadlineTask: Task<Void, Never>?
+
+    var screen: SessionScreen {
+        .resolve(
+            isLoading: isLoading, needsConnection: needsConnection, isAuthenticated: isAuthenticated,
+            hasCompletedOnboarding: hasCompletedOnboarding, isSetupConfirmedMissing: isSetupConfirmedMissing
+        )
+    }
+
+    /// Starts nothing. Tests call `connect()` themselves.
+    init(backend: SessionBackend, store: RunSmartLocalStore) {
+        self.backend = backend
+        self.store = store
+    }
+
     init() {
+        backend = .live
+        store = .shared
 #if DEBUG
         if RunSmartDemoMode.isEnabled {
             configureDemoSession()
@@ -41,7 +76,7 @@ final class SupabaseSession: ObservableObject {
 #if DEBUG
         if RunSmartDemoMode.isEnabled { return RunSmartDemoMode.userID }
 #endif
-        return supabase.auth.currentUser?.id
+        return backend.storedUserID()
     }
 
     var currentEmail: String? {
@@ -63,13 +98,20 @@ final class SupabaseSession: ObservableObject {
 
     // Share restoration with incoming auth links, without caching the identity
     // across shell instances or letting a link replace the startup session.
-    private lazy var startupIdentity = Task<UUID?, Never> { @MainActor in
-        guard !RunSmartDemoMode.isEnabled else { return nil }
-        return await RunSmartLocalStore.shared.restoreStartupHistory {
-            guard let session = try? await SupabaseManager.client.auth.session,
-                  !session.isExpired else { return nil }
-            return session.user.id
+    private lazy var startupIdentity = Task<SessionRestoreResult, Never> { @MainActor [store, backend] in
+        guard !RunSmartDemoMode.isEnabled else { return .rejected }
+        var result = SessionRestoreResult.unreachable
+        _ = await store.restoreStartupHistory {
+            do {
+                let id = try await backend.restore()
+                result = .signedIn(id)
+                return id
+            } catch {
+                result = .failure(error)
+                return nil
+            }
         }
+        return result
     }
 
     func initialize() async {
@@ -79,12 +121,7 @@ final class SupabaseSession: ObservableObject {
             return
         }
 #endif
-        if let id = await startupIdentity.value, currentUserID == id {
-            isAuthenticated = true
-            await loadProfile(userID: id)
-        }
-        Self.notifyRunHistoryAccountChanged()
-        isLoading = false  // spinner off before stream — defer never fires on an infinite loop
+        connect() // Does not wait, so sign-in and sign-out below are heard during a slow restore.
 
         for await (event, session) in supabase.auth.authStateChanges {
             switch event {
@@ -94,10 +131,10 @@ final class SupabaseSession: ObservableObject {
                         isAuthenticated = true
                         lastAuthError = nil
                         // A fresh sign-in is not proof of owning the phone's old history.
-                        RunSmartLocalStore.shared.migrateLegacyHistory(ownerID: nil)
+                        store.migrateLegacyHistory(ownerID: nil)
                         Self.notifyRunHistoryAccountChanged()
+                        connect()
                     }
-                    await loadProfile(userID: s.user.id)
                 } else {
                     clearSessionState()
                 }
@@ -120,13 +157,13 @@ final class SupabaseSession: ObservableObject {
         }
 
         do {
-            let returnedSession = try await supabase.auth.session(from: url)
+            _ = try await supabase.auth.session(from: url)
             isAuthenticated = true
             lastAuthError = nil
-            RunSmartLocalStore.shared.migrateLegacyHistory(ownerID: nil)
+            store.migrateLegacyHistory(ownerID: nil)
             Self.notifyRunHistoryAccountChanged()
             isLoading = false
-            await loadProfile(userID: returnedSession.user.id)
+            connect()
         } catch {
             lastAuthError = "CoachRunner could not finish signing you in. Please return to sign in and try again."
             isLoading = false
@@ -134,49 +171,228 @@ final class SupabaseSession: ObservableObject {
         }
     }
 
-    func loadProfile(userID: UUID) async {
-        do {
-            let rows: [DBProfile] = try await supabase
-                .from("profiles")
-                .select()
-                .eq("auth_user_id", value: userID.uuidString)
-                .limit(1)
-                .execute()
-                .value
-            print("[SupabaseSession] loadProfile got \(rows.count) row(s) for uid=\(userID)")
-            if let p = rows.first {
-                profile = p
-                hasCompletedOnboarding = p.onboardingComplete
-                displayName = RunnerName.forSaving(p.name)
-                lastAuthError = nil
-                onboardingProfile = OnboardingProfile(
-                    displayName: RunnerName.forSaving(p.name),
-                    goal: p.goal.isEmpty ? "" : p.goal,
-                    experience: p.experience.isEmpty ? "" : p.experience,
-                    age: p.age,
-                    averageWeeklyDistanceKm: p.averageWeeklyDistanceKm,
-                    trainingDataSource: p.trainingDataSource.flatMap(TrainingDataSource.init(rawValue:)),
-                    trainingDataUpdatedAt: p.trainingDataUpdatedAt.flatMap(Self.parseProfileDate),
-                    weeklyRunDays: p.daysPerWeek,
-                    preferredDays: p.preferredTimes,
-                    units: "Metric",
-                    coachingTone: CoachingTone.displayLabel(for: p.coachingStyle ?? "Motivating"),
-                    notificationsEnabled: UserDefaults.standard.object(forKey: notificationPreferenceKey) as? Bool ?? true,
-                    planAdjustmentConfirmationsEnabled: UserDefaults.standard.object(forKey: planAdjustmentConfirmationsKey) as? Bool ?? true
-                )
-                CoachingToneStore.save(CoachingTone.voiceTone(for: onboardingProfile.coachingTone))
-            } else {
-                profile = nil
-                hasCompletedOnboarding = false
-                displayName = appleDisplayNameSeed ?? ""
-                onboardingProfile.displayName = appleDisplayNameSeed ?? ""
-                lastAuthError = nil
+    // MARK: - Connecting
+
+    /// Asks the server for the login and the profile, and keeps asking until it answers.
+    /// Returns at once. Without an answer the app opens from the saved setup, if there is one.
+    func connect() {
+        stopConnecting()
+        if let setupOwnerID, setupOwnerID != currentUserID { resetSetup() }
+        connectTask = Task { [weak self] in
+            var attempt = 0
+            while !Task.isCancelled {
+                guard let delay = await self?.tryToConnect(attempt: attempt) else { return }
+                attempt += 1
+                try? await Task.sleep(for: delay)
             }
-        } catch {
-            let message = "Could not load your CoachRunner profile. Check Supabase profiles RLS and auth_user_id linkage."
-            lastAuthError = message
-            print("[SupabaseSession] loadProfile error:", error)
         }
+        deadlineTask = Task { [weak self, openDelay = backend.openDelay, giveUpDelay = backend.giveUpDelay] in
+            try? await Task.sleep(for: openDelay)
+            guard !Task.isCancelled else { return }
+            self?.serverIsSilent(askForConnection: false)
+            try? await Task.sleep(for: giveUpDelay - openDelay)
+            guard !Task.isCancelled else { return }
+            self?.serverIsSilent(askForConnection: true)
+        }
+    }
+
+    func stopConnecting() {
+        connectTask?.cancel()
+        connectTask = nil
+        deadlineTask?.cancel()
+        deadlineTask = nil
+    }
+
+    /// One attempt. Returns how long to wait before the next one, or nil when there is an answer.
+    private func tryToConnect(attempt: Int) async -> Duration? {
+        let restored = await restoreSession()
+        guard !Task.isCancelled else { return nil }
+        switch restored {
+        case .rejected:
+            endRejectedSession()
+            return nil
+        case .unreachable:
+            openWithoutServer()
+        case .signedIn(let id):
+            // Another account signed in meanwhile: its own sign-in event connects again.
+            guard currentUserID == id else { break }
+            if !isAuthenticated { isAuthenticated = true }
+            let loaded = await loadProfile(userID: id)
+            guard !Task.isCancelled else { return nil }
+            if loaded != .failed {
+                finishConnecting()
+                return nil
+            }
+            if currentUserID == id { openWithoutServer() }
+        }
+        return backend.retryDelay(attempt)
+    }
+
+    /// The first restore also decides who owns history from before 1.3.2.
+    private func restoreSession() async -> SessionRestoreResult {
+        guard didUseStartupRestore else {
+            didUseStartupRestore = true
+            return await startupIdentity.value
+        }
+        do { return .signedIn(try await backend.restore()) } catch { return .failure(error) }
+    }
+
+    private var isOpen: Bool { hasCompletedOnboarding || isSetupConfirmedMissing }
+
+    private func serverIsSilent(askForConnection: Bool) {
+        guard !isOpen else { return }
+        openWithoutServer(askForConnection: askForConnection)
+    }
+
+    /// Opens from what this phone saved. An app that is already open only learns it is offline.
+    private func openWithoutServer(askForConnection: Bool = true) {
+        guard !isOpen else {
+            setOffline(true)
+            return
+        }
+        guard let userID = currentUserID else {
+            if askForConnection { finishLoading() }
+            return
+        }
+        guard var saved = store.loadFinishedSetup(for: userID) else {
+            guard askForConnection else { return }
+            needsConnection = true
+            finishLoading()
+            return
+        }
+        saved.notificationsEnabled = notificationSwitch(notificationPreferenceKey)
+        saved.planAdjustmentConfirmationsEnabled = notificationSwitch(planAdjustmentConfirmationsKey)
+        setupOwnerID = userID
+        onboardingProfile = saved
+        displayName = saved.displayName
+        CoachingToneStore.save(CoachingTone.voiceTone(for: saved.coachingTone))
+        setOffline(true)
+        openedOffline = true
+        needsConnection = false
+        // Signed in first: the shell's tasks start on the setup flag and check this one.
+        isAuthenticated = true
+        hasCompletedOnboarding = true
+        finishLoading()
+    }
+
+    private func finishConnecting() {
+        let hadToWait = isOffline || needsConnection
+        deadlineTask?.cancel()
+        needsConnection = false
+        setOffline(false)
+        finishLoading()
+        if hadToWait {
+            backend.reconnected()
+            reconnectCount += 1
+        }
+    }
+
+    /// The login is no longer valid. Unlike a sign-out, the stored history keeps its owner and an
+    /// error an auth link just reported stays visible.
+    private func endRejectedSession() {
+        deadlineTask?.cancel()
+        if isAuthenticated || setupOwnerID != nil {
+            resetSetup()
+            isAuthenticated = false
+            CoachingToneStore.save(CoachingTone.voiceTone(for: onboardingProfile.coachingTone))
+            if !isLoading { Self.notifyRunHistoryAccountChanged() }
+        }
+        needsConnection = false
+        setOffline(false)
+        finishLoading()
+    }
+
+    private func finishLoading() {
+        guard isLoading else { return }
+        isLoading = false
+        Self.notifyRunHistoryAccountChanged()
+    }
+
+    private func setOffline(_ offline: Bool) {
+        guard isOffline != offline else { return }
+        isOffline = offline
+        backend.offlineChanged(offline)
+    }
+
+    /// Forgets one account's setup in memory. What the phone saved for it stays.
+    private func resetSetup() {
+        setupOwnerID = nil
+        setupRevision += 1
+        hasCompletedOnboarding = false
+        isSetupConfirmedMissing = false
+        needsConnection = false
+        setOffline(false)
+        profile = nil
+        displayName = ""
+        onboardingProfile = .empty
+    }
+
+    private func notificationSwitch(_ key: String) -> Bool {
+        UserDefaults.standard.object(forKey: key) as? Bool ?? true
+    }
+
+    @discardableResult
+    func loadProfile(userID: UUID) async -> ProfileLoadResult {
+        let revision = setupRevision
+        let row: DBProfile?
+        do {
+            row = try await backend.fetchProfile(userID)
+        } catch {
+            print("[SupabaseSession] loadProfile error:", error)
+            return .failed
+        }
+        guard currentUserID == userID else { return .failed }
+        // The runner saved a newer setup while this read was on its way.
+        guard setupRevision == revision else { return hasCompletedOnboarding ? .found : .failed }
+        setupOwnerID = userID
+        lastAuthError = nil
+        guard let p = row else {
+            store.clearFinishedSetup(for: userID)
+            profile = nil
+            isSetupConfirmedMissing = true
+            hasCompletedOnboarding = false
+            displayName = appleDisplayNameSeed ?? ""
+            onboardingProfile.displayName = appleDisplayNameSeed ?? ""
+            return .missing
+        }
+        profile = p
+        displayName = RunnerName.forSaving(p.name)
+        onboardingProfile = OnboardingProfile(
+            displayName: RunnerName.forSaving(p.name),
+            goal: p.goal,
+            experience: p.experience,
+            age: p.age,
+            averageWeeklyDistanceKm: p.averageWeeklyDistanceKm,
+            trainingDataSource: p.trainingDataSource.flatMap(TrainingDataSource.init(rawValue:)),
+            trainingDataUpdatedAt: p.trainingDataUpdatedAt.flatMap(Self.parseProfileDate),
+            weeklyRunDays: p.daysPerWeek,
+            preferredDays: p.preferredTimes,
+            units: "Metric",
+            coachingTone: CoachingTone.displayLabel(for: p.coachingStyle ?? "Motivating"),
+            notificationsEnabled: notificationSwitch(notificationPreferenceKey),
+            planAdjustmentConfirmationsEnabled: notificationSwitch(planAdjustmentConfirmationsKey)
+        )
+        CoachingToneStore.save(CoachingTone.voiceTone(for: onboardingProfile.coachingTone))
+        isSetupConfirmedMissing = !p.onboardingComplete
+        hasCompletedOnboarding = p.onboardingComplete
+        if p.onboardingComplete {
+            store.saveFinishedSetup(onboardingProfile, for: userID)
+        } else {
+            store.clearFinishedSetup(for: userID)
+        }
+        return .found
+    }
+
+    /// The server saved a finished setup: keep it for the next launch without a connection.
+    private func setupWasSaved(_ row: DBProfile, setup: OnboardingProfile, userID: UUID) {
+        guard currentUserID == userID else { return }
+        setupRevision += 1
+        setupOwnerID = userID
+        profile = row
+        isSetupConfirmedMissing = false
+        hasCompletedOnboarding = true
+        displayName = RunnerName.forSaving(row.name ?? setup.displayName)
+        store.saveFinishedSetup(setup, for: userID)
     }
 
     func saveCoachingTone(_ raw: String) async {
@@ -232,6 +448,7 @@ final class SupabaseSession: ObservableObject {
         completedOnboarding.displayName = RunnerName.resolved(completedOnboarding.displayName)
             ?? RunnerName.forSaving(appleDisplayNameSeed)
         onboardingProfile = completedOnboarding
+        setupRevision += 1
         CoachingToneStore.save(CoachingTone.voiceTone(for: completedOnboarding.coachingTone))
         UserDefaults.standard.set(onboarding.notificationsEnabled, forKey: notificationPreferenceKey)
         UserDefaults.standard.set(onboarding.planAdjustmentConfirmationsEnabled, forKey: planAdjustmentConfirmationsKey)
@@ -262,9 +479,7 @@ final class SupabaseSession: ObservableObject {
                 .value
             print("[SupabaseSession] completeOnboarding upserted \(rows.count) row(s)")
             if let p = rows.first {
-                profile = p
-                hasCompletedOnboarding = true
-                displayName = RunnerName.forSaving(p.name ?? completedOnboarding.displayName)
+                setupWasSaved(p, setup: completedOnboarding, userID: userID)
             }
         } catch {
             print("[SupabaseSession] completeOnboarding rich upsert error:", error)
@@ -286,9 +501,7 @@ final class SupabaseSession: ObservableObject {
                     .execute()
                     .value
                 if let p = rows.first {
-                    profile = p
-                    hasCompletedOnboarding = true
-                    displayName = RunnerName.forSaving(p.name ?? completedOnboarding.displayName)
+                    setupWasSaved(p, setup: completedOnboarding, userID: userID)
                     lastAuthError = nil
                 }
             } catch {
@@ -352,26 +565,20 @@ final class SupabaseSession: ObservableObject {
             print("[SupabaseSession] deleteAccount request failed:", error)
             // Network error mid-flight: the server may have deleted the profile anyway.
             // Reload profile — if it's gone, treat as success and sign out cleanly.
-            if currentUserID == ownerID {
-                await loadProfile(userID: ownerID)
-                if currentUserID == ownerID, profile == nil {
-                    await completeAccountDeletion(ownerID: ownerID)
-                    print("[SupabaseSession] deleteAccount: network error but profile gone — signed out")
-                    return
-                }
+            if await confirmsAccountIsGone(ownerID: ownerID) {
+                await completeAccountDeletion(ownerID: ownerID)
+                print("[SupabaseSession] deleteAccount: network error but profile gone — signed out")
+                return
             }
             throw AccountDeletionError(message: "Could not reach the server. Check your connection and try again.")
         }
 
         guard response.success == true else {
             // Edge function returned an error. Check if profile is actually gone before surfacing it.
-            if currentUserID == ownerID {
-                await loadProfile(userID: ownerID)
-                if currentUserID == ownerID, profile == nil {
-                    await completeAccountDeletion(ownerID: ownerID)
-                    print("[SupabaseSession] deleteAccount: error response but profile gone — signed out")
-                    return
-                }
+            if await confirmsAccountIsGone(ownerID: ownerID) {
+                await completeAccountDeletion(ownerID: ownerID)
+                print("[SupabaseSession] deleteAccount: error response but profile gone — signed out")
+                return
             }
             throw AccountDeletionError(message: response.error ?? "Account deletion failed. Please try again.")
         }
@@ -380,8 +587,15 @@ final class SupabaseSession: ObservableObject {
         print("[SupabaseSession] deleteAccount completed")
     }
 
+    /// True only when the server says the profile is gone. "No answer" must never wipe local data.
+    func confirmsAccountIsGone(ownerID: UUID) async -> Bool {
+        guard currentUserID == ownerID else { return false }
+        let result = await loadProfile(userID: ownerID)
+        return result == .missing && currentUserID == ownerID
+    }
+
     private func completeAccountDeletion(ownerID: UUID) async {
-        RunSmartLocalStore.shared.clearUserData(accountID: ownerID.uuidString)
+        store.clearUserData(accountID: ownerID.uuidString)
         Self.notifyRunHistoryAccountChanged()
         guard currentUserID == nil || currentUserID == ownerID else { return }
         GarminBridge.shared.invalidateActivityCache()
@@ -423,20 +637,19 @@ final class SupabaseSession: ObservableObject {
     }
 
     private func clearSessionState() {
+        stopConnecting()
+        resetSetup()
         isAuthenticated = false
-        hasCompletedOnboarding = false
-        profile = nil
-        displayName = ""
-        onboardingProfile = .empty
         // The spoken tone must not outlive the account that chose it.
         CoachingToneStore.save(CoachingTone.voiceTone(for: onboardingProfile.coachingTone))
         appleDisplayNameSeed = nil
         appleEmailSeed = nil
         lastAuthError = nil
+        isLoading = false
         // Local history is not deleted on sign-out: unsynced runs wait in this account's store
         // until it signs in again. Any pre-1.3.2 history nobody claimed is set aside.
         // Signed-out screens do not read history, and the shell clears the widget.
-        RunSmartLocalStore.shared.migrateLegacyHistory(ownerID: nil)
+        store.migrateLegacyHistory(ownerID: nil)
         Self.notifyRunHistoryAccountChanged()
     }
 

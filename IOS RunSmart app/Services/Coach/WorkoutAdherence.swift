@@ -13,11 +13,19 @@ enum WorkoutAdherence: Equatable {
     /// The 80% rule only: planned distance when set, otherwise planned duration.
     /// Callers decide whether the run belongs to the workout.
     static func measure(workout: CoachWorkoutSummary, run: CoachRunSummary) -> Self {
-        if workout.plannedDistance > 0 {
-            return run.distanceKm >= workout.plannedDistance * 0.8 ? .done : .partial
+        measure(
+            plannedKm: workout.plannedDistance, plannedMinutes: workout.plannedDurationMinutes,
+            ranKm: run.distanceKm, ranSeconds: run.durationSeconds
+        )
+    }
+
+    /// F05: the same rule for the runner's own screens, so runner and coach read the same result.
+    static func measure(plannedKm: Double, plannedMinutes: Int?, ranKm: Double, ranSeconds: Int) -> Self {
+        if plannedKm > 0 {
+            return ranKm >= plannedKm * 0.8 ? .done : .partial
         }
-        if let minutes = workout.plannedDurationMinutes, minutes > 0 {
-            return Double(run.durationSeconds) >= Double(minutes) * 60 * 0.8 ? .done : .partial
+        if let plannedMinutes, plannedMinutes > 0 {
+            return Double(ranSeconds) >= Double(plannedMinutes) * 60 * 0.8 ? .done : .partial
         }
         return .done
     }

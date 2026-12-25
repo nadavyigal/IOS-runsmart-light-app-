@@ -1432,6 +1432,7 @@ enum TrainingDataSource: String, Codable, Hashable {
 }
 
 enum TrainingDataBaseline {
+    /// Training runs only: a short test run saved in the app is listed, not averaged.
     static func averageWeeklyDistanceKm(
         from runs: [RecordedRun],
         now: Date = Date(),
@@ -1440,7 +1441,7 @@ enum TrainingDataBaseline {
     ) -> Double? {
         let weeks = max(1, windowWeeks)
         guard let start = calendar.date(byAdding: .day, value: -(weeks * 7), to: now) else { return nil }
-        let distanceKm = runs
+        let distanceKm = runs.trainingRuns
             .filter { $0.startedAt >= start && $0.startedAt <= now && $0.distanceMeters > 0 }
             .reduce(0.0) { $0 + ($1.distanceMeters / 1_000) }
         guard distanceKm > 0 else { return nil }
@@ -1835,6 +1836,10 @@ struct StructuredNextWorkout: Codable, Hashable {
     var distance: String?
     var target: String?
     var notes: String?
+    /// `yyyy-MM-dd`. `dateLabel` is only text for the reader. Nil in reports saved before 1.3.3.
+    var scheduledDate: String? = nil
+    /// Set when this suggestion is a run the plan already has.
+    var plannedWorkoutID: UUID? = nil
 }
 
 struct RunReportDetail: Identifiable, Codable, Hashable {
@@ -1935,7 +1940,7 @@ struct WeeklyProgressSummary: Hashable, Codable {
         let runWord = runsCompleted == 1 ? "run" : "runs"
         return WeeklyProgressSummary(
             headline: "\(runsCompleted) \(runWord) · \(distanceStr)",
-            narrative: "A solid week of training. CoachRunner has logged your effort.",
+            narrative: "These are the runs on this phone since Monday.",
             forwardLook: "Check Today for your next recommended session.",
             weekLabel: "This week",
             generatedDate: Date(),
@@ -1956,6 +1961,20 @@ struct WeeklyProgressSummary: Hashable, Codable {
 
     static func isNewWeek(since lastKey: String) -> Bool {
         currentISOWeekKey() != lastKey
+    }
+}
+
+/// What a saved weekly card was built from. A different value means the card is out of date.
+struct WeeklySummarySignature: Codable, Hashable {
+    let isoWeekKey: String
+    let runCount: Int
+    /// Total distance to 0.1 km, as shown on the card.
+    let distanceTenthsKm: Int
+
+    init(isoWeekKey: String, runs: [RecordedRun]) {
+        self.isoWeekKey = isoWeekKey
+        runCount = runs.count
+        distanceTenthsKm = Int((runs.reduce(0) { $0 + $1.distanceMeters } / 100).rounded())
     }
 }
 

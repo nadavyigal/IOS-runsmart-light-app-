@@ -15,9 +15,10 @@ enum ActivationFirstFrameScreen: String, Sendable {
         isLoading: Bool,
         isAuthenticated: Bool,
         hasCompletedOnboarding: Bool,
+        needsConnection: Bool = false,
         isGuestJourneyActive: Bool = false
     ) -> Self? {
-        guard !isLaunchOverlayVisible, !isLoading else { return nil }
+        guard !isLaunchOverlayVisible, !isLoading, !needsConnection else { return nil }
         guard isAuthenticated else {
             return isGuestJourneyActive ? .guestValue : .signInWall
         }

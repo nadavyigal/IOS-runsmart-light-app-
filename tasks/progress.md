@@ -1,3 +1,39 @@
+# 2026-12-24: Release 1.3.3, second review round
+
+Current Phase: 1.3.2 (62) live. Release 1.3.3 (63) is being built on branch release/1.3.3-63.
+Active Story: Second review round done: offline runs are sent, short runs have their own reports, report and plan agree.
+Next Recommended Story: Both reviewers on the final head, then the release PR.
+Blockers: None.
+Last Validation: Ten suites on this change: 434 passed, 0 failed, iOS 26.5. Full check at ecf9f10: 2,048 passed, 0 failed, 57 skipped.
+Last Updated: 2026-12-24
+
+# 2026-12-24: Release 1.3.3 branch started
+
+Current Phase: 1.3.2 (62) live. Branch release/1.3.3-63 holds the map switch and GPS accuracy fix.
+Active Story: Audit trust fixes for 1.3.3. Designs settled, no fix code written yet.
+Next Recommended Story: Weekly card per account (F02), then offline launch (F01); see docs/plans/2026-12-24-release-1.3.3-handoff.md.
+Blockers: Bash firewall refuses shell edits under Services/Production; needs the founder's yes.
+Last Validation: check.sh --fast passed 2026-12-24 (build only). Unit tests not run on this branch.
+Last Updated: 2026-12-24
+
+# 2026-12-24: Share Run map switch, off by default
+
+Current Phase: 1.3.2 (62) live. Share Run map switch built for 1.3.3, PR open.
+Active Story: Share Run shows no map until "Include route map" is on; first and last 200 m stay trimmed.
+Next Recommended Story: Merge the switch, then ship it in 1.3.3 so the live store text is true.
+Blockers: None. This replaces #338; the store description needs no change.
+Last Validation: Full suite on iOS 26.5, two simulators: 1,967 passed, 0 failed, 52 skipped. Script tests 10/10.
+Last Updated: 2026-12-24
+
+# 2026-12-23: Run report ignores invalid GPS accuracies
+
+Current Phase: 1.3.2 (62) live. Run report accuracy fix is in an open PR, not released.
+Active Story: Run report request leaves negative GPS accuracies out of its first, last and average values.
+Next Recommended Story: Decide the Share Run map privacy mismatch (#338) before 1.3.3.
+Blockers: The #338 decision is founder-only. This fix needs one independent AI review before merge.
+Last Validation: check.sh 2026-12-23 on iPhone 17 Pro simulator: 1,967 passed, 0 failed, 52 skipped.
+Last Updated: 2026-12-23
+
 # 2026-12-23: Route smoke passed on 1.3.2 (62)
 
 Current Phase: 1.3.2 (62) live since 2026-12-20. Physical-device route smoke passed.

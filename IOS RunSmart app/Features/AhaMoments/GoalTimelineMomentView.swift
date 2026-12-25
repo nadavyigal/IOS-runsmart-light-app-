@@ -130,7 +130,7 @@ private struct GoalTimelineGraphic: View {
 
             Text(title)
                 .font(.caption.weight(emphasized ? .semibold : .regular))
-                .foregroundStyle(emphasized ? fill : Color.textSecondary)
+                .foregroundStyle(emphasized ? Color.chipText(for: fill) : Color.textSecondary)
                 .multilineTextAlignment(.center)
                 .frame(width: 92)
 

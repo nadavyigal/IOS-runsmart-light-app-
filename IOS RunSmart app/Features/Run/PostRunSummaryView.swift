@@ -3,6 +3,9 @@ import SwiftUI
 enum PostRunSuggestedWorkoutSaveCopy {
     static let failureMessage = "Your run report is saved. Could not add the suggested workout to your plan; try again later."
     static let reviewMessage = "Your run report is saved. This suggestion needs a distance before CoachRunner can add it to your plan."
+    static let alreadyInPlan = "This run is already in your plan."
+    /// For the card about the run just done, where "this run" would mean that one.
+    static let nextAlreadyInPlan = "Your next run is already in your plan."
 }
 
 /// Bar heights for the per-km pace chart. Pure so it can be tested.
@@ -591,7 +594,7 @@ struct PostRunSummaryView: View {
             noticeContext = nil
             return
         }
-        let recentRuns = await services.recentRuns()
+        let recentRuns = await services.recentRuns().trainingRuns
         let priorRuns = recentRuns.filter { $0.id != run.id }
 
         if let achievement = AchievementDetector.detect(currentRun: run, priorRuns: priorRuns) {
@@ -692,7 +695,7 @@ private struct ShortActivityNotice: View {
     }
 }
 
-private struct PostActivityPlanCard: View {
+struct PostActivityPlanCard: View {
     @Environment(\.runSmartServices) private var services
     var outcome: PostActivityOutcome?
     var isShortActivity = false
@@ -729,33 +732,37 @@ private struct PostActivityPlanCard: View {
                         PostRunDetailLine(label: "Workout", value: next.title)
                         if let date = next.dateLabel { PostRunDetailLine(label: "Date", value: date) }
                         if let distance = next.distance { PostRunDetailLine(label: "Distance", value: distance) }
-                        if let target = next.target { PostRunDetailLine(label: "Target", value: target) }
-                        if let notes = next.notes { PostRunDetailLine(label: "Notes", value: notes) }
+                        if let target = next.displayTarget { PostRunDetailLine(label: "Target", value: target) }
+                        if let notes = next.displayNotes { PostRunDetailLine(label: "Notes", value: notes) }
 
-                        Button {
-                            Task { await save(next, report: report) }
-                        } label: {
-                            Label(needsReview ? "Review Needed" : saveState.buttonTitle(isSaving: isSavingSuggestedWorkout), systemImage: needsReview ? "exclamationmark.triangle.fill" : saveState.symbol)
-                                .font(.buttonLabel)
-                                .frame(maxWidth: .infinity)
-                                .frame(height: 50)
-                                .foregroundStyle(needsReview ? Color.textSecondary : Color.onAccent)
-                                .background(needsReview ? Color.surfaceCard : Color.accentPrimary, in: Capsule())
-                        }
-                        .buttonStyle(.plain)
-                        .disabled(needsReview || isSavingSuggestedWorkout || saveState == .saved)
+                        if next.isAlreadyInPlan {
+                            AlreadyInPlanLine()
+                        } else {
+                            Button {
+                                Task { await save(next, report: report) }
+                            } label: {
+                                Label(needsReview ? "Review Needed" : saveState.buttonTitle(isSaving: isSavingSuggestedWorkout), systemImage: needsReview ? "exclamationmark.triangle.fill" : saveState.symbol)
+                                    .font(.buttonLabel)
+                                    .frame(maxWidth: .infinity)
+                                    .frame(height: 50)
+                                    .foregroundStyle(needsReview ? Color.textSecondary : Color.onAccent)
+                                    .background(needsReview ? Color.surfaceCard : Color.accentPrimary, in: Capsule())
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(needsReview || isSavingSuggestedWorkout || saveState == .saved)
 
-                        if needsReview {
-                            Text(PostRunSuggestedWorkoutSaveCopy.reviewMessage)
-                                .font(.caption)
-                                .foregroundStyle(Color.accentEnergy)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
+                            if needsReview {
+                                Text(PostRunSuggestedWorkoutSaveCopy.reviewMessage)
+                                    .font(.caption)
+                                    .foregroundStyle(Color.accentEnergy)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
 
-                        if saveState == .failed {
-                            Text(saveFailureMessage)
-                                .font(.caption)
-                                .foregroundStyle(Color.accentHeart)
+                            if saveState == .failed {
+                                Text(saveFailureMessage)
+                                    .font(.caption)
+                                    .foregroundStyle(Color.accentHeart)
+                            }
                         }
                     }
                 } else if !hasDebrief {
@@ -765,14 +772,16 @@ private struct PostActivityPlanCard: View {
         }
     }
 
-    private var statusText: String {
+    private var statusText: String { Self.statusText(outcome: outcome, isShortActivity: isShortActivity) }
+
+    static func statusText(outcome: PostActivityOutcome?, isShortActivity: Bool) -> String {
         if isShortActivity { return "Review" }
-        if outcome?.didCompletePlannedWorkout == true { return "Plan complete" }
-        return "Extra run"
+        guard let outcome, outcome.didCompletePlannedWorkout else { return "Extra run" }
+        return outcome.planShortfall == nil ? "Plan complete" : "Partly done"
     }
 
     private var statusTint: Color {
-        if isShortActivity { return .accentEnergy }
+        if isShortActivity || outcome?.planShortfall != nil { return .accentEnergy }
         return outcome?.didCompletePlannedWorkout == true ? Color.accentSuccess : Color.accentPrimary
     }
 
@@ -782,6 +791,9 @@ private struct PostActivityPlanCard: View {
             return "This short activity is in your history, but CoachRunner will not use it as a meaningful training signal."
         }
         guard let outcome else { return nil }
+        if let shortfall = outcome.planShortfall {
+            return "\(shortfall) No need to make up the rest. Do your next run as planned."
+        }
         if let workout = outcome.completedWorkout {
             return "Matched to \(workout.title) on your training plan and marked complete. Future suggested workouts still wait for your approval."
         }
@@ -822,6 +834,16 @@ private struct PostActivityPlanCard: View {
             case .failed: return "Try Saving Again"
             }
         }
+    }
+}
+
+/// Shown in place of the save button when the suggestion is a run the plan already has.
+struct AlreadyInPlanLine: View {
+    var body: some View {
+        Label(PostRunSuggestedWorkoutSaveCopy.alreadyInPlan, systemImage: "checkmark.circle.fill")
+            .font(.bodySM.weight(.semibold))
+            .foregroundStyle(Color.accentSuccessText)
+            .fixedSize(horizontal: false, vertical: true)
     }
 }
 

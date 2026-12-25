@@ -7,12 +7,11 @@ struct ShareRunView: View {
     @Environment(\.dismiss) private var dismiss
     var run: RecordedRun?
     var insight: String
-    @State private var format: RunShareAssetFormat
-    @State private var includeInsight = true
+    @State private var options: RunShareOptions
     @State private var preview: UIImage?
     @State private var readyAsset: RunSharePreparedAsset?
     @State private var previewKeyRendered: RunShareRenderKey?
-    /// The route map is on whenever the run has a shareable route (both ends trimmed).
+    /// Whether the run has enough route left to offer the map switch once both ends are trimmed.
     private let canIncludeMap: Bool
     @State private var player: AVPlayer?
     @State private var isPreparing = false
@@ -28,19 +27,25 @@ struct ShareRunView: View {
         self.run = run
         self.insight = insight
         self.canIncludeMap = run.map { !RunShareSnapshot.make(run: $0, includeMap: true).routePoints.isEmpty } ?? false
-        _format = State(initialValue: initialFormat)
+        _options = State(initialValue: RunShareOptions(format: initialFormat))
     }
 
-    private var renderKey: RunShareRenderKey {
-        RunShareRenderKey(format: format, run: run, includeMap: canIncludeMap, insight: includeInsight ? insight : nil)
-    }
+    private var format: RunShareAssetFormat { options.format }
+    private var renderKey: RunShareRenderKey { options.renderKey(run: run, insight: insight) }
 
     private var exportURL: URL? { readyAsset?.url(matching: renderKey) }
     private var hasCurrentPreview: Bool { preview != nil && previewKeyRendered == renderKey }
 
     private var snapshot: RunShareSnapshot? {
         guard let run else { return nil }
-        return .make(run: run, includeMap: canIncludeMap, insight: includeInsight ? insight : "")
+        return options.snapshot(run: run, insight: insight)
+    }
+
+    private var mapNote: String {
+        guard canIncludeMap else {
+            return "No shareable GPS route is available. Your image and video can still show your run stats."
+        }
+        return options.includeMap ? RouteSharePrivacy.privacyNote : "No location data is included."
     }
 
     // The share sheet stays dark around the dark poster (DESIGN.md section 7).
@@ -56,7 +61,7 @@ struct ShareRunView: View {
             } else {
                 VStack(alignment: .leading, spacing: 18) {
                     previewView
-                    Picker("Share format", selection: $format) {
+                    Picker("Share format", selection: $options.format) {
                         ForEach(RunShareAssetFormat.allCases) { Text($0.rawValue).tag($0) }
                     }
                     .pickerStyle(.segmented)
@@ -64,13 +69,17 @@ struct ShareRunView: View {
                     Text(format.detail)
                         .font(.caption)
                         .foregroundStyle(Self.sheetMuted)
-                    Text(canIncludeMap
-                        ? RouteSharePrivacy.privacyNote
-                        : "No shareable GPS route is available. Your image and video can still show your run stats.")
+                    if canIncludeMap {
+                        Toggle("Include route map", isOn: $options.includeMap)
+                            .tint(Color.accentPrimary)
+                            .disabled(isCreatingVideo)
+                            .accessibilityHint("Off by default. The first and last 200 meters stay hidden.")
+                    }
+                    Text(mapNote)
                         .font(.caption)
                         .foregroundStyle(Self.sheetMuted)
                     if !insight.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                        Toggle(CoachAssistantCopy.apply("Include coach insight", assistant: coachAssistantActive), isOn: $includeInsight)
+                        Toggle(CoachAssistantCopy.apply("Include coach insight", assistant: coachAssistantActive), isOn: $options.includeInsight)
                             .tint(Color.accentPrimary)
                             .disabled(isCreatingVideo)
                     }
@@ -78,7 +87,7 @@ struct ShareRunView: View {
                         VStack(alignment: .leading, spacing: 8) {
                             ProgressView(value: progress).tint(Color.accentPrimary)
                             HStack {
-                                Text(progress == 0 ? "Preparing map…" : "Creating video · \(Int(progress * 100))%")
+                                Text(progress == 0 ? (options.includeMap ? "Preparing map…" : "Preparing video…") : "Creating video · \(Int(progress * 100))%")
                                     .font(.caption)
                                 Spacer()
                                 Button("Cancel", action: cancelVideo)
@@ -142,7 +151,7 @@ struct ShareRunView: View {
                 } else if let preview, hasCurrentPreview {
                     Image(uiImage: preview).resizable().scaledToFit()
                 } else {
-                    RoundedRectangle(cornerRadius: 16).fill(Color.surfaceCard)
+                    RoundedRectangle(cornerRadius: 16).fill(Self.sheetText.opacity(0.08))
                 }
                 if isPreparing { ProgressView("Preparing preview…").tint(Color.accentPrimary) }
             }

@@ -269,6 +269,61 @@ final class RunHistoryAccountIsolationTests: XCTestCase {
                        "B's next Health sync must not replay all history")
     }
 
+    // MARK: - Weekly card (F02)
+
+    private func makeSummary() -> WeeklyProgressSummary {
+        WeeklyProgressSummary.fallback(runsCompleted: 1, totalDistanceKm: 5)
+    }
+
+    func testWeeklyCardIsNotShownToAnotherAccountWithTheSameTotals() {
+        signedIn = accountA
+        let signature = WeeklySummarySignature(isoWeekKey: "2026-W52", runs: [makeRun()])
+        store.saveWeeklySummary(makeSummary(), signature: signature)
+        XCTAssertEqual(store.loadWeeklySummary(signature: signature)?.headline, "1 run · 5.0 km")
+
+        signedIn = accountB
+        XCTAssertNil(store.loadWeeklySummary(signature: signature))
+        signedIn = nil
+        XCTAssertNil(store.loadWeeklySummary(signature: signature))
+        signedIn = accountA
+        XCTAssertNotNil(store.loadWeeklySummary(signature: signature))
+    }
+
+    func testWeeklyCardIsRebuiltAfterANewRunADistanceChangeOrANewWeek() {
+        signedIn = accountA
+        let run = makeRun()
+        store.saveWeeklySummary(makeSummary(), signature: WeeklySummarySignature(isoWeekKey: "2026-W52", runs: [run]))
+
+        XCTAssertNil(store.loadWeeklySummary(signature: WeeklySummarySignature(isoWeekKey: "2026-W52", runs: [run, makeRun()])))
+        var longer = run
+        longer.distanceMeters += 100
+        XCTAssertNil(store.loadWeeklySummary(signature: WeeklySummarySignature(isoWeekKey: "2026-W52", runs: [longer])))
+        XCTAssertNil(store.loadWeeklySummary(signature: WeeklySummarySignature(isoWeekKey: "2027-W01", runs: [run])))
+
+        var sameToOneTenth = run
+        sameToOneTenth.distanceMeters += 10
+        XCTAssertNotNil(store.loadWeeklySummary(signature: WeeklySummarySignature(isoWeekKey: "2026-W52", runs: [sameToOneTenth])))
+    }
+
+    func testDeletingAnAccountRemovesItsWeeklyCard() {
+        signedIn = accountA
+        let signature = WeeklySummarySignature(isoWeekKey: "2026-W52", runs: [makeRun()])
+        store.saveWeeklySummary(makeSummary(), signature: signature)
+        store.clearUserData(accountID: accountA)
+        XCTAssertNil(defaults.data(forKey: RunSmartLocalStore.scopedKey("runsmart.weeklySummary", scope: accountA.lowercased())))
+    }
+
+    func testSavingAWeeklyCardRemovesTheOldPhoneWideCards() {
+        defaults.set(Data([1]), forKey: "runsmart.weekly_summary.2026-W50")
+        defaults.set(Data([2]), forKey: "runsmart.weekly_summary.2026-W51")
+        defaults.set(Data([3]), forKey: "runsmart.unrelated")
+        signedIn = accountA
+        store.saveWeeklySummary(makeSummary(), signature: WeeklySummarySignature(isoWeekKey: "2026-W52", runs: [makeRun()]))
+        XCTAssertNil(defaults.data(forKey: "runsmart.weekly_summary.2026-W50"))
+        XCTAssertNil(defaults.data(forKey: "runsmart.weekly_summary.2026-W51"))
+        XCTAssertNotNil(defaults.data(forKey: "runsmart.unrelated"))
+    }
+
     // MARK: - Remote identity and deleted accounts
 
     func testOperationOwnerCheckRejectsTheAccountThatSignedInMidOperation() async {

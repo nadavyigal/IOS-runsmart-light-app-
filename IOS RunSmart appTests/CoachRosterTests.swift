@@ -31,6 +31,56 @@ final class CoachRosterTests: XCTestCase {
         XCTAssertTrue(CoachRosterSection.groups([]).isEmpty)
     }
 
+    // MARK: F24 (1.3.3) Athletes and Today say the same thing
+
+    private func todayRow(_ row: CoachAthleteRow, _ group: CoachTodayGroup, _ reason: CoachTodayReason?) -> CoachTodayRow {
+        CoachTodayRow(
+            athlete: row.athlete, group: group, reason: reason, secondaryReason: nil, days: [],
+            todayLine: "", todaySpoken: "", weekProgress: nil, missedThisWeek: 0, focusDayISO: nil
+        )
+    }
+
+    private func today(_ rows: [CoachTodayRow], runsLoaded: Bool = true) -> CoachTodaySnapshot {
+        CoachTodaySnapshot(generatedAt: now, calendar: calendar, runsLoaded: runsLoaded, rows: rows)
+    }
+
+    func testAthletesListUsesTodaysRuleForWhoNeedsTheCoach() {
+        let ari = row("Ari", .onTrack), lior = row("Lior", .onTrack), maya = row("Maya", .noPlan)
+        let yoni = row("Yoni", .behind, missed: 1), noa = row("Noa", .onTrack), tal = row("Tal", .noPlan)
+        let snapshot = today([
+            todayRow(ari, .pain, .pain), todayRow(maya, .pain, .somethingOff),
+            todayRow(lior, .missedToday, .missedToday), todayRow(yoni, .newToReview, .newRun),
+            todayRow(noa, .restToday, nil), todayRow(tal, .noPlan, nil),
+        ])
+        let groups = CoachRosterSection.groups([yoni, lior, ari, noa, maya, tal], today: snapshot)
+        XCTAssertEqual(groups.map(\.section), [.needsYou, .onTrack, .noPlan])
+        XCTAssertEqual(groups[0].rows.map(\.athlete.displayName), ["Ari", "Maya", "Lior"], "same people, same order as Today")
+        XCTAssertEqual(groups[0].rows.count, snapshot.needCount)
+        XCTAssertEqual(groups[1].rows.map(\.athlete.displayName), ["Yoni", "Noa"], "Today does not call Yoni behind")
+        XCTAssertEqual(groups[2].rows.map(\.athlete.displayName), ["Tal"])
+        XCTAssertEqual(CoachRosterRowCopy.chip(ari, today: snapshot.row(for: ari.id)), "Pain")
+        XCTAssertEqual(CoachRosterRowCopy.chip(lior, today: snapshot.row(for: lior.id)), "Missed today")
+        XCTAssertNil(CoachRosterRowCopy.chip(yoni, today: snapshot.row(for: yoni.id)))
+        XCTAssertEqual(CoachRosterRowCopy.chip(tal, today: snapshot.row(for: tal.id)), "No plan yet")
+        XCTAssertEqual(CoachRosterRowCopy.spokenStatus(ari, today: snapshot.row(for: ari.id)), "Needs you. Pain")
+        XCTAssertEqual(CoachRosterRowCopy.spokenStatus(yoni, today: snapshot.row(for: yoni.id)), "On track")
+        XCTAssertEqual(CoachRosterRowCopy.spokenStatus(tal, today: snapshot.row(for: tal.id)), "No plan yet")
+    }
+
+    func testAthletesListKeepsItsOwnRuleWithoutTodaysAnswer() {
+        let ari = row("Ari", .onTrack), yoni = row("Yoni", .behind, missed: 2)
+        let noRuns = today([todayRow(ari, .pain, .pain), todayRow(yoni, .athletes, nil)], runsLoaded: false)
+        for snapshot in [nil, noRuns, today([])] {
+            let groups = CoachRosterSection.groups([yoni, ari], today: snapshot)
+            XCTAssertEqual(groups.map(\.section), [.needsYou, .onTrack])
+            XCTAssertEqual(groups[0].rows.map(\.athlete.displayName), ["Yoni"])
+        }
+        XCTAssertNil(noRuns.row(for: ari.id), "without runs Today cannot judge anyone")
+        XCTAssertEqual(CoachRosterRowCopy.chip(yoni, today: nil), "Missed 2")
+        XCTAssertEqual(CoachRosterRowCopy.spokenStatus(yoni, today: nil), "Behind. Missed 2")
+        XCTAssertEqual(CoachRosterRowCopy.spokenStatus(ari, today: nil), "On track")
+    }
+
     func testEveryStatusHasAGroup() {
         let covered = CoachRosterSection.allCases.reduce(into: Set<CoachAthleteRow.Status>()) { $0.formUnion($1.statuses) }
         XCTAssertEqual(covered, Set(CoachAthleteRow.Status.allCases))

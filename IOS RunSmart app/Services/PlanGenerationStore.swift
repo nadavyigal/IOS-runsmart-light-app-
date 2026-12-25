@@ -100,6 +100,9 @@ enum PlanGenerationCard: Equatable {
             return planConfirmedMissing && hasCompletedOnboarding ? .buildMissingPlan : nil
         }
     }
+
+    /// With no plan there is no workout to show, so this card stands alone on Today.
+    func replacesWorkout(_ kind: TodayResolvedStateKind) -> Bool { kind == .noPlan }
 }
 
 /// Observes the existing `runSmartPlanGenerationStatusDidChange` notification and

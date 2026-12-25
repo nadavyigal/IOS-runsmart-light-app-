@@ -627,6 +627,12 @@ struct RunSmartHeader: View {
     }
 }
 
+extension EnvironmentValues {
+    /// Space the floating tab bar covers at the bottom. A screen pushed inside a tab does not get it
+    /// as safe area, so bars pinned to the bottom add it themselves. 0 in sheets, which cover the tab bar.
+    @Entry var floatingTabBarHeight: CGFloat = 0
+}
+
 /// Floating light tab bar (DESIGN.md section 5): equal tabs, line icons in a ringed circle,
 /// berry fill on the selected tab. Run is an ordinary tab.
 struct CustomTabBar: View {

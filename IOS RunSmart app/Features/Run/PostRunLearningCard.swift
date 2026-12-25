@@ -172,7 +172,7 @@ struct PostRunLearningCardModel: Hashable {
         guard activePlan != nil else {
             return .unavailable
         }
-        if isShort || report?.structuredNextWorkout != nil {
+        if isShort || report?.structuredNextWorkout?.isAlreadyInPlan == false {
             return .needsReview
         }
         return .unchanged
@@ -194,6 +194,9 @@ struct PostRunLearningCardModel: Hashable {
         isShort: Bool
     ) -> (title: String, kind: PostRunLearningAction) {
         if let report, let next = report.structuredNextWorkout {
+            if next.isAlreadyInPlan {
+                return ("Already in your plan", .unavailable(PostRunSuggestedWorkoutSaveCopy.nextAlreadyInPlan))
+            }
             if TrainingPlanRepository.suggestedWorkoutNeedsReview(next) {
                 return ("Review suggested workout", .unavailable(PostRunSuggestedWorkoutSaveCopy.reviewMessage))
             }

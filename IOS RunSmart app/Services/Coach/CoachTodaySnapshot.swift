@@ -247,8 +247,9 @@ struct CoachTodayRow: Identifiable, Equatable {
     /// "{x} of {y} this week". Nil while runs are unknown or there is no plan.
     let weekProgress: String?
     let missedThisWeek: Int
-    /// The day the row opens on, the reason's day (UX spec A.3 item 8).
-    let focusDayISO: String
+    /// The day the row opens on, the reason's day (UX spec A.3 item 8). Nil opens the athlete page:
+    /// an open flag sits on top of it (F04), and a day would cover it.
+    let focusDayISO: String?
     /// C7.2: the "{n} new" number since the coach last opened this athlete. 0 shows no dot and no text.
     var newCount: Int = 0
     /// C7.2: the oldest new item, for the order inside "New to review".
@@ -352,6 +353,9 @@ struct CoachTodaySnapshot: Equatable {
     var athleteCount: Int { rows.count }
     var needCount: Int { rows.count { $0.group.needsYou } }
     var planCount: Int { rows.count { $0.group != .noPlan } }
+
+    /// F24: Today's verdict on one athlete, for the Athletes list. Nil while the runs call failed: nobody can be judged.
+    func row(for athleteID: UUID) -> CoachTodayRow? { runsLoaded ? rows.first { $0.id == athleteID } : nil }
 
     /// Groups that have rows. A group with no rows has no header.
     var groups: [CoachTodayGroup] {
@@ -538,14 +542,17 @@ extension CoachTodaySnapshot {
                 WorkoutAdherence.counts($0) && $0.scheduledDate >= weekStartISO && $0.scheduledDate <= weekEndISO
             }.count
             let doneThisWeek = weekItems.count { $0.state == .done }
-            let focus: String
+            let focus: String?
             switch reason {
-            case .pain, .somethingOff:
-                // A run-less flag shows on the day it was made (UX spec A.7 item 5).
-                focus = athleteFlags.first.map { CoachReadDay.iso($0.createdAt, calendar: calendar) } ?? todayISO
+            case .pain, .somethingOff: focus = nil
+            case .newRun:
+                // The athlete page shows a linked run on its workout's day.
+                let newest = runsByAthlete[athlete.athleteID, default: []].filter { $0.completedAt <= now }.max { $0.completedAt < $1.completedAt }
+                let linked = athleteWorkouts.first { WorkoutAdherence.counts($0) && $0.id == newest?.workoutID }
+                focus = linked?.scheduledDate ?? newest.map { CoachReadDay.iso($0.completedAt, calendar: calendar) }
             case .missedYesterday: focus = yesterdayISO
             case .behind: focus = weekDays.last { missedDays.contains($0.iso) }?.iso ?? todayISO
-            case .missedToday, .reply, .newRun, .changedGoal, .changedWorkout, nil: focus = todayISO
+            case .missedToday, .reply, .changedGoal, .changedWorkout, nil: focus = todayISO
             }
             let line = CoachTodayFormat.todayLine(
                 hasPlan: hasPlan, day: todayDay, runsLoaded: runsLoaded, secondary: secondary, isolated: true

@@ -149,6 +149,16 @@ enum PlanPresentationModels {
         return distanceKm(from: label)
     }
 
+    /// Minutes the plan gives, else distance times target pace. Nil when neither is known.
+    /// Repeats stay nil: their pace leaves out the recoveries.
+    static func plannedMinutes(for workout: WorkoutSummary) -> Int? {
+        if let minutes = workout.durationMinutes, minutes > 0 { return minutes }
+        guard let pace = workout.targetPaceSecondsPerKm, pace > 0,
+              StructuredWorkoutFactory.parseIntervalReps(from: workout.distance) == nil else { return nil }
+        let km = plannedDistanceKm(from: workout.distance)
+        return km > 0 ? Int((km * Double(pace) / 60).rounded()) : nil
+    }
+
     static func isWorkout(_ workout: WorkoutSummary) -> Bool {
         distanceKm(from: workout.distance) > 0 || !workout.distance.localizedCaseInsensitiveContains("rest")
     }
@@ -158,8 +168,10 @@ struct TodayWorkoutDisplayModel {
     var workoutType: String
     var title: String
     var distance: String
-    var targetPace: String
-    var duration: String
+    /// Nil when the plan has no pace. Never filled with a typical one.
+    var targetPace: String?
+    /// Nil when it cannot be worked out from the plan.
+    var duration: String?
     var intensity: String
     var weekLabel: String
     var steps: [WorkoutStep]
@@ -178,44 +190,24 @@ struct TodayWorkoutDisplayModel {
             title: workout.title.isEmpty ? recommendation.workoutTitle : workout.title,
             distance: workout.distance.isEmpty || workout.distance == "Rest" ? recommendation.distance : workout.distance,
             targetPace: pace,
-            duration: durationLabel(workout: workout, pace: pace),
+            duration: PlanPresentationModels.plannedMinutes(for: workout).map { "~\($0) min" },
             intensity: workout.intensity?.isEmpty == false ? workout.intensity! : fallbackIntensity(for: workout.kind),
             weekLabel: weekLabel(for: workout, plan: plan, calendar: calendar),
             steps: steps
         )
     }
 
-    private static func normalizedPace(_ pace: String) -> String {
+    /// The facts under the title. What is unknown gets no chip.
+    func chips(fromCoach: Bool) -> [String] {
+        [distance, targetPace, fromCoach ? duration : intensity]
+            .compactMap { $0 }
+            .filter { !$0.isEmpty && $0 != "--" }
+    }
+
+    private static func normalizedPace(_ pace: String) -> String? {
         let trimmed = pace.trimmingCharacters(in: .whitespacesAndNewlines)
-        if trimmed.isEmpty || trimmed == "--:--" || trimmed.localizedCaseInsensitiveContains("gps") {
-            return "6:10 /km"
-        }
+        guard trimmed.contains(where: \.isNumber) else { return nil }
         return trimmed.contains("/km") ? trimmed : "\(trimmed) /km"
-    }
-
-    private static func durationLabel(workout: WorkoutSummary, pace: String) -> String {
-        if let minutes = workout.durationMinutes, minutes > 0 {
-            return "~\(minutes) min"
-        }
-        let distance = PlanPresentationModels.distanceKm(from: workout.distance)
-        let secondsPerKm = paceSecondsPerKm(from: pace)
-        if distance > 0, secondsPerKm > 0 {
-            return "~\(Int((distance * Double(secondsPerKm) / 60).rounded())) min"
-        }
-        switch workout.kind {
-        case .tempo, .intervals: return "~50 min"
-        case .long: return "~75 min"
-        case .recovery: return "~30 min"
-        default: return "~45 min"
-        }
-    }
-
-    private static func paceSecondsPerKm(from pace: String) -> Int {
-        let parts = pace
-            .components(separatedBy: CharacterSet.decimalDigits.inverted)
-            .filter { !$0.isEmpty }
-        guard parts.count >= 2, let minutes = Int(parts[0]), let seconds = Int(parts[1]) else { return 0 }
-        return minutes * 60 + seconds
     }
 
     // WP-44 S3: intensity vocabulary is single-sourced — this mapper used to say

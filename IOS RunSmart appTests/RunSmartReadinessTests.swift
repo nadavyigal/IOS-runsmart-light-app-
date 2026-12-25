@@ -694,7 +694,7 @@ final class RunSmartReadinessTests: XCTestCase {
         )
     }
 
-    private struct TrainingContextTestServices: RunSmartServiceProviding {
+    struct TrainingContextTestServices: RunSmartServiceProviding {
         var today = TodayRecommendation(
             readiness: 82,
             readinessLabel: "Ready",

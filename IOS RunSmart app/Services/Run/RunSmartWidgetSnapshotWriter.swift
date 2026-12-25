@@ -54,7 +54,7 @@ final class RunSmartWidgetSnapshotWriter: ObservableObject {
             .store(in: &cancellables)
     }
 
-    /// The runs the app itself shows: hidden runs dropped and copies of one workout from
+    /// The runs that count as training: hidden and very short runs dropped and copies of one workout from
     /// several sources (Garmin, Health, Strava) merged, so a 5 km run counts once.
     static func userVisibleRuns() -> [RecordedRun] {
         let store = RunSmartLocalStore.shared
@@ -62,7 +62,7 @@ final class RunSmartWidgetSnapshotWriter: ObservableObject {
         // so trim years of imported history first. Copies of one workout share its day.
         let cutoff = Date().addingTimeInterval(-15 * 86_400)
         let recent = store.visibleRuns(store.loadRuns()).filter { $0.startedAt >= cutoff }
-        return ActivityConsolidationService.userVisibleRecentRuns(recent)
+        return ActivityConsolidationService.userVisibleRecentRuns(recent).trainingRuns
     }
 
     func refresh(isRunInProgress: Bool? = nil, now: Date = Date()) {

@@ -130,6 +130,9 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
         return session
     }
 
+    /// The server answers again after a launch without it.
+    func forgetCachedPlan() { planRepo.invalidateActivePlanCache() }
+
     // MARK: TodayProviding
 
     func todayRecommendation() async -> TodayRecommendation {
@@ -138,12 +141,14 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
                 return TodayRecommendation.placeholder
             }
 
-            async let profileTask = fetchProfile(userID: userID)
-            async let metricsTask = latestGarminMetrics(userID: userID)
-            async let streakTask = fetchStreak(userID: userID)
+            // While offline each request can hang for a minute, so none is made.
+            let isOffline = RunSmartConnection.isOffline
+            async let profileTask = isOffline ? nil : fetchProfile(userID: userID)
+            async let metricsTask = isOffline ? nil : latestGarminMetrics(userID: userID)
+            async let streakTask = isOffline ? nil : fetchStreakDays(userID: userID)
 
-            let (dbProfile, metrics, streak) = await (profileTask, metricsTask, streakTask)
-            guard dbProfile != nil else { return TodayRecommendation.placeholder }
+            let (dbProfile, metrics, streakDays) = await (profileTask, metricsTask, streakTask)
+            guard dbProfile != nil || store.loadFinishedSetup(for: userID) != nil else { return TodayRecommendation.placeholder }
 
             let activePlan = await planRepo.activePlan(authUserID: userID)
             let todayWorkout = activePlan?.uncompletedTodayWorkout ?? activePlan?.nextActionableWorkout
@@ -154,14 +159,13 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
                 health: store.loadHealthKitDailySnapshot()
             )
 
-            let coachMessage = await latestCoachMessage(profileID: userID)
-                ?? "Ready for your next run. Let's make today count."
+            let savedMessage = isOffline ? nil : await latestCoachMessage(profileID: userID)
+            let coachMessage = savedMessage ?? "Ready for your next run. Let's make today count."
 
             let weeklyDone = String(format: "%.1f", Double(activePlan?.completedKmThisWeek ?? 0.0))
             let weeklyTotal = String(format: "%.1f", Double(activePlan?.totalKmThisWeek ?? 0.0))
             let weekGoalKm = activePlan?.totalKmThisWeek
             Task { @MainActor in RunSmartWidgetSnapshotWriter.shared.recordWeekGoal(kilometers: weekGoalKm) }
-            let streakDays = streak?.currentStreak ?? 0
             let healthSnapshot = store.loadHealthKitDailySnapshot()
             let sleepHours = metrics?.sleepDurationS.map {
                 let totalSeconds = Int($0)
@@ -210,7 +214,7 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
                 elevation: "--",
                 coachMessage: coachMessage,
                 weeklyProgress: "\(weeklyDone) / \(weeklyTotal) km",
-                streak: "\(streakDays) days",
+                streak: TrainingMetrics.streakText(days: streakDays),
                 recovery: sleepHours,
                 hrv: hrvLabel,
                 rationale: generatedRationale,
@@ -261,7 +265,7 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
     /// without the cache and treats any failure as unknown.
     func isActivePlanConfirmedMissing() async -> Bool {
         return await store.withAccountPinned {
-            guard let userID = currentUserID else { return false }
+            guard let userID = currentUserID, !RunSmartConnection.isOffline else { return false }
             return await planRepo.activePlanPresence(authUserID: userID) == false
         }
     }
@@ -334,7 +338,7 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
             }
 
             do {
-                let recent = await recentRuns(limit: 50)
+                let recent = await recentRuns(limit: 50).trainingRuns
                 let planAverageWeeklyKm = TrainingDataBaseline.planAverageWeeklyKm(
                     saved: request.averageWeeklyDistanceKm,
                     runs: recent
@@ -420,6 +424,7 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
                     startDate: request.planStartDate ?? Date()
                 )
                 if persistFailure == nil {
+                    planRepo.forgetSavedPlan(authUserID: userID)
                     await refreshAppleWorkoutExports()
                     Analytics.trackPlanGenerated(
                         planType: request.goal,
@@ -694,12 +699,14 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
 
     func runnerProfile() async -> RunnerProfile {
         return await store.withAccountPinned {
-            guard let userID = currentUserID,
-                  let profile = await fetchProfile(userID: userID) else {
-                return RunnerProfile(name: "Runner", goal: "--", streak: "--", level: "--", totalRuns: 0, totalDistance: 0, totalTime: "--")
-            }
+            let none = RunnerProfile(name: "Runner", goal: "--", streak: "--", level: "--", totalRuns: 0, totalDistance: 0, totalTime: "--")
+            guard let userID = currentUserID else { return none }
+            let isOffline = RunSmartConnection.isOffline
+            let profile = isOffline ? nil : await fetchProfile(userID: userID)
+            let saved = store.loadFinishedSetup(for: userID)
+            guard let goal = profile?.goal ?? saved?.goal, let experience = profile?.experience ?? saved?.experience else { return none }
 
-            async let streakTask = fetchStreak(userID: userID)
+            async let streakTask = isOffline ? nil : fetchStreakDays(userID: userID)
             async let runsTask = recentRuns(limit: 250)
             let (streak, runs) = await (streakTask, runsTask)
 
@@ -709,10 +716,10 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
             let totalTime = formatTotalTime(seconds: totalSeconds)
 
             return RunnerProfile(
-                name: RunnerName.label(profile.name),
-                goal: profile.goal.capitalized,
-                streak: "\(streak?.currentStreak ?? 0) day streak",
-                level: profile.experience.capitalized,
+                name: RunnerName.label(profile?.name ?? saved?.displayName),
+                goal: goal.capitalized,
+                streak: streak.map { "\($0) day streak" } ?? "--",
+                level: experience.capitalized,
                 totalRuns: totalRuns,
                 totalDistance: Int(totalMeters / 1000),
                 totalTime: totalTime
@@ -1479,7 +1486,7 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
                             loadWorkouts: {
                                 guard self.currentUserID == userID else { return nil }
                                 self.planRepo.invalidateActivePlanCache(authUserID: userID)
-                                guard let plan = await self.planRepo.activePlan(authUserID: userID),
+                                guard let plan = await self.planRepo.activePlan(authUserID: userID, acceptsSavedCopy: false),
                                       self.currentUserID == userID else { return nil }
                                 return plan.workouts.map { $0.toWorkoutSummary() }
                             },
@@ -1615,11 +1622,10 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
         }
 
         var seen = Set<String>()
-        return reportPairs
+        return Self.newestFirst(reportPairs)
             .map { run, report in
                 report.withGarminDeviceFallback(for: run, fallbackGarminDeviceName: fallbackGarminDeviceName)
             }
-            .sorted { $0.sortDate > $1.sortDate }
             .filter { report in
                 guard !seen.contains(report.runID) else { return false }
                 seen.insert(report.runID)
@@ -1629,11 +1635,18 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
             .map(\.summary)
     }
 
+    private func checkedAgainstPlan(_ report: RunReportDetail) -> RunReportDetail {
+        guard let userID = currentUserID, let plan = store.loadActivePlan(for: userID) else { return report }
+        var checked = report
+        checked.structuredNextWorkout = report.structuredNextWorkout?.checked(against: Set(plan.workouts.map(\.id)))
+        return checked
+    }
+
     func runReport(for run: RecordedRun) async -> RunReportDetail? {
         return await store.withAccountPinned {
             for runID in Self.reportRunIDCandidates(for: run) {
                 if let cached = store.cachedRunReport(runID: runID) {
-                    return cached
+                    return checkedAgainstPlan(cached)
                 }
             }
             return nil
@@ -1641,6 +1654,10 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
     }
 
     func generateRunReportIfMissing(for run: RecordedRun) async -> RunReportDetail? {
+        await generateRunReportIfMissing(for: run, upcoming: nil)
+    }
+
+    private func generateRunReportIfMissing(for run: RecordedRun, upcoming known: [WorkoutSummary]?) async -> RunReportDetail? {
         // Standalone callers (report screen): cache under the account that asked.
         return await store.withAccountPinned {
             let fallbackGarminDeviceName = await garminDeviceNameFallback()
@@ -1648,8 +1665,9 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
                 return existing.withGarminDeviceFallback(for: run, fallbackGarminDeviceName: fallbackGarminDeviceName)
             }
 
-            let recent = Array((await recentRuns()).prefix(5))
-            let upcoming = Array((await nextWorkouts(limit: 3)))
+            let recent = Array((await recentRuns()).trainingRuns.prefix(5))
+            let upcoming: [WorkoutSummary]
+            if let known { upcoming = known } else { upcoming = await nextWorkouts(limit: 3) }
             let fallback = Self
                 .fallbackRunReport(for: run, recentRuns: recent, upcomingWorkouts: upcoming)
                 .withGarminDeviceFallback(for: run, fallbackGarminDeviceName: fallbackGarminDeviceName)
@@ -1667,9 +1685,10 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
                     RunSmartAPI.Endpoint(path: "api/run-report", method: .post, body: body),
                     as: RunSmartDTO.RunReportResponse.self
                 )
-                let report = Self
+                var report = Self
                     .report(from: payload.report, run: run, source: payload.source)
                     .withGarminDeviceFallback(for: run, fallbackGarminDeviceName: fallbackGarminDeviceName)
+                report.structuredNextWorkout = report.structuredNextWorkout?.matched(to: upcoming)
                 await cacheRunReport(report)
                 await MainActor.run {
                     NotificationCenter.default.post(name: .runSmartRunsDidChange, object: nil)
@@ -1689,7 +1708,7 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
         // Standalone callers (report screen): cache under the account that asked.
         return await store.withAccountPinned {
             guard let run = await run(matchingReportRunID: runID) else {
-                return store.cachedRunReport(runID: runID)
+                return store.cachedRunReport(runID: runID).map(checkedAgainstPlan)
             }
             return await generateRunReportIfMissing(for: run)
         }
@@ -1778,13 +1797,6 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
     func generateWeeklySummary() async -> WeeklyProgressSummary? {
         return await store.withAccountPinned {
             let currentKey = WeeklyProgressSummary.currentISOWeekKey()
-            let cacheKey = "runsmart.weekly_summary.\(currentKey)"
-
-            // Return cached summary if it exists for this week
-            if let cached = UserDefaults.standard.data(forKey: cacheKey),
-               let summary = try? JSONDecoder().decode(WeeklyProgressSummary.self, from: cached) {
-                return summary
-            }
 
             // Gather week stats from local store
             let cal = Calendar(identifier: .iso8601)
@@ -1799,6 +1811,10 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
             // Guard: no card if zero runs this week
             guard !weekRuns.isEmpty else { return nil }
 
+            // Saved per account, and only for exactly these runs.
+            let signature = WeeklySummarySignature(isoWeekKey: currentKey, runs: weekRuns)
+            if let saved = store.loadWeeklySummary(signature: signature) { return saved }
+
             let totalDistanceKm = weekRuns.reduce(0.0) { $0 + $1.distanceMeters / 1_000.0 }
 
             // Previous week distance for step-up context
@@ -1809,12 +1825,11 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
 
             // Fetch from AI
             guard let authSession = try? await ownedSession() else {
-                let fallback = WeeklyProgressSummary.fallback(
+                // Not saved: the next load with a session asks for the real one.
+                return WeeklyProgressSummary.fallback(
                     runsCompleted: weekRuns.count,
                     totalDistanceKm: totalDistanceKm
                 )
-                cacheWeeklySummary(fallback, forKey: cacheKey)
-                return fallback
             }
 
             let formatter = ISO8601DateFormatter()
@@ -1838,7 +1853,7 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
                     runsCompleted: weekRuns.count,
                     totalDistanceKm: totalDistanceKm
                 )
-                cacheWeeklySummary(fallback, forKey: cacheKey)
+                store.saveWeeklySummary(fallback, signature: signature)
                 return fallback
             }
 
@@ -1878,7 +1893,7 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
                         runsCompleted: weekRuns.count,
                         totalDistanceKm: totalDistanceKm
                     )
-                    cacheWeeklySummary(fallback, forKey: cacheKey)
+                    store.saveWeeklySummary(fallback, signature: signature)
                     return fallback
                 }
                 let summary = WeeklyProgressSummary(
@@ -1890,7 +1905,7 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
                     isoWeekKey: currentKey,
                     source: .ai
                 )
-                cacheWeeklySummary(summary, forKey: cacheKey)
+                store.saveWeeklySummary(summary, signature: signature)
                 return summary
             } catch {
                 switch error {
@@ -1905,15 +1920,9 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
                     runsCompleted: weekRuns.count,
                     totalDistanceKm: totalDistanceKm
                 )
-                cacheWeeklySummary(fallback, forKey: cacheKey)
+                store.saveWeeklySummary(fallback, signature: signature)
                 return fallback
             }
-        }
-    }
-
-    private func cacheWeeklySummary(_ summary: WeeklyProgressSummary, forKey key: String) {
-        if let data = try? JSONEncoder().encode(summary) {
-            UserDefaults.standard.set(data, forKey: key)
         }
     }
 
@@ -2038,7 +2047,10 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
             await upsertCompletedRunIfPossible(canonical)
             guard store.pinnedAccountIsCurrent else { return interruptedOutcome(for: canonical) }
             store.refreshBenchmarkStats()
-            async let reportTask = generateRunReportIfMissing(for: canonical)
+            // Read before the plan row is marked done, or the report misses the run it is about.
+            let upcoming = await nextWorkouts(limit: 3)
+            guard store.pinnedAccountIsCurrent else { return interruptedOutcome(for: canonical) }
+            async let reportTask = generateRunReportIfMissing(for: canonical, upcoming: upcoming)
             async let completedTask = complete(canonical)
             async let debriefTask = fetchRunDebrief(for: canonical, trigger: trigger)
             let (report, completed, debrief) = await (reportTask, completedTask, debriefTask)
@@ -2241,7 +2253,7 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
     func reminders() async -> [ReminderPreference] { [] }
 
     func trainingLoadSnapshot() async -> TrainingLoadSnapshot {
-        let runs = await recentRuns()
+        let runs = await recentRuns().trainingRuns
         guard !runs.isEmpty else { return .loading }
         let sevenDaysAgo = Calendar.current.date(byAdding: .day, value: -7, to: Date()) ?? Date()
         let recentKm = runs.filter { $0.startedAt >= sevenDaysAgo }.reduce(0.0) { $0 + $1.distanceMeters } / 1_000
@@ -2260,6 +2272,8 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
     func shouldPresentManualMorningCheckin() async -> Bool {
         return await store.withAccountPinned {
             guard let userID = currentUserID else { return true }
+            // Unknown while offline: asking twice in a day is worse than not asking.
+            guard !RunSmartConnection.isOffline else { return false }
             if await hasMorningCheckinToday(userID: userID) { return false }
 
             let connection = await fetchGarminConnection(userID: userID)
@@ -2384,7 +2398,10 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
 
     func retryPendingWorkoutCompletions() async {
         await store.withAccountPinned {
-            guard let userID = currentUserID else { return }
+            // Without a connection every try fails, and a queued match gives up after a few.
+            guard let userID = currentUserID, !RunSmartConnection.isOffline else { return }
+            await sendUnsentRuns(authUserID: userID)
+            guard currentUserID == userID else { return }
             await retryPendingRunLinks(authUserID: userID)
             guard currentUserID == userID else { return }
             // Finish queued matches before considering unlinked runs for backfill.
@@ -2395,6 +2412,16 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
                 dryRun: RunWorkoutBackfill.isDryRunRequested
             )
         }
+    }
+
+    private func sendUnsentRuns(authUserID: UUID) async {
+        await UnsentRuns.send(
+            stored: { self.currentUserID == authUserID ? self.store.loadRuns() : [] },
+            isHidden: { self.store.isRunHidden($0) },
+            recent: { await self.recentRuns(limit: 100) },
+            // A row that landed meanwhile may already have a workout link or edits: never write over it.
+            upload: { await self.upsertCompletedRunIfPossible($0, expectedOwnerID: authUserID, ignoreDuplicates: true) }
+        )
     }
 
     private struct MapRow: Decodable {
@@ -2698,7 +2725,8 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
         } catch { return nil }
     }
 
-    private func fetchStreak(userID: UUID) async -> DBUserStreak? {
+    /// Nil when the read failed; 0 when the runner has no streak.
+    private func fetchStreakDays(userID: UUID) async -> Int? {
         do {
             let rows: [DBUserStreak] = try await supabase
                 .from("user_streaks")
@@ -2707,7 +2735,7 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
                 .limit(1)
                 .execute()
                 .value
-            return rows.first
+            return rows.first?.currentStreak ?? 0
         } catch { return nil }
     }
 
@@ -3283,6 +3311,16 @@ extension SupabaseRunSmartServices {
         await recordedRun(forReportRunID: runID)
     }
 
+    static func newestFirst(_ pairs: [(RecordedRun, RunReportDetail)]) -> [(RecordedRun, RunReportDetail)] {
+        pairs.sorted { $0.0.startedAt > $1.0.startedAt }
+    }
+
+    /// The report Today opens for the run its card is about.
+    static func report(for run: RecordedRun?, in reports: [RunReportSummary]) -> RunReportSummary? {
+        let ids = run.map(reportRunIDCandidates) ?? []
+        return reports.first { $0.runID.map(ids.contains) == true } ?? reports.first
+    }
+
     static func reportRunID(for run: RecordedRun) -> String {
         run.consolidatedActivityID ?? run.providerActivityID ?? run.id.uuidString
     }
@@ -3331,11 +3369,18 @@ extension SupabaseRunSmartServices {
         let distanceKm = run.distanceMeters / 1_000
         let pace = RunRecorder.paceLabel(secondsPerKm: run.averagePaceSecondsPerKm)
         let effort = fallbackEffort(for: run)
-        let planned = upcomingWorkouts.first { Calendar.current.isDate($0.scheduledDate, inSameDayAs: run.startedAt) }
+        // The plan card's own match rule. The row may be marked done while this is written, so that is ignored.
+        let candidates = upcomingWorkouts.filter { PlanPresentationModels.isWorkout($0) && $0.kind != .strength }.map { workout in
+            var open = workout
+            open.isComplete = false
+            return open
+        }
+        let planned = TrainingPlanRepository.bestWorkoutMatch(for: run, in: candidates)
         let nextWorkout = upcomingWorkouts.first { $0.scheduledDate > run.startedAt } ?? upcomingWorkouts.first
+        let shortfall = planned.flatMap { PlannedRunFit.shortfall(run: run, workout: $0) }
         let comparison: String
         if let planned {
-            comparison = "Compared with today's planned \(planned.title), this completed \(String(format: "%.1f", distanceKm)) km run gives the plan real activity data to work from."
+            comparison = shortfall ?? "That covers today's planned \(planned.title)."
         } else {
             comparison = "No planned workout was close enough to mark complete, so this counts as an extra completed run in your recent load."
         }
@@ -3359,7 +3404,8 @@ extension SupabaseRunSmartServices {
                 nextSessionNudge: nextWorkout.map { "Next recommended: \($0.title), \($0.distance)." } ?? "Next recommended: an easy aerobic run or recovery day based on how you feel tomorrow.",
                 keyInsights: [
                     "Benefit: aerobic endurance and weekly consistency.",
-                    planned == nil ? "Plan impact: logged as extra training load." : "Plan impact: compared against today's planned workout.",
+                    planned == nil ? "Plan impact: logged as extra training load."
+                        : shortfall == nil ? "Plan impact: planned run done." : "Plan impact: partly done.",
                     nextWorkout.map { "Next: \($0.title)." } ?? "Next: keep effort easy unless recovery is strong."
                 ],
                 pacing: "Average pace: \(pace)/km.",
@@ -3375,7 +3421,9 @@ extension SupabaseRunSmartServices {
                     dateLabel: $0.scheduledDate.formatted(date: .abbreviated, time: .omitted),
                     distance: $0.distance,
                     target: $0.intensity ?? $0.detail,
-                    notes: "Recommended from deterministic CoachRunner report fallback."
+                    notes: nil,
+                    scheduledDate: CoachReadDay.iso($0.scheduledDate, calendar: .current),
+                    plannedWorkoutID: $0.id
                 )
             },
             isGenerated: true
@@ -3484,7 +3532,9 @@ extension SupabaseRunSmartServices {
 
     static func reportRequest(for run: RecordedRun, recentRuns: [RecordedRun], upcomingWorkouts: [WorkoutSummary]) -> RunSmartDTO.RunReportRequest {
         let routePoints = run.routePoints
-        let averageAccuracy = routePoints.isEmpty ? nil : routePoints.reduce(0.0) { $0 + $1.horizontalAccuracy } / Double(routePoints.count)
+        // Core Location marks an invalid fix with a negative horizontalAccuracy.
+        let validAccuracies = routePoints.map(\.horizontalAccuracy).filter { $0 >= 0 }
+        let averageAccuracy = validAccuracies.isEmpty ? nil : validAccuracies.reduce(0, +) / Double(validAccuracies.count)
         let isoFormatter = ISO8601DateFormatter()
         let shortDateFormatter = ISO8601DateFormatter.shortDate
         let weekly7Start = Calendar.current.date(byAdding: .day, value: -7, to: Date()) ?? Date()
@@ -3503,8 +3553,8 @@ extension SupabaseRunSmartServices {
         )
         let gps = RunSmartDTO.RunReportRequest.GPSContext(
             points: routePoints.count,
-            startAccuracy: routePoints.first?.horizontalAccuracy,
-            endAccuracy: routePoints.last?.horizontalAccuracy,
+            startAccuracy: validAccuracies.first,
+            endAccuracy: validAccuracies.last,
             averageAccuracy: averageAccuracy
         )
         let workoutContexts: [RunSmartDTO.WorkoutReportContext] = upcomingWorkouts.map { workout in

@@ -115,6 +115,23 @@ struct RunShareRenderKey: Hashable {
     }
 }
 
+/// What the runner chose on the Share Run screen. The preview, the export and the caption all
+/// come from these choices, so a map can only appear when `includeMap` is on.
+struct RunShareOptions: Equatable {
+    var format: RunShareAssetFormat = .story
+    /// Off for every new share. The runner turns it on each time.
+    var includeMap = false
+    var includeInsight = true
+
+    func snapshot(run: RecordedRun, insight: String) -> RunShareSnapshot {
+        .make(run: run, includeMap: includeMap, insight: includeInsight ? insight : "")
+    }
+
+    func renderKey(run: RecordedRun?, insight: String) -> RunShareRenderKey {
+        RunShareRenderKey(format: format, run: run, includeMap: includeMap, insight: includeInsight ? insight : nil)
+    }
+}
+
 struct RunSharePreparedAsset {
     let key: RunShareRenderKey
     let snapshot: RunShareSnapshot

@@ -4,7 +4,7 @@ import SwiftUI
 
 // MARK: - Active plan bundle
 
-struct ActivePlan {
+struct ActivePlan: Codable {
     let plan: DBPlan
     let workouts: [DBWorkout]
 
@@ -158,7 +158,7 @@ extension ISO8601DateFormatter {
 
 final class TrainingPlanRepository {
     private let supabase = SupabaseManager.client
-    private var activePlanCache: [UUID: (plan: ActivePlan?, expiry: Date)] = [:]
+    private var activePlanCache: [UUID: (plan: ActivePlan?, expiry: Date, isSavedCopy: Bool)] = [:]
     private static let activePlanCacheTTL: TimeInterval = 30
     private static let profileDateFormatter: ISO8601DateFormatter = {
         let formatter = ISO8601DateFormatter()
@@ -201,19 +201,79 @@ final class TrainingPlanRepository {
         }
     }
 
-    func activePlan(authUserID: UUID) async -> ActivePlan? {
-        if let cached = activePlanCache[authUserID], Date() < cached.expiry {
+    /// The active plan, or the copy this phone saved when the server does not answer.
+    /// Work that must know the server's plan now, or try again later, passes `acceptsSavedCopy: false`.
+    func activePlan(authUserID: UUID, acceptsSavedCopy: Bool = true) async -> ActivePlan? {
+        if let cached = activePlanCache[authUserID], Date() < cached.expiry, acceptsSavedCopy || !cached.isSavedCopy {
             return cached.plan
         }
 
-        let resolved = await resolveActivePlan(authUserID: authUserID)
-        activePlanCache[authUserID] = (resolved, Date().addingTimeInterval(Self.activePlanCacheTTL))
+        let store = RunSmartLocalStore.shared
+        guard acceptsSavedCopy else {
+            guard let fetched = await resolveActivePlan(authUserID: authUserID) else { return nil }
+            store.saveActivePlan(fetched, for: authUserID)
+            remember(fetched, authUserID: authUserID, isSavedCopy: false)
+            return fetched
+        }
+        var isFromServer = false
+        let resolved = await Self.planUsingSavedCopy(
+            authUserID: authUserID, isOffline: RunSmartConnection.isOffline, store: store,
+            fetch: {
+                let fetched = await self.resolveActivePlan(authUserID: authUserID)
+                isFromServer = fetched != nil
+                return fetched
+            },
+            presence: { await self.activePlanPresence(authUserID: authUserID) }
+        )
+        remember(resolved, authUserID: authUserID, isSavedCopy: resolved != nil && !isFromServer)
+        return resolved
+    }
+
+    /// Offline: the saved plan, without a request. A failed read also gives the saved plan, unless
+    /// the server confirms this account has no active plan.
+    static func planUsingSavedCopy(
+        authUserID: UUID,
+        isOffline: Bool,
+        store: RunSmartLocalStore,
+        fetch: () async -> ActivePlan?,
+        presence: () async -> Bool?
+    ) async -> ActivePlan? {
+        if isOffline { return store.loadActivePlan(for: authUserID) }
+        if let fetched = await fetch() {
+            store.saveActivePlan(fetched, for: authUserID)
+            return fetched
+        }
+        guard store.loadActivePlan(for: authUserID) != nil else { return nil }
+        if await presence() == false {
+            store.clearActivePlan(for: authUserID)
+            return nil
+        }
+        return store.loadActivePlan(for: authUserID)
+    }
+
+    /// The saved plan's workouts in a date range. Empty when `planID` is not the saved plan.
+    static func savedWorkouts(planID: UUID, authUserID: UUID, from startDate: Date, to endDate: Date, store: RunSmartLocalStore) -> [DBWorkout] {
+        guard let saved = store.loadActivePlan(for: authUserID), saved.plan.id == planID else { return [] }
+        let start = ISO8601DateFormatter.shortDate.string(from: startDate)
+        let end = ISO8601DateFormatter.shortDate.string(from: endDate)
+        return saved.workouts
+            .filter { $0.scheduledDate >= start && $0.scheduledDate <= end }
+            .sorted { $0.scheduledDate < $1.scheduledDate }
+    }
+
+    /// A new plan was stored: a failed read must not bring the old one back.
+    func forgetSavedPlan(authUserID: UUID) {
+        invalidateActivePlanCache(authUserID: authUserID)
+        RunSmartLocalStore.shared.clearActivePlan(for: authUserID)
+    }
+
+    private func remember(_ resolved: ActivePlan?, authUserID: UUID, isSavedCopy: Bool) {
+        activePlanCache[authUserID] = (resolved, Date().addingTimeInterval(Self.activePlanCacheTTL), isSavedCopy)
         // C8.5 AC 1: AI requests carry the locked ids (linked athletes only; solo stays `.solo`).
         CoachContextSource.shared.replaceLockedWorkouts(
             resolved?.workouts.filter(\.locked).map(\.id) ?? [],
             ownerID: authUserID
         )
-        return resolved
     }
 
     private func resolveActivePlan(authUserID: UUID) async -> ActivePlan? {
@@ -411,10 +471,14 @@ final class TrainingPlanRepository {
     }
     func planWorkouts(authUserID: UUID, from startDate: Date, to endDate: Date) async -> [DBWorkout] {
         guard let plan = await activePlan(authUserID: authUserID) else { return [] }
-        return await workouts(planID: plan.plan.id, from: startDate, to: endDate)
+        return await workouts(planID: plan.plan.id, authUserID: authUserID, from: startDate, to: endDate)
     }
 
-    func workouts(planID: UUID, from startDate: Date, to endDate: Date) async -> [DBWorkout] {
+    private func workouts(planID: UUID, authUserID: UUID, from startDate: Date, to endDate: Date) async -> [DBWorkout] {
+        func saved() -> [DBWorkout] {
+            Self.savedWorkouts(planID: planID, authUserID: authUserID, from: startDate, to: endDate, store: .shared)
+        }
+        if RunSmartConnection.isOffline { return saved() }
         do {
             let startStr = ISO8601DateFormatter.shortDate.string(from: startDate)
             let endStr = ISO8601DateFormatter.shortDate.string(from: endDate)
@@ -434,7 +498,7 @@ final class TrainingPlanRepository {
             if !(error is CancellationError) {
                 print("[TrainingPlanRepo] planWorkouts error:", error)
             }
-            return []
+            return saved()
         }
     }
 
@@ -652,29 +716,49 @@ final class TrainingPlanRepository {
         }
     }
 
+    /// The plan a suggested run is saved to. Never judged from the saved copy, and a plan is only
+    /// created when the server confirms there is none: a failed read must not replace a real plan.
+    static func planForSuggestion(
+        activePlan: (_ acceptsSavedCopy: Bool) async -> ActivePlan?,
+        presence: () async -> Bool?,
+        create: () async -> ActivePlan?
+    ) async -> ActivePlan? {
+        if let active = await activePlan(false) { return active }
+        return await presence() == false ? await create() : nil
+    }
+
     func saveSuggestedWorkout(authUserID: UUID, suggestion: StructuredNextWorkout, report: RunReportDetail) async -> Bool {
         guard !Self.suggestedWorkoutNeedsReview(suggestion) else {
             print("[TrainingPlanRepo] saveSuggestedWorkout needs review: missing distance")
             return false
         }
 
-        var active = await activePlan(authUserID: authUserID)
-        if active == nil {
-            active = await createRecommendationPlan(authUserID: authUserID, suggestion: suggestion, report: report)
-        }
+        // Read fresh: the 30 s plan cache can predate a run that was just added.
+        invalidateActivePlanCache(authUserID: authUserID)
+        defer { invalidateActivePlanCache(authUserID: authUserID) }
+        let active = await Self.planForSuggestion(
+            activePlan: { await self.activePlan(authUserID: authUserID, acceptsSavedCopy: $0) },
+            presence: { await self.activePlanPresence(authUserID: authUserID) },
+            create: { await self.createRecommendationPlan(authUserID: authUserID, suggestion: suggestion, report: report) }
+        )
 
         guard let active else {
             print("[TrainingPlanRepo] saveSuggestedWorkout failed: no active plan")
             return false
         }
 
-        let targetDate = Self.suggestedWorkoutDate(suggestion.dateLabel)
+        let targetDate = Self.suggestedWorkoutDate(for: suggestion)
         let day = Self.dayLabel(for: targetDate)
         let planStart = active.plan.startDateAsDate ?? Date()
         let week = max(1, Calendar.current.dateComponents([.weekOfYear], from: planStart, to: targetDate).weekOfYear.map { $0 + 1 } ?? 1)
         let type = Self.suggestedWorkoutType(title: suggestion.title)
         let distance = Self.distanceKm(from: suggestion.distance) ?? Self.distanceKm(from: suggestion.title) ?? 0
-        let notes = [suggestion.notes, suggestion.target, "Suggested from \(report.title) on \(report.dateLabel)"]
+        let scheduledDate = ISO8601DateFormatter.shortDate.string(from: targetDate)
+        guard !Self.planAlreadyHas(date: scheduledDate, type: type, distance: distance, in: active.workouts) else {
+            print("[TrainingPlanRepo] suggested workout is already in plan=\(active.plan.id) date=\(scheduledDate)")
+            return true
+        }
+        let notes = [suggestion.displayNotes, suggestion.target, "Suggested from \(report.title) on \(report.dateLabel)"]
             .compactMap { value -> String? in
                 guard let value, !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
                 return value
@@ -691,9 +775,9 @@ final class TrainingPlanRepository {
             duration: Self.durationMinutes(from: suggestion),
             pace: Self.paceSecondsPerKm(from: suggestion.target),
             completed: false,
-            scheduledDate: ISO8601DateFormatter.shortDate.string(from: targetDate),
+            scheduledDate: scheduledDate,
             notes: notes.isEmpty ? nil : notes,
-            workoutStructure: suggestion.notes,
+            workoutStructure: suggestion.displayNotes,
             intensity: suggestion.target,
             trainingPhase: Self.suggestedWorkoutTrainingPhase
         )
@@ -826,7 +910,7 @@ final class TrainingPlanRepository {
     private func createRecommendationPlan(authUserID: UUID, suggestion: StructuredNextWorkout, report: RunReportDetail) async -> ActivePlan? {
         let resolved = await identity(authUserID: authUserID)
         let today = Calendar.current.startOfDay(for: Date())
-        let targetDate = Self.suggestedWorkoutDate(suggestion.dateLabel)
+        let targetDate = Self.suggestedWorkoutDate(for: suggestion)
         let endDate = Calendar.current.date(byAdding: .day, value: 28, to: max(today, targetDate)) ?? targetDate
         let profileReferences = Self.uniqueProfileReferences([
             resolved.planWriteProfileReference(fallback: authUserID),
@@ -959,7 +1043,7 @@ final class TrainingPlanRepository {
             loadRuns: { await self.unlinkedSyncedRuns(authUserID: authUserID, localRuns: localRuns, isHidden: isHidden) },
             loadWorkouts: {
                 self.invalidateActivePlanCache(authUserID: authUserID)
-                guard let active = await self.activePlan(authUserID: authUserID) else { return nil }
+                guard let active = await self.activePlan(authUserID: authUserID, acceptsSavedCopy: false) else { return nil }
                 return active.workouts.filter { !$0.completed }.map { $0.toWorkoutSummary() }
             },
             loadLinkedRuns: { workouts in
@@ -1122,7 +1206,7 @@ final class TrainingPlanRepository {
     }
 
     func applyFlexWeek(authUserID: UUID, outcome: FlexWeekOutcome) async -> Bool {
-        guard let active = await activePlan(authUserID: authUserID) else {
+        guard let active = await activePlan(authUserID: authUserID, acceptsSavedCopy: false) else {
             print("[TrainingPlanRepo] applyFlexWeek failed: no active plan")
             return false
         }
@@ -1238,25 +1322,25 @@ final class TrainingPlanRepository {
         return ISO8601DateFormatter.shortDate.string(from: date)
     }
 
+    /// A label nobody can read, or no label, means tomorrow.
     static func suggestedWorkoutDate(_ label: String?) -> Date {
+        let today = Calendar.current.startOfDay(for: Date())
+        return parsedWorkoutDate(label) ?? Calendar.current.date(byAdding: .day, value: 1, to: today) ?? today
+    }
+
+    /// The day a label names, or nil. Month-first ("Dec 27") and day-first ("27 Dec") both work:
+    /// the label was written in the phone's own order.
+    static func parsedWorkoutDate(_ label: String?, now: Date = Date()) -> Date? {
         let calendar = Calendar.current
-        let today = calendar.startOfDay(for: Date())
-        let tomorrow = calendar.date(byAdding: .day, value: 1, to: today) ?? today
-        guard let label = label?.trimmingCharacters(in: .whitespacesAndNewlines), !label.isEmpty else {
-            return tomorrow
-        }
+        let today = calendar.startOfDay(for: now)
+        guard let label = label?.trimmingCharacters(in: .whitespacesAndNewlines), !label.isEmpty else { return nil }
         let normalized = label.lowercased()
 
-        if normalized == "today" {
-            return today
-        }
+        if normalized == "today" { return today }
+        if normalized == "tomorrow" { return calendar.date(byAdding: .day, value: 1, to: today) }
 
-        if normalized == "tomorrow" {
-            return tomorrow
-        }
-
-        if normalized.hasPrefix("next "),
-           let weekday = weekdayIndex(from: String(normalized.dropFirst(5))) {
+        let day = normalized.hasPrefix("next ") ? String(normalized.dropFirst(5)) : normalized
+        if let weekday = weekdayIndex(from: day) {
             return nextDate(matchingWeekday: weekday, after: today, calendar: calendar)
         }
 
@@ -1264,30 +1348,45 @@ final class TrainingPlanRepository {
             return isoDate
         }
 
-        let formatters: [DateFormatter] = ["MMM d, yyyy", "MMMM d, yyyy", "MMM d", "MMMM d", "EEEE", "EEE"].map { format in
+        // "Sun 27 Dec" or "Sunday, Dec 27": the weekday adds nothing and can contradict a guessed year.
+        var text = label
+        if let first = label.split(whereSeparator: { $0 == " " || $0 == "," }).first, weekdayIndex(from: first.lowercased()) != nil {
+            text = String(label.dropFirst(first.count)).trimmingCharacters(in: CharacterSet(charactersIn: ", "))
+        }
+
+        let posix = Locale(identifier: "en_US_POSIX")
+        func date(_ format: String, _ locale: Locale = posix) -> Date? {
             let formatter = DateFormatter()
-            formatter.locale = Locale(identifier: "en_US_POSIX")
+            formatter.locale = locale
             formatter.dateFormat = format
-            formatter.defaultDate = Date()
-            return formatter
+            formatter.defaultDate = today
+            return formatter.date(from: text)
         }
 
-        for formatter in formatters {
-            if var date = formatter.date(from: label) {
-                if !label.contains(String(Calendar.current.component(.year, from: Date()))) {
-                    let year = calendar.component(.year, from: Date())
-                    var components = calendar.dateComponents([.month, .day, .weekday], from: date)
-                    components.year = year
-                    date = calendar.date(from: components) ?? date
-                    if date < calendar.startOfDay(for: Date()) {
-                        date = calendar.date(byAdding: .year, value: 1, to: date) ?? date
-                    }
-                }
-                return calendar.startOfDay(for: date)
+        for format in ["MMM d, yyyy", "MMMM d, yyyy", "d MMM yyyy", "d MMMM yyyy"] {
+            if let date = date(format) { return calendar.startOfDay(for: date) }
+        }
+        let own = DateFormatter()
+        own.dateStyle = .medium
+        own.timeStyle = .none
+        if let date = own.date(from: text) { return calendar.startOfDay(for: date) }
+
+        for format in ["MMM d", "MMMM d", "d MMM", "d MMMM"] {
+            guard let date = date(format) else { continue }
+            var components = calendar.dateComponents([.month, .day], from: date)
+            components.year = calendar.component(.year, from: today)
+            guard let thisYear = calendar.date(from: components) else { continue }
+            guard thisYear < today else {
+                // "Dec 31" read on 2 January is an old report, not next December.
+                let halfYear = calendar.date(byAdding: .month, value: 6, to: today)
+                return halfYear.map { thisYear < $0 } == true ? thisYear : nil
             }
+            // "2 Jan" read in December is next year. "10 Dec" read on 25 Dec is an old report, not next December.
+            guard let nextYear = calendar.date(byAdding: .year, value: 1, to: thisYear),
+                  let halfYear = calendar.date(byAdding: .month, value: 6, to: today), nextYear < halfYear else { return nil }
+            return nextYear
         }
-
-        return tomorrow
+        return nil
     }
 
     private static func weekdayIndex(from value: String) -> Int? {

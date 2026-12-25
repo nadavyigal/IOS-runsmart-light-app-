@@ -193,7 +193,7 @@ extension TrainingContextProviding where Self: TodayProviding & PlanProviding & 
         async let wellnessTask = wellnessSnapshot()
         async let runsTask = recentRuns()
         async let routesTask = rankedRouteSuggestions(targetDistanceKm: nil)
-        async let reportsTask = latestRunReports(limit: 3)
+        async let reportsTask = latestRunReports(limit: 10)
 
         let (runner, today, activePlan, week, next, recovery, wellness, runs, routes, reports) = await (
             runnerTask,
@@ -208,9 +208,12 @@ extension TrainingContextProviding where Self: TodayProviding & PlanProviding & 
             reportsTask
         )
 
-        let limitedRuns = Array(runs.prefix(5))
+        let limitedRuns = Array(runs.trainingRuns.prefix(5))
         let limitedRoutes = Array(routes.prefix(3))
-        let limitedReports = Array(reports.prefix(3))
+        // A short test run is not training, so its report is not something the coach learned.
+        let trainingIDs = Set(runs.trainingRuns.map(\.id))
+        let shortRunReportIDs = Set(runs.filter { !trainingIDs.contains($0.id) }.flatMap(SupabaseRunSmartServices.reportRunIDCandidates))
+        let limitedReports = Array(reports.filter { $0.runID.map(shortRunReportIDs.contains) != true }.prefix(3))
         let runSources = Array(Set(limitedRuns.map(\.source.rawValue))).sorted()
 
         let planSummary = TrainingContextPlanSummary(
@@ -221,7 +224,7 @@ extension TrainingContextProviding where Self: TodayProviding & PlanProviding & 
             upcomingWorkouts: next.prefix(3).map(Self.workoutContext)
         )
         let activitySummary = TrainingContextActivitySummary(
-            recentRunCount: runs.count,
+            recentRunCount: runs.trainingRuns.count,
             recentRuns: limitedRuns.map(Self.runContext),
             sources: runSources,
             averageWeeklyDistanceKm: TrainingDataBaseline.averageWeeklyDistanceKm(from: runs)

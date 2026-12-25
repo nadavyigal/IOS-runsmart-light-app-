@@ -58,10 +58,27 @@ enum CoachRosterSection: String, CaseIterable, Equatable {
         }
     }
 
-    static func groups(_ rows: [CoachAthleteRow]) -> [(section: CoachRosterSection, rows: [CoachAthleteRow])] {
-        allCases.compactMap { section in
-            let matching = rows.filter { section.statuses.contains($0.status) }
-            return matching.isEmpty ? nil : (section, matching)
+    /// F24: with Today's verdict, Today decides who needs the coach, so both lists name the same people.
+    static func section(_ row: CoachAthleteRow, today: CoachTodayRow? = nil) -> CoachRosterSection {
+        if let today, today.group.needsYou { return .needsYou }
+        if noPlan.statuses.contains(row.status) { return .noPlan }
+        return today == nil && needsYou.statuses.contains(row.status) ? .needsYou : .onTrack
+    }
+
+    /// "Needs you" keeps Today's order (pain first). The other groups keep the roster's.
+    static func groups(
+        _ rows: [CoachAthleteRow], today: CoachTodaySnapshot? = nil
+    ) -> [(section: CoachRosterSection, rows: [CoachAthleteRow])] {
+        let order = Dictionary((today?.rows ?? []).enumerated().map { ($0.element.id, $0.offset) }, uniquingKeysWith: min)
+        let sections = Dictionary(grouping: rows) { section($0, today: today?.row(for: $0.id)) }
+        return allCases.compactMap { section in
+            guard var matching = sections[section] else { return nil }
+            if section == .needsYou, today?.runsLoaded == true {
+                matching = matching.enumerated().sorted { lhs, rhs in
+                    (order[lhs.element.id] ?? .max, lhs.offset) < (order[rhs.element.id] ?? .max, rhs.offset)
+                }.map(\.element)
+            }
+            return (section, matching)
         }
     }
 }
@@ -87,12 +104,26 @@ enum CoachRosterRowCopy {
     }
 
     /// The chip on the right. On track rows have none (board CoachPlanAthletes).
-    static func chip(_ row: CoachAthleteRow) -> String? {
-        switch row.status {
-        case .behind: row.missed > 0 ? "Missed \(row.missed)" : CoachAthleteRow.Status.behind.rawValue
+    /// With Today's verdict the chip is Today's chip (F24).
+    static func chip(_ row: CoachAthleteRow, today: CoachTodayRow? = nil) -> String? {
+        switch CoachRosterSection.section(row, today: today) {
+        case .needsYou:
+            today?.chipText ?? (row.missed > 0 ? "Missed \(row.missed)" : CoachAthleteRow.Status.behind.rawValue)
         case .onTrack: nil
-        case .noPlan, .joining: row.status.rawValue
+        case .noPlan: row.status.rawValue
         }
+    }
+
+    /// VoiceOver: the group, then the chip when it adds something.
+    static func spokenStatus(_ row: CoachAthleteRow, today: CoachTodayRow? = nil) -> String {
+        let status: String
+        switch CoachRosterSection.section(row, today: today) {
+        case .needsYou: status = today == nil ? CoachAthleteRow.Status.behind.rawValue : CoachRosterSection.needsYou.rawValue
+        case .onTrack: status = CoachAthleteRow.Status.onTrack.rawValue
+        case .noPlan: status = row.status.rawValue
+        }
+        guard let chip = chip(row, today: today), chip != status else { return status }
+        return "\(status). \(chip)"
     }
 }
 
@@ -102,6 +133,8 @@ struct CoachRosterGroupCard: View {
     let rows: [CoachAthleteRow]
     let coachV2: Bool
     let athletesNeedingUpdate: Set<UUID>
+    /// F24: Today's verdicts, so a row says here what it says on Today. Nil with v2 off.
+    var today: CoachTodaySnapshot? = nil
     /// Plan Mode failed to load: the stack holds navigation until it loads, so rows show without a link.
     var opensDetail = true
 
@@ -122,11 +155,11 @@ struct CoachRosterGroupCard: View {
                             athleteID: row.id, name: row.athlete.displayName, coachV2: coachV2,
                             needsLatestApp: needsUpdate
                         )) {
-                            CoachRosterRow(row: row, needsLatestApp: needsUpdate)
+                            CoachRosterRow(row: row, today: today?.row(for: row.id), needsLatestApp: needsUpdate)
                         }
                         .buttonStyle(.plain)
                     } else {
-                        CoachRosterRow(row: row, needsLatestApp: needsUpdate, showsChevron: false)
+                        CoachRosterRow(row: row, today: today?.row(for: row.id), needsLatestApp: needsUpdate, showsChevron: false)
                     }
                     if index < rows.count - 1 {
                         Divider().overlay(Color.border).padding(.leading, 18)
@@ -142,12 +175,13 @@ struct CoachRosterGroupCard: View {
 /// P4.3: an athlete row: monogram, name, week line, chip, chevron.
 struct CoachRosterRow: View {
     let row: CoachAthleteRow
+    var today: CoachTodayRow? = nil
     var needsLatestApp = false
     var showsChevron = true
     @Environment(\.dynamicTypeSize) private var size
 
     private var detail: String { CoachRosterRowCopy.detail(row) }
-    private var chip: String? { CoachRosterRowCopy.chip(row) }
+    private var chip: String? { CoachRosterRowCopy.chip(row, today: today) }
     /// From XXL the chip moves under the name (as the Coach Today rows do).
     private var stacked: Bool { size >= .xxLarge }
 
@@ -207,17 +241,16 @@ struct CoachRosterRow: View {
     }
 
     private var chipColor: Color {
-        switch row.status {
-        case .behind: Color.accentEnergy
+        switch CoachRosterSection.section(row, today: today) {
+        case .needsYou: Color.accentEnergy
         case .onTrack: Color.accentSuccess
-        case .noPlan, .joining: Color.textSecondary
+        case .noPlan: Color.textSecondary
         }
     }
 
     private var accessibilityText: String {
         let name = row.athlete.displayName
-        var parts = [name, detail, row.status.rawValue]
-        if let chip, chip != row.status.rawValue { parts.append(chip) }
+        var parts = [name, detail, CoachRosterRowCopy.spokenStatus(row, today: today)]
         if needsLatestApp { parts.append(CoachAthleteUpdateCopy.needsUpdate(name)) }
         return parts.joined(separator: ". ") + "."
     }
