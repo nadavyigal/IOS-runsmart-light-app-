@@ -130,16 +130,22 @@ struct ProfileTabView: View {
         }
     }
 
+    /// Counted numbers only. "Level 14" was the same for everybody.
+    static func stats(for runner: RunnerProfile) -> [(title: String, value: String, detail: String)] {
+        [
+            ("Total Runs", "\(runner.totalRuns)", ""),
+            ("Total Distance", "\(runner.totalDistance)", "km"),
+            ("Total Time", runner.totalTime, "")
+        ]
+    }
+
     private var statsBar: some View {
         RunSmartPanel(cornerRadius: 18, padding: 0) {
             HStack(spacing: 0) {
-                ProfileStat(title: "Level", value: levelNumber, detail: runner.level)
-                Divider().background(Color.border)
-                ProfileStat(title: "Total Runs", value: "\(runner.totalRuns)", detail: "")
-                Divider().background(Color.border)
-                ProfileStat(title: "Total Distance", value: "\(runner.totalDistance)", detail: "km")
-                Divider().background(Color.border)
-                ProfileStat(title: "Total Time", value: runner.totalTime, detail: "")
+                ForEach(Array(Self.stats(for: runner).enumerated()), id: \.offset) { index, stat in
+                    if index > 0 { Divider().background(Color.border) }
+                    ProfileStat(title: stat.title, value: stat.value, detail: stat.detail)
+                }
             }
             .padding(.vertical, 14)
         }
@@ -415,11 +421,6 @@ struct ProfileTabView: View {
 
     private var ageLabel: String {
         session.onboardingProfile.age.map(String.init) ?? "--"
-    }
-
-    private var levelNumber: String {
-        let digits = runner.level.filter(\.isNumber)
-        return digits.isEmpty ? "14" : String(digits)
     }
 }
 
