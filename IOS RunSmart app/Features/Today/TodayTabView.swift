@@ -622,7 +622,7 @@ struct TodayTabView: View {
     }
 
     private func openLatestReport() {
-        if let detail = runReports.first?.toDetail() {
+        if let detail = SupabaseRunSmartServices.report(for: recentRuns.first, in: runReports)?.toDetail() {
             openReportDetail(detail)
         } else {
             openTodayCoach()

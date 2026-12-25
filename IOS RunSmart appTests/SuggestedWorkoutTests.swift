@@ -108,4 +108,28 @@ final class SuggestedWorkoutTests: XCTestCase {
         XCTAssertFalse(TrainingPlanRepository.planAlreadyHas(date: "2026-12-25", type: "long", distance: 10, in: rows))
         XCTAssertFalse(TrainingPlanRepository.planAlreadyHas(date: "2026-12-27", type: "easy", distance: 4, in: rows))
     }
+
+    /// "Saved to Plan" showed while the plan still had the other distance.
+    func testAnotherDistanceIsAnotherRun() throws {
+        let row = try JSONDecoder().decode(DBWorkout.self, from: Data("""
+        {"id":"\(UUID())","plan_id":"\(UUID())","week":1,"day":"Sun","type":"easy","distance":3,
+         "completed":false,"scheduled_date":"2026-12-27"}
+        """.utf8))
+        XCTAssertFalse(TrainingPlanRepository.planAlreadyHas(date: "2026-12-27", type: "easy", distance: 8, in: [row]))
+        XCTAssertTrue(TrainingPlanRepository.planAlreadyHas(date: "2026-12-27", type: "easy", distance: 3.1, in: [row]))
+        let date = CoachReadDay.iso(day(2), calendar: calendar)
+        let planned = workout(on: day(2), "3 km", kind: .easy)
+        XCTAssertFalse(StructuredNextWorkout(title: "Easy 8 km", dateLabel: date).matched(to: [planned]).isAlreadyInPlan)
+        XCTAssertTrue(StructuredNextWorkout(title: "Easy run", dateLabel: date).matched(to: [planned]).isAlreadyInPlan, "no distance to compare")
+        let timed = workout(on: day(2), "45 min", kind: .easy)
+        XCTAssertTrue(StructuredNextWorkout(title: "Easy 8 km", dateLabel: date).matched(to: [timed]).isAlreadyInPlan, "45 min is not 45 km")
+    }
+
+    func testAnOldLabelWithoutAYearIsNotNextDecember() throws {
+        let january = try XCTUnwrap(calendar.date(from: DateComponents(year: 2027, month: 1, day: 2)))
+        XCTAssertNil(TrainingPlanRepository.parsedWorkoutDate("Dec 31", now: january))
+        XCTAssertEqual(TrainingPlanRepository.parsedWorkoutDate("4 Jan", now: january), calendar.date(from: DateComponents(year: 2027, month: 1, day: 4)))
+        let december = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 12, day: 30)))
+        XCTAssertEqual(TrainingPlanRepository.parsedWorkoutDate("2 Jan", now: december), january)
+    }
 }

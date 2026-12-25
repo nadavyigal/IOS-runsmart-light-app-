@@ -725,8 +725,9 @@ final class TrainingPlanRepository {
         // Read fresh: the 30 s plan cache can predate a run that was just added.
         invalidateActivePlanCache(authUserID: authUserID)
         defer { invalidateActivePlanCache(authUserID: authUserID) }
-        var active = await activePlan(authUserID: authUserID)
-        if active == nil {
+        // Never judge from the saved copy, and never replace a plan that only failed to load.
+        var active = await activePlan(authUserID: authUserID, acceptsSavedCopy: false)
+        if active == nil, await activePlanPresence(authUserID: authUserID) == false {
             active = await createRecommendationPlan(authUserID: authUserID, suggestion: suggestion, report: report)
         }
 
@@ -1318,9 +1319,9 @@ final class TrainingPlanRepository {
 
     /// The day a label names, or nil. Month-first ("Dec 27") and day-first ("27 Dec") both work:
     /// the label was written in the phone's own order.
-    static func parsedWorkoutDate(_ label: String?) -> Date? {
+    static func parsedWorkoutDate(_ label: String?, now: Date = Date()) -> Date? {
         let calendar = Calendar.current
-        let today = calendar.startOfDay(for: Date())
+        let today = calendar.startOfDay(for: now)
         guard let label = label?.trimmingCharacters(in: .whitespacesAndNewlines), !label.isEmpty else { return nil }
         let normalized = label.lowercased()
 
@@ -1364,7 +1365,11 @@ final class TrainingPlanRepository {
             var components = calendar.dateComponents([.month, .day], from: date)
             components.year = calendar.component(.year, from: today)
             guard let thisYear = calendar.date(from: components) else { continue }
-            guard thisYear < today else { return thisYear }
+            guard thisYear < today else {
+                // "Dec 31" read on 2 January is an old report, not next December.
+                let halfYear = calendar.date(byAdding: .month, value: 6, to: today)
+                return halfYear.map { thisYear < $0 } == true ? thisYear : nil
+            }
             // "2 Jan" read in December is next year. "10 Dec" read on 25 Dec is an old report, not next December.
             guard let nextYear = calendar.date(byAdding: .year, value: 1, to: thisYear),
                   let halfYear = calendar.date(byAdding: .month, value: 6, to: today), nextYear < halfYear else { return nil }

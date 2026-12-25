@@ -1622,11 +1622,10 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
         }
 
         var seen = Set<String>()
-        return reportPairs
+        return Self.newestFirst(reportPairs)
             .map { run, report in
                 report.withGarminDeviceFallback(for: run, fallbackGarminDeviceName: fallbackGarminDeviceName)
             }
-            .sorted { $0.sortDate > $1.sortDate }
             .filter { report in
                 guard !seen.contains(report.runID) else { return false }
                 seen.insert(report.runID)
@@ -3284,6 +3283,16 @@ extension SupabaseRunSmartServices {
         await recordedRun(forReportRunID: runID)
     }
 
+    static func newestFirst(_ pairs: [(RecordedRun, RunReportDetail)]) -> [(RecordedRun, RunReportDetail)] {
+        pairs.sorted { $0.0.startedAt > $1.0.startedAt }
+    }
+
+    /// The report Today opens for the run its card is about.
+    static func report(for run: RecordedRun?, in reports: [RunReportSummary]) -> RunReportSummary? {
+        let ids = run.map(reportRunIDCandidates) ?? []
+        return reports.first { $0.runID.map(ids.contains) == true } ?? reports.first
+    }
+
     static func reportRunID(for run: RecordedRun) -> String {
         run.consolidatedActivityID ?? run.providerActivityID ?? run.id.uuidString
     }
@@ -3332,7 +3341,13 @@ extension SupabaseRunSmartServices {
         let distanceKm = run.distanceMeters / 1_000
         let pace = RunRecorder.paceLabel(secondsPerKm: run.averagePaceSecondsPerKm)
         let effort = fallbackEffort(for: run)
-        let planned = upcomingWorkouts.first { Calendar.current.isDate($0.scheduledDate, inSameDayAs: run.startedAt) }
+        // The plan card's own match rule. The row may be marked done while this is written, so that is ignored.
+        let candidates = upcomingWorkouts.filter { PlanPresentationModels.isWorkout($0) && $0.kind != .strength }.map { workout in
+            var open = workout
+            open.isComplete = false
+            return open
+        }
+        let planned = TrainingPlanRepository.bestWorkoutMatch(for: run, in: candidates)
         let nextWorkout = upcomingWorkouts.first { $0.scheduledDate > run.startedAt } ?? upcomingWorkouts.first
         let shortfall = planned.flatMap { PlannedRunFit.shortfall(run: run, workout: $0) }
         let comparison: String

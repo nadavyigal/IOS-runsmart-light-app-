@@ -63,11 +63,17 @@ enum ActivityConsolidationService {
         var groups: [[RecordedRun]] = []
         let candidates = removingLikelyFragments(from: uniqueStoredRuns(runs), calendar: calendar)
 
-        for run in candidates.sorted(by: { $0.startedAt < $1.startedAt }) {
-            if let index = groups.firstIndex(where: { group in
-                (run.plannedWorkoutID == nil || group.allSatisfy { $0.plannedWorkoutID == nil || $0.plannedWorkoutID == run.plannedWorkoutID }) &&
-                group.contains(where: { matches($0, run, calendar: calendar) })
-            }) {
+        // App runs first: each opens its own group, then an import joins the one that started closest to it.
+        for run in candidates.sorted(by: { ($0.source == .runSmart ? 0 : 1, $0.startedAt) < ($1.source == .runSmart ? 0 : 1, $1.startedAt) }) {
+            func startGap(_ index: Int) -> TimeInterval {
+                groups[index].map { abs($0.startedAt.timeIntervalSince(run.startedAt)) }.min() ?? .infinity
+            }
+            let index = groups.indices.filter { index in
+                let group = groups[index]
+                return (run.plannedWorkoutID == nil || group.allSatisfy { $0.plannedWorkoutID == nil || $0.plannedWorkoutID == run.plannedWorkoutID }) &&
+                    group.contains(where: { matches($0, run, calendar: calendar) })
+            }.min { startGap($0) < startGap($1) }
+            if let index {
                 groups[index].append(run)
             } else {
                 groups.append([run])
@@ -84,6 +90,8 @@ enum ActivityConsolidationService {
 
     static func matches(_ lhs: RecordedRun, _ rhs: RecordedRun, calendar: Calendar = .current) -> Bool {
         guard !isSameStoredRun(lhs, rhs) else { return true }
+        // Two runs saved in the app are two runs, however close. Merging them would leave one off the server.
+        if lhs.source == .runSmart, rhs.source == .runSmart { return false }
         if let a = lhs.plannedWorkoutID, let b = rhs.plannedWorkoutID, a != b { return false }
         guard lhs.distanceMeters > 0 || rhs.distanceMeters > 0 else { return false }
 

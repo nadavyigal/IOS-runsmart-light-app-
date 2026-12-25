@@ -208,7 +208,7 @@ extension TrainingContextProviding where Self: TodayProviding & PlanProviding & 
             reportsTask
         )
 
-        let limitedRuns = Array(runs.prefix(5))
+        let limitedRuns = Array(runs.trainingRuns.prefix(5))
         let limitedRoutes = Array(routes.prefix(3))
         let limitedReports = Array(reports.prefix(3))
         let runSources = Array(Set(limitedRuns.map(\.source.rawValue))).sorted()
@@ -221,10 +221,10 @@ extension TrainingContextProviding where Self: TodayProviding & PlanProviding & 
             upcomingWorkouts: next.prefix(3).map(Self.workoutContext)
         )
         let activitySummary = TrainingContextActivitySummary(
-            recentRunCount: runs.count,
+            recentRunCount: runs.trainingRuns.count,
             recentRuns: limitedRuns.map(Self.runContext),
             sources: runSources,
-            averageWeeklyDistanceKm: TrainingDataBaseline.averageWeeklyDistanceKm(from: runs)
+            averageWeeklyDistanceKm: TrainingDataBaseline.averageWeeklyDistanceKm(from: runs.trainingRuns)
         )
 
         return TrainingContextSnapshot(

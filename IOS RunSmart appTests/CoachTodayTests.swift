@@ -209,6 +209,18 @@ final class CoachTodayTests: XCTestCase {
         XCTAssertEqual(opened.day, "2026-11-17", "the run's day, not today's workout and not another athlete's run")
     }
 
+    /// The athlete page shows a linked run on its workout's day, so the card opens that day.
+    func testANewRunCardOpensTheWorkoutsDayWhenTheRunWasDoneOnAnotherDay() throws {
+        let tuesday = UUID()
+        let opened = try focus(
+            workouts: [workout(tuesday, "2026-11-16"), workout("2026-11-18")],
+            runs: [run(1, at: "2026-11-17T07:00:00Z", linkedTo: tuesday)],
+            news: CoachAthleteNews(newRuns: 1, oldestNewAt: iso("2026-11-17T07:00:00Z"))
+        )
+        XCTAssertEqual(opened.reason, .newRun)
+        XCTAssertEqual(opened.day, "2026-11-16")
+    }
+
     func testANewRunCardWithNoRunToShowOpensTheAthletePage() throws {
         let opened = try focus(
             workouts: [workout("2026-11-18")], runsLoaded: false, news: CoachAthleteNews(newRuns: 1)

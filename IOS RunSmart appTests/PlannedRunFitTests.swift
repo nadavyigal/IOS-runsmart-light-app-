@@ -70,4 +70,19 @@ final class PlannedRunFitTests: XCTestCase {
         XCTAssertTrue(full.notes.summary.hasSuffix("That covers today's planned Easy Run."), full.notes.summary)
         XCTAssertEqual(full.notes.keyInsights?.contains("Plan impact: planned run done."), true)
     }
+
+    /// The report uses the plan card's own match rule, so it cannot credit a rest day or another run.
+    func testTheWrittenReportCreditsOnlyTheRunThePlanAskedFor() {
+        var strength = workout("45 min", minutes: 45, title: "Strength")
+        strength.kind = .strength
+        for other in [workout("Rest", title: "Rest Day"), strength, workout("3 km")] {
+            let report = SupabaseRunSmartServices.fallbackRunReport(for: run(km: 12, minutes: 70), recentRuns: [], upcomingWorkouts: [other])
+            XCTAssertTrue(report.notes.summary.contains("extra completed run"), "\(other.title): \(report.notes.summary)")
+            XCTAssertEqual(report.notes.keyInsights?.contains("Plan impact: logged as extra training load."), true, other.title)
+        }
+        let restFirst = SupabaseRunSmartServices.fallbackRunReport(
+            for: run(km: 2.5, minutes: 20), recentRuns: [], upcomingWorkouts: [workout("Rest", title: "Rest Day"), workout("2.5 km")]
+        )
+        XCTAssertTrue(restFirst.notes.summary.hasSuffix("That covers today's planned Easy Run."), restFirst.notes.summary)
+    }
 }

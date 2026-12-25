@@ -27,7 +27,7 @@ extension StructuredNextWorkout {
                 && TrainingPlanRepository.isSameRun(
                     type: type, distance: distance,
                     plannedType: workout.kind.supabaseType,
-                    plannedDistance: TrainingPlanRepository.distanceKm(from: workout.distance)
+                    plannedDistance: PlanPresentationModels.plannedDistanceKm(from: workout.distance)
                 )
         }
         guard let same else { return self }
@@ -48,10 +48,9 @@ extension TrainingPlanRepository {
         suggestion.scheduledDate.flatMap(ISO8601DateFormatter.shortDate.date(from:)) ?? parsedWorkoutDate(suggestion.dateLabel)
     }
 
-    /// One planned run a day of the same type, or of the same distance, is the same run.
+    /// The same distance on the same day is the same run. The type decides only when a distance is unknown.
     static func isSameRun(type: String, distance: Double?, plannedType: String, plannedDistance: Double?) -> Bool {
-        if type == plannedType { return true }
-        guard let distance, let plannedDistance, distance > 0 else { return false }
+        guard let distance, let plannedDistance, distance > 0, plannedDistance > 0 else { return type == plannedType }
         return abs(distance - plannedDistance) < 0.25
     }
 

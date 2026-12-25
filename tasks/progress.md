@@ -1,10 +1,10 @@
-# 2026-12-25: Release 1.3.3, ready for review as 1.3.3 (63)
+# 2026-12-25: Release 1.3.3, review findings fixed, 1.3.3 (63)
 
 Current Phase: 1.3.2 (62) live. Release 1.3.3 (63) is being built on branch release/1.3.3-63.
-Active Story: All 1.3.3 audit fixes are in. Version 1.3.3, build 63. Release notes are in docs/qa/releases/1.3.3.
-Next Recommended Story: Founder: review and merge the 1.3.3 PR, then archive, upload and submit.
+Active Story: Fixed what two Claude reviews found: close app runs stay separate, and six smaller bugs. Version 1.3.3, build 63.
+Next Recommended Story: Both reviewers look at the new head, then open the release PR.
 Blockers: None.
-Last Validation: Full scripts/check.sh and two Claude reviews: results are in the 1.3.3 release PR.
+Last Validation: Full scripts/check.sh with these fixes passed on iOS 26.5. Reviews of the new head are still to do.
 Last Updated: 2026-12-25
 
 # 2026-12-24: Release 1.3.3 branch started

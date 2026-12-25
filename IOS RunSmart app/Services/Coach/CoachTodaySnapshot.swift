@@ -546,8 +546,10 @@ extension CoachTodaySnapshot {
             switch reason {
             case .pain, .somethingOff: focus = nil
             case .newRun:
-                focus = runsByAthlete[athlete.athleteID, default: []].map(\.completedAt).filter { $0 <= now }.max()
-                    .map { CoachReadDay.iso($0, calendar: calendar) }
+                // The athlete page shows a linked run on its workout's day.
+                let newest = runsByAthlete[athlete.athleteID, default: []].filter { $0.completedAt <= now }.max { $0.completedAt < $1.completedAt }
+                let linked = athleteWorkouts.first { WorkoutAdherence.counts($0) && $0.id == newest?.workoutID }
+                focus = linked?.scheduledDate ?? newest.map { CoachReadDay.iso($0.completedAt, calendar: calendar) }
             case .missedYesterday: focus = yesterdayISO
             case .behind: focus = weekDays.last { missedDays.contains($0.iso) }?.iso ?? todayISO
             case .missedToday, .reply, .changedGoal, .changedWorkout, nil: focus = todayISO
