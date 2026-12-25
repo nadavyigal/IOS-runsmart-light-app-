@@ -13,16 +13,16 @@ description: Check a CoachRunner iOS change by running the app in the iOS Simula
 - Already verified this session and nothing relevant changed since? Say so and stop.
 
 ## 2. Run it
-In Claude Code, use the iOS Simulator tools: attach, build scheme `IOS RunSmart app`, launch with `-RUNSMART_DEMO_MODE`. Anywhere else, with a simulator booted:
+In Claude Code, attach the iOS Simulator tools to watch and tap, but never use their `launch`: it cannot pass flags, so it opens the real app with live services instead of demo mode. Always build and launch with these commands. Keep one simulator booted, or replace `booted` with its id.
 
 ```bash
-xcodebuild -project "IOS RunSmart app.xcodeproj" -scheme "IOS RunSmart app" -destination 'generic/platform=iOS Simulator' -derivedDataPath build/verify -quiet build
-APP="build/verify/Build/Products/Debug-iphonesimulator/IOS RunSmart app.app"
-ID=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$APP/Info.plist")
-xcrun simctl install booted "$APP"
-xcrun simctl privacy booted grant location "$ID"
-xcrun simctl location booted set 32.0853,34.7818
-xcrun simctl launch --terminate-running-process booted "$ID" -RUNSMART_DEMO_MODE -INITIAL_TAB Today
+xcodebuild -project "IOS RunSmart app.xcodeproj" -scheme "IOS RunSmart app" -destination 'generic/platform=iOS Simulator' -derivedDataPath build/verify -quiet build &&
+APP="build/verify/Build/Products/Debug-iphonesimulator/IOS RunSmart app.app" &&
+ID=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$APP/Info.plist") &&
+xcrun simctl install booted "$APP" &&
+xcrun simctl privacy booted grant location "$ID" &&
+xcrun simctl location booted set 32.0853,34.7818 &&
+xcrun simctl launch --terminate-running-process booted "$ID" -RUNSMART_DEMO_MODE -INITIAL_TAB Today &&
 xcrun simctl io booted screenshot build/verify/screen.png
 ```
 
@@ -35,7 +35,7 @@ Demo mode is DEBUG only. It uses made-up data and skips sign-in. Always pass it,
 | `-INITIAL_TAB Run -AUTO_START_RUN -DEMO_GUIDE_INTERVALS` | A run with short intervals |
 | `-INITIAL_TAB Run -AUTO_START_RUN -DEMO_TARGET_PACE` | A run with a pace target |
 
-Wait until real content shows before you take a screenshot. A fresh install opens the calorie estimate sheet over the first run: tap Done to see the run. Relaunching during a run opens "Unfinished run found": tap Discard.
+Wait until real content shows before you take a screenshot. A fresh install opens the calorie estimate sheet over the first run: tap Done to see the run.
 
 ## 3. Try to break it
 Pick what fits the change:

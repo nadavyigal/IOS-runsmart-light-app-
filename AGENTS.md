@@ -8,7 +8,7 @@
 ## Before you change what a user sees or how data is handled
 - Read `PRODUCT.md` (who it is for, what it may promise) and `DESIGN.md` (colors, type, components).
 - Data, sign-in, payments, uploads or AI input: read `docs/security-principles.md`.
-- Before you commit, run the `verify` skill (`.agents/skills/verify/SKILL.md`): it runs the app and tries to break the change.
+- Before you commit a change a user can see or feel, run the `verify` skill (`.agents/skills/verify/SKILL.md`): it runs the app and tries to break the change.
 
 ## Release Backend Gate
 
