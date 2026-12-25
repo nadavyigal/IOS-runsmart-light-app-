@@ -1,8 +1,8 @@
-# 2026-12-25: Release 1.3.3, no invented numbers on Today (F03)
+# 2026-12-25: Release 1.3.3, weather card removed from Today (F09)
 
 Current Phase: 1.3.2 (62) live. Release 1.3.3 (63) is being built on branch release/1.3.3-63.
-Active Story: F03 done: Today shows only the pace and time the plan has. With no plan, the retry card stands alone.
-Next Recommended Story: Remove the weather card (F09), then F07, F14, F28 and the release steps.
+Active Story: F09 done: the weather card is gone from Today. It never had real weather to show.
+Next Recommended Story: Readable moment screens (F07), then F14, F28 and the release steps.
 Blockers: None.
 Last Validation: NoInventedNumbersTests and RunSmartReadinessTests passed on iOS 26.5; screens rendered and checked. Full suite last ran after F02.
 Last Updated: 2026-12-25

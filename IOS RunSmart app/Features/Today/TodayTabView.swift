@@ -231,9 +231,6 @@ struct TodayTabView: View {
                         .runSmartStaggeredAppear(index: 8)
                     }
 
-                    WeatherConditionsCard()
-                        .runSmartStaggeredAppear(index: 9)
-
                     if activeChallenge.isActive {
                         ChallengeProgressCard(challenge: activeChallenge, onTap: openChallenges)
                             .runSmartStaggeredAppear(index: 10)
