@@ -2383,7 +2383,10 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
 
     func retryPendingWorkoutCompletions() async {
         await store.withAccountPinned {
-            guard let userID = currentUserID else { return }
+            // Without a connection every try fails, and a queued match gives up after a few.
+            guard let userID = currentUserID, !RunSmartConnection.isOffline else { return }
+            await sendUnsentRuns(authUserID: userID)
+            guard currentUserID == userID else { return }
             await retryPendingRunLinks(authUserID: userID)
             guard currentUserID == userID else { return }
             // Finish queued matches before considering unlinked runs for backfill.
@@ -2394,6 +2397,16 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
                 dryRun: RunWorkoutBackfill.isDryRunRequested
             )
         }
+    }
+
+    private func sendUnsentRuns(authUserID: UUID) async {
+        await UnsentRuns.send(
+            stored: { self.currentUserID == authUserID ? self.store.loadRuns() : [] },
+            isHidden: { self.store.isRunHidden($0) },
+            recent: { await self.recentRuns(limit: 100) },
+            // A row that landed meanwhile may already have a workout link or edits: never write over it.
+            upload: { await self.upsertCompletedRunIfPossible($0, expectedOwnerID: authUserID, ignoreDuplicates: true) }
+        )
     }
 
     private struct MapRow: Decodable {

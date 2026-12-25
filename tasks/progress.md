@@ -1,10 +1,10 @@
-# 2026-12-24: Release 1.3.3, tests for the last two review fixes
+# 2026-12-24: Release 1.3.3, send runs recorded offline
 
 Current Phase: 1.3.2 (62) live. Release 1.3.3 (63) is being built on branch release/1.3.3-63.
-Active Story: Two review fixes now have tests: suggested runs use the server's plan, the weekly average skips short test runs.
-Next Recommended Story: Two Claude reviews on the final head, then the release PR.
+Active Story: Second review round: a run recorded offline is now sent on reconnect or foreground.
+Next Recommended Story: Both reviewers on the final head, then the release PR.
 Blockers: None.
-Last Validation: Four suites on this change passed, iOS 26.5. Full check at 7fad057: 2,046 passed, 0 failed. Full check on this head follows.
+Last Validation: Ten suites on this change: 434 passed, 0 failed, iOS 26.5. Full check at ecf9f10: 2,048 passed, 0 failed, 57 skipped.
 Last Updated: 2026-12-24
 
 # 2026-12-24: Release 1.3.3 branch started

@@ -2,6 +2,12 @@
 
 Today, the workout page and the step list showed 5:15 /km, "70-90 min" or "Level 14" when the plan had no such value. Runners read them as their own plan. A value that is unknown is nil in the model and gets no chip; a pace falls back to an effort in words. A number may be worked out only from that workout's own fields, and "45 min" or "8 x 400m" is not a distance to divide by. Test the unknown case for every workout kind.
 
+## 2026-12-25: a new way into the app needs every retry checked (1.3.3 review)
+
+- Opening offline (F01) let runners record runs with no connection. The upload after a run was tried once, so an unmatched run stayed on the phone. When a release opens a screen in a new state, list what each action there does when it fails and who tries again. `UnsentRuns` now does it on reconnect and foreground.
+- Work started side by side must not read what the other writes. The run report read the plan while the same run was being marked done. Read shared input first, then start both.
+- An ID made from rounded values is not unique. Two short runs shared one report.
+
 ## 2026-12-25 | A list of saved runs and a list of training runs are two lists
 
 One filter (1 km, 8 min) served both history and plan maths, so a run the app had just saved vanished from Report. Show every run the runner saved here. Apply the training limits (`trainingRuns`) only where load, plans and widgets are worked out.
