@@ -1,10 +1,10 @@
 # 2026-12-25: verify skill (run the app before committing)
 
 Current Phase: Agent setup: a verify skill that runs the app, then short product, design and security docs.
-Active Story: Security page written, the CoachRunner name corrected, outdated submission notes removed.
-Next Recommended Story: On 3 January, look at how often the verify skill caught something before a commit.
+Active Story: Review findings on the verify skill and docs are fixed and pushed; the recheck is still to do.
+Next Recommended Story: Recheck the new head with two different models, then mark the PR ready.
 Blockers: Two AI reviews, then founder merge (agent-policy change).
-Last Validation: 2026-12-25 scripts/check.sh passed in 667s.
+Last Validation: 2026-12-25 scripts/check.sh passed in 667s before the last docs edits.
 Last Updated: 2026-12-25
 
 # 2026-12-23: Route smoke passed on 1.3.2 (62)
