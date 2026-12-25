@@ -3,6 +3,7 @@ import SwiftUI
 enum PostRunSuggestedWorkoutSaveCopy {
     static let failureMessage = "Your run report is saved. Could not add the suggested workout to your plan; try again later."
     static let reviewMessage = "Your run report is saved. This suggestion needs a distance before CoachRunner can add it to your plan."
+    static let alreadyInPlan = "This run is already in your plan."
 }
 
 /// Bar heights for the per-km pace chart. Pure so it can be tested.
@@ -730,32 +731,36 @@ struct PostActivityPlanCard: View {
                         if let date = next.dateLabel { PostRunDetailLine(label: "Date", value: date) }
                         if let distance = next.distance { PostRunDetailLine(label: "Distance", value: distance) }
                         if let target = next.target { PostRunDetailLine(label: "Target", value: target) }
-                        if let notes = next.notes { PostRunDetailLine(label: "Notes", value: notes) }
+                        if let notes = next.displayNotes { PostRunDetailLine(label: "Notes", value: notes) }
 
-                        Button {
-                            Task { await save(next, report: report) }
-                        } label: {
-                            Label(needsReview ? "Review Needed" : saveState.buttonTitle(isSaving: isSavingSuggestedWorkout), systemImage: needsReview ? "exclamationmark.triangle.fill" : saveState.symbol)
-                                .font(.buttonLabel)
-                                .frame(maxWidth: .infinity)
-                                .frame(height: 50)
-                                .foregroundStyle(needsReview ? Color.textSecondary : Color.onAccent)
-                                .background(needsReview ? Color.surfaceCard : Color.accentPrimary, in: Capsule())
-                        }
-                        .buttonStyle(.plain)
-                        .disabled(needsReview || isSavingSuggestedWorkout || saveState == .saved)
+                        if next.isAlreadyInPlan {
+                            AlreadyInPlanLine()
+                        } else {
+                            Button {
+                                Task { await save(next, report: report) }
+                            } label: {
+                                Label(needsReview ? "Review Needed" : saveState.buttonTitle(isSaving: isSavingSuggestedWorkout), systemImage: needsReview ? "exclamationmark.triangle.fill" : saveState.symbol)
+                                    .font(.buttonLabel)
+                                    .frame(maxWidth: .infinity)
+                                    .frame(height: 50)
+                                    .foregroundStyle(needsReview ? Color.textSecondary : Color.onAccent)
+                                    .background(needsReview ? Color.surfaceCard : Color.accentPrimary, in: Capsule())
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(needsReview || isSavingSuggestedWorkout || saveState == .saved)
 
-                        if needsReview {
-                            Text(PostRunSuggestedWorkoutSaveCopy.reviewMessage)
-                                .font(.caption)
-                                .foregroundStyle(Color.accentEnergy)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
+                            if needsReview {
+                                Text(PostRunSuggestedWorkoutSaveCopy.reviewMessage)
+                                    .font(.caption)
+                                    .foregroundStyle(Color.accentEnergy)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
 
-                        if saveState == .failed {
-                            Text(saveFailureMessage)
-                                .font(.caption)
-                                .foregroundStyle(Color.accentHeart)
+                            if saveState == .failed {
+                                Text(saveFailureMessage)
+                                    .font(.caption)
+                                    .foregroundStyle(Color.accentHeart)
+                            }
                         }
                     }
                 } else if !hasDebrief {
@@ -827,6 +832,16 @@ struct PostActivityPlanCard: View {
             case .failed: return "Try Saving Again"
             }
         }
+    }
+}
+
+/// Shown in place of the save button when the suggestion is a run the plan already has.
+struct AlreadyInPlanLine: View {
+    var body: some View {
+        Label(PostRunSuggestedWorkoutSaveCopy.alreadyInPlan, systemImage: "checkmark.circle.fill")
+            .font(.bodySM.weight(.semibold))
+            .foregroundStyle(Color.accentSuccessText)
+            .fixedSize(horizontal: false, vertical: true)
     }
 }
 

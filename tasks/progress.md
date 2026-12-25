@@ -1,10 +1,10 @@
-# 2026-12-25: Release 1.3.3, every run saved in the app is listed (F06)
+# 2026-12-25: Release 1.3.3, suggested runs are dated and never doubled (F11)
 
 Current Phase: 1.3.2 (62) live. Release 1.3.3 (63) is being built on branch release/1.3.3-63.
-Active Story: F06 done: a run saved in the app is always in Report and Profile. Plans, load and Today keep the old limits.
-Next Recommended Story: Suggested workout date and duplicate (F11), then F03 and the rest of docs/plans/2026-12-24-release-1.3.3-handoff.md.
+Active Story: F11 done: the run after yours shows a date. A run already in the plan says so instead of offering to add it again.
+Next Recommended Story: No invented numbers on Today (F03), then F07, F09, F14, F28 in docs/plans/2026-12-24-release-1.3.3-handoff.md.
 Blockers: None.
-Last Validation: ShortRunVisibilityTests with six neighbour suites on iOS 26.5: 352 passed, 0 failed. Full suite last ran after F02.
+Last Validation: SuggestedWorkoutTests, RunSmartReadinessTests, PostRunSummaryTests and PlannedRunFitTests on iOS 26.5 passed. Full suite last ran after F02.
 Last Updated: 2026-12-25
 
 # 2026-12-24: Release 1.3.3 branch started

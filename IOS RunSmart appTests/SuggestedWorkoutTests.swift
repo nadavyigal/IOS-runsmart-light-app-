@@ -33,6 +33,10 @@ final class SuggestedWorkoutTests: XCTestCase {
             XCTAssertEqual(TrainingPlanRepository.suggestedWorkoutDate(label), target, label)
         }
         XCTAssertEqual(TrainingPlanRepository.suggestedWorkoutDate(target.formatted(date: .abbreviated, time: .omitted)), target)
+        let weekday = DateFormatter()
+        weekday.locale = posix
+        weekday.dateFormat = "EEEE"
+        XCTAssertEqual(TrainingPlanRepository.suggestedWorkoutDate(weekday.string(from: target)), target, "a weekday alone is the next one")
     }
 
     func testTheDateItselfBeatsItsText() {
@@ -68,6 +72,8 @@ final class SuggestedWorkoutTests: XCTestCase {
         XCTAssertFalse(otherRun.matched(to: [planned]).isAlreadyInPlan)
         let noDate = StructuredNextWorkout(title: "Long run", dateLabel: nil, distance: "10 km")
         XCTAssertFalse(noDate.matched(to: [planned]).isAlreadyInPlan, "no date, no claim")
+        let vague = StructuredNextWorkout(title: "Long run", dateLabel: "soon", distance: "10 km")
+        XCTAssertFalse(vague.matched(to: [workout(on: day(1))]).isAlreadyInPlan, "an unreadable date is not tomorrow")
     }
 
     func testReportsSavedBeforeThisVersionStillOpen() throws {

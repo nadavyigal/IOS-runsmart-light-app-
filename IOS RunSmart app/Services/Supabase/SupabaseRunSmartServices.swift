@@ -1674,9 +1674,10 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
                     RunSmartAPI.Endpoint(path: "api/run-report", method: .post, body: body),
                     as: RunSmartDTO.RunReportResponse.self
                 )
-                let report = Self
+                var report = Self
                     .report(from: payload.report, run: run, source: payload.source)
                     .withGarminDeviceFallback(for: run, fallbackGarminDeviceName: fallbackGarminDeviceName)
+                report.structuredNextWorkout = report.structuredNextWorkout?.matched(to: upcoming)
                 await cacheRunReport(report)
                 await MainActor.run {
                     NotificationCenter.default.post(name: .runSmartRunsDidChange, object: nil)
@@ -3377,7 +3378,9 @@ extension SupabaseRunSmartServices {
                     dateLabel: $0.scheduledDate.formatted(date: .abbreviated, time: .omitted),
                     distance: $0.distance,
                     target: $0.intensity ?? $0.detail,
-                    notes: "Recommended from deterministic CoachRunner report fallback."
+                    notes: nil,
+                    scheduledDate: CoachReadDay.iso($0.scheduledDate, calendar: .current),
+                    plannedWorkoutID: $0.id
                 )
             },
             isGenerated: true

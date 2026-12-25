@@ -1835,6 +1835,10 @@ struct StructuredNextWorkout: Codable, Hashable {
     var distance: String?
     var target: String?
     var notes: String?
+    /// `yyyy-MM-dd`. `dateLabel` is only text for the reader. Nil in reports saved before 1.3.3.
+    var scheduledDate: String? = nil
+    /// Set when this suggestion is a run the plan already has.
+    var plannedWorkoutID: UUID? = nil
 }
 
 struct RunReportDetail: Identifiable, Codable, Hashable {

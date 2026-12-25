@@ -722,6 +722,9 @@ final class TrainingPlanRepository {
             return false
         }
 
+        // Read fresh: the 30 s plan cache can predate a run that was just added.
+        invalidateActivePlanCache(authUserID: authUserID)
+        defer { invalidateActivePlanCache(authUserID: authUserID) }
         var active = await activePlan(authUserID: authUserID)
         if active == nil {
             active = await createRecommendationPlan(authUserID: authUserID, suggestion: suggestion, report: report)
@@ -732,13 +735,18 @@ final class TrainingPlanRepository {
             return false
         }
 
-        let targetDate = Self.suggestedWorkoutDate(suggestion.dateLabel)
+        let targetDate = Self.suggestedWorkoutDate(for: suggestion)
         let day = Self.dayLabel(for: targetDate)
         let planStart = active.plan.startDateAsDate ?? Date()
         let week = max(1, Calendar.current.dateComponents([.weekOfYear], from: planStart, to: targetDate).weekOfYear.map { $0 + 1 } ?? 1)
         let type = Self.suggestedWorkoutType(title: suggestion.title)
         let distance = Self.distanceKm(from: suggestion.distance) ?? Self.distanceKm(from: suggestion.title) ?? 0
-        let notes = [suggestion.notes, suggestion.target, "Suggested from \(report.title) on \(report.dateLabel)"]
+        let scheduledDate = ISO8601DateFormatter.shortDate.string(from: targetDate)
+        guard !Self.planAlreadyHas(date: scheduledDate, type: type, distance: distance, in: active.workouts) else {
+            print("[TrainingPlanRepo] suggested workout is already in plan=\(active.plan.id) date=\(scheduledDate)")
+            return true
+        }
+        let notes = [suggestion.displayNotes, suggestion.target, "Suggested from \(report.title) on \(report.dateLabel)"]
             .compactMap { value -> String? in
                 guard let value, !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
                 return value
@@ -755,9 +763,9 @@ final class TrainingPlanRepository {
             duration: Self.durationMinutes(from: suggestion),
             pace: Self.paceSecondsPerKm(from: suggestion.target),
             completed: false,
-            scheduledDate: ISO8601DateFormatter.shortDate.string(from: targetDate),
+            scheduledDate: scheduledDate,
             notes: notes.isEmpty ? nil : notes,
-            workoutStructure: suggestion.notes,
+            workoutStructure: suggestion.displayNotes,
             intensity: suggestion.target,
             trainingPhase: Self.suggestedWorkoutTrainingPhase
         )
@@ -890,7 +898,7 @@ final class TrainingPlanRepository {
     private func createRecommendationPlan(authUserID: UUID, suggestion: StructuredNextWorkout, report: RunReportDetail) async -> ActivePlan? {
         let resolved = await identity(authUserID: authUserID)
         let today = Calendar.current.startOfDay(for: Date())
-        let targetDate = Self.suggestedWorkoutDate(suggestion.dateLabel)
+        let targetDate = Self.suggestedWorkoutDate(for: suggestion)
         let endDate = Calendar.current.date(byAdding: .day, value: 28, to: max(today, targetDate)) ?? targetDate
         let profileReferences = Self.uniqueProfileReferences([
             resolved.planWriteProfileReference(fallback: authUserID),
@@ -1302,25 +1310,25 @@ final class TrainingPlanRepository {
         return ISO8601DateFormatter.shortDate.string(from: date)
     }
 
+    /// A label nobody can read, or no label, means tomorrow.
     static func suggestedWorkoutDate(_ label: String?) -> Date {
+        let today = Calendar.current.startOfDay(for: Date())
+        return parsedWorkoutDate(label) ?? Calendar.current.date(byAdding: .day, value: 1, to: today) ?? today
+    }
+
+    /// The day a label names, or nil. Month-first ("Dec 27") and day-first ("27 Dec") both work:
+    /// the label was written in the phone's own order.
+    static func parsedWorkoutDate(_ label: String?) -> Date? {
         let calendar = Calendar.current
         let today = calendar.startOfDay(for: Date())
-        let tomorrow = calendar.date(byAdding: .day, value: 1, to: today) ?? today
-        guard let label = label?.trimmingCharacters(in: .whitespacesAndNewlines), !label.isEmpty else {
-            return tomorrow
-        }
+        guard let label = label?.trimmingCharacters(in: .whitespacesAndNewlines), !label.isEmpty else { return nil }
         let normalized = label.lowercased()
 
-        if normalized == "today" {
-            return today
-        }
+        if normalized == "today" { return today }
+        if normalized == "tomorrow" { return calendar.date(byAdding: .day, value: 1, to: today) }
 
-        if normalized == "tomorrow" {
-            return tomorrow
-        }
-
-        if normalized.hasPrefix("next "),
-           let weekday = weekdayIndex(from: String(normalized.dropFirst(5))) {
+        let day = normalized.hasPrefix("next ") ? String(normalized.dropFirst(5)) : normalized
+        if let weekday = weekdayIndex(from: day) {
             return nextDate(matchingWeekday: weekday, after: today, calendar: calendar)
         }
 
@@ -1328,30 +1336,41 @@ final class TrainingPlanRepository {
             return isoDate
         }
 
-        let formatters: [DateFormatter] = ["MMM d, yyyy", "MMMM d, yyyy", "MMM d", "MMMM d", "EEEE", "EEE"].map { format in
+        // "Sun 27 Dec" or "Sunday, Dec 27": the weekday adds nothing and can contradict a guessed year.
+        var text = label
+        if let first = label.split(whereSeparator: { $0 == " " || $0 == "," }).first, weekdayIndex(from: first.lowercased()) != nil {
+            text = String(label.dropFirst(first.count)).trimmingCharacters(in: CharacterSet(charactersIn: ", "))
+        }
+
+        let posix = Locale(identifier: "en_US_POSIX")
+        func date(_ format: String, _ locale: Locale = posix) -> Date? {
             let formatter = DateFormatter()
-            formatter.locale = Locale(identifier: "en_US_POSIX")
+            formatter.locale = locale
             formatter.dateFormat = format
-            formatter.defaultDate = Date()
-            return formatter
+            formatter.defaultDate = today
+            return formatter.date(from: text)
         }
 
-        for formatter in formatters {
-            if var date = formatter.date(from: label) {
-                if !label.contains(String(Calendar.current.component(.year, from: Date()))) {
-                    let year = calendar.component(.year, from: Date())
-                    var components = calendar.dateComponents([.month, .day, .weekday], from: date)
-                    components.year = year
-                    date = calendar.date(from: components) ?? date
-                    if date < calendar.startOfDay(for: Date()) {
-                        date = calendar.date(byAdding: .year, value: 1, to: date) ?? date
-                    }
-                }
-                return calendar.startOfDay(for: date)
-            }
+        for format in ["MMM d, yyyy", "MMMM d, yyyy", "d MMM yyyy", "d MMMM yyyy"] {
+            if let date = date(format) { return calendar.startOfDay(for: date) }
         }
+        let own = DateFormatter()
+        own.dateStyle = .medium
+        own.timeStyle = .none
+        if let date = own.date(from: text) { return calendar.startOfDay(for: date) }
 
-        return tomorrow
+        for format in ["MMM d", "MMMM d", "d MMM", "d MMMM"] {
+            guard let date = date(format) else { continue }
+            var components = calendar.dateComponents([.month, .day], from: date)
+            components.year = calendar.component(.year, from: today)
+            guard let thisYear = calendar.date(from: components) else { continue }
+            guard thisYear < today else { return thisYear }
+            // "2 Jan" read in December is next year. "10 Dec" read on 25 Dec is an old report, not next December.
+            guard let nextYear = calendar.date(byAdding: .year, value: 1, to: thisYear),
+                  let halfYear = calendar.date(byAdding: .month, value: 6, to: today), nextYear < halfYear else { return nil }
+            return nextYear
+        }
+        return nil
     }
 
     private static func weekdayIndex(from value: String) -> Int? {

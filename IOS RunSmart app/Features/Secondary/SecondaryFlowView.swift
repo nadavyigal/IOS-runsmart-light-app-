@@ -1663,29 +1663,33 @@ private struct RunReportNextWorkoutCard: View {
                     if let date = next.dateLabel { DetailLine(label: "Date", value: date) }
                     if let distance = next.distance { DetailLine(label: "Distance", value: distance) }
                     if let target = next.target { DetailLine(label: "Target", value: target) }
-                    if let notes = next.notes { DetailLine(label: "Notes", value: notes) }
+                    if let notes = next.displayNotes { DetailLine(label: "Notes", value: notes) }
 
-                    Button {
-                        Task { await save(next) }
-                    } label: {
-                        HStack {
-                            Image(systemName: "figure.run")
-                            Text(saveState.buttonTitle(isSaving: isSaving))
-                                .font(.buttonLabel)
-                            Spacer()
+                    if next.isAlreadyInPlan {
+                        AlreadyInPlanLine()
+                    } else {
+                        Button {
+                            Task { await save(next) }
+                        } label: {
+                            HStack {
+                                Image(systemName: "figure.run")
+                                Text(saveState.buttonTitle(isSaving: isSaving))
+                                    .font(.buttonLabel)
+                                Spacer()
+                            }
+                            .foregroundStyle(Color.onAccent)
+                            .padding(.horizontal, 16)
+                            .frame(height: 50)
+                            .background(Color.lime, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                         }
-                        .foregroundStyle(Color.onAccent)
-                        .padding(.horizontal, 16)
-                        .frame(height: 50)
-                        .background(Color.lime, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(isSaving || saveState == .saved)
+                        .buttonStyle(.plain)
+                        .disabled(isSaving || saveState == .saved)
 
-                    if saveState == .failed {
-                        Text(saveFailureMessage)
-                            .font(.caption)
-                            .foregroundStyle(Color.accentHeart)
+                        if saveState == .failed {
+                            Text(saveFailureMessage)
+                                .font(.caption)
+                                .foregroundStyle(Color.accentHeart)
+                        }
                     }
                 } else {
                     Text(report.notes.nextSessionNudge)
