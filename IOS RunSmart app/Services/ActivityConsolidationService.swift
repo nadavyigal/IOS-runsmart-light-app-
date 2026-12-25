@@ -80,8 +80,15 @@ enum ActivityConsolidationService {
             }
         }
 
-        return groups.map { runs in
-            let groupID = stableGroupID(for: runs, calendar: calendar)
+        // The ID rounds the start and distance. When two groups round the same, the first keeps it.
+        var usedIDs = Set<String>()
+        func firstRun(_ runs: [RecordedRun]) -> RecordedRun { runs.min { $0.startedAt < $1.startedAt } ?? runs[0] }
+        return groups.sorted { firstRun($0).startedAt < firstRun($1).startedAt }.map { runs in
+            var groupID = stableGroupID(for: runs, calendar: calendar)
+            if !usedIDs.insert(groupID).inserted {
+                groupID += "-\(firstRun(runs).providerActivityID ?? firstRun(runs).id.uuidString)"
+                usedIDs.insert(groupID)
+            }
             let canonical = mergedCanonicalRun(from: runs, groupID: groupID)
             return ActivityConsolidationGroup(id: groupID, canonicalRun: canonical, runs: runs)
         }

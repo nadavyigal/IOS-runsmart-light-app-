@@ -1635,11 +1635,18 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
             .map(\.summary)
     }
 
+    private func checkedAgainstPlan(_ report: RunReportDetail) -> RunReportDetail {
+        guard let userID = currentUserID, let plan = store.loadActivePlan(for: userID) else { return report }
+        var checked = report
+        checked.structuredNextWorkout = report.structuredNextWorkout?.checked(against: Set(plan.workouts.map(\.id)))
+        return checked
+    }
+
     func runReport(for run: RecordedRun) async -> RunReportDetail? {
         return await store.withAccountPinned {
             for runID in Self.reportRunIDCandidates(for: run) {
                 if let cached = store.cachedRunReport(runID: runID) {
-                    return cached
+                    return checkedAgainstPlan(cached)
                 }
             }
             return nil
@@ -1647,6 +1654,10 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
     }
 
     func generateRunReportIfMissing(for run: RecordedRun) async -> RunReportDetail? {
+        await generateRunReportIfMissing(for: run, upcoming: nil)
+    }
+
+    private func generateRunReportIfMissing(for run: RecordedRun, upcoming known: [WorkoutSummary]?) async -> RunReportDetail? {
         // Standalone callers (report screen): cache under the account that asked.
         return await store.withAccountPinned {
             let fallbackGarminDeviceName = await garminDeviceNameFallback()
@@ -1655,7 +1666,8 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
             }
 
             let recent = Array((await recentRuns()).trainingRuns.prefix(5))
-            let upcoming = Array((await nextWorkouts(limit: 3)))
+            let upcoming: [WorkoutSummary]
+            if let known { upcoming = known } else { upcoming = await nextWorkouts(limit: 3) }
             let fallback = Self
                 .fallbackRunReport(for: run, recentRuns: recent, upcomingWorkouts: upcoming)
                 .withGarminDeviceFallback(for: run, fallbackGarminDeviceName: fallbackGarminDeviceName)
@@ -1696,7 +1708,7 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
         // Standalone callers (report screen): cache under the account that asked.
         return await store.withAccountPinned {
             guard let run = await run(matchingReportRunID: runID) else {
-                return store.cachedRunReport(runID: runID)
+                return store.cachedRunReport(runID: runID).map(checkedAgainstPlan)
             }
             return await generateRunReportIfMissing(for: run)
         }
@@ -2035,7 +2047,10 @@ final class SupabaseRunSmartServices: RunSmartServiceProviding {
             await upsertCompletedRunIfPossible(canonical)
             guard store.pinnedAccountIsCurrent else { return interruptedOutcome(for: canonical) }
             store.refreshBenchmarkStats()
-            async let reportTask = generateRunReportIfMissing(for: canonical)
+            // Read before the plan row is marked done, or the report misses the run it is about.
+            let upcoming = await nextWorkouts(limit: 3)
+            guard store.pinnedAccountIsCurrent else { return interruptedOutcome(for: canonical) }
+            async let reportTask = generateRunReportIfMissing(for: canonical, upcoming: upcoming)
             async let completedTask = complete(canonical)
             async let debriefTask = fetchRunDebrief(for: canonical, trigger: trigger)
             let (report, completed, debrief) = await (reportTask, completedTask, debriefTask)

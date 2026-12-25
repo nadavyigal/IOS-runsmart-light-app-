@@ -100,6 +100,37 @@ final class ShortRunVisibilityTests: XCTestCase {
         XCTAssertEqual(context.activity.recentRuns.count, 1)
     }
 
+    /// The report ID rounds the start and the distance, so two short tests shared one report.
+    func testTwoRunsThatRoundTheSameHaveTheirOwnReports() {
+        // Starts on a 5-minute mark, so two minutes later still rounds to it.
+        let first = run(.runSmart, km: 0.30, minutes: 1.5, hoursAgo: 2 + 100.0 / 3_600)
+        var second = run(.runSmart, km: 0.32, minutes: 1.5)
+        second.startedAt = first.startedAt.addingTimeInterval(120)
+        second.endedAt = second.startedAt.addingTimeInterval(90)
+        let alone = ActivityConsolidationService.consolidatedRuns([first]).map(SupabaseRunSmartServices.reportRunID)
+        let ids = { (runs: [RecordedRun]) in
+            Dictionary(uniqueKeysWithValues: ActivityConsolidationService.consolidatedRuns(runs).map { ($0.id, SupabaseRunSmartServices.reportRunID(for: $0)) })
+        }
+        let both = ids([first, second])
+        XCTAssertEqual(Set(both.values).count, 2)
+        XCTAssertEqual(both[first.id], alone.first, "the report already saved for the first run stays its own")
+        XCTAssertEqual(both, ids([second, first]))
+        XCTAssertEqual(both, ids(ActivityConsolidationService.consolidatedRuns([first, second])))
+    }
+
+    func testTheCoachDoesNotReadReportsOfShortTestRuns() async {
+        var services = RunSmartReadinessTests.TrainingContextTestServices()
+        let real = run(.runSmart, km: 5, minutes: 30, hoursAgo: 30)
+        let tests = (1...4).map { run(.runSmart, km: 0.2, minutes: 2, hoursAgo: Double($0)) }
+        services.runs = ActivityConsolidationService.consolidatedRuns(tests + [real])
+        services.reports = services.runs.map {
+            SupabaseRunSmartServices.fallbackRunReport(for: $0, recentRuns: [], upcomingWorkouts: []).summary
+        }
+        let context = await services.trainingContext(for: .today)
+        XCTAssertEqual(context.reports.count, 1)
+        XCTAssertEqual(context.reports.first?.distance, "5.00 km")
+    }
+
     /// Profile's weekly distance and the plan baseline read this. A 200 m test is not training.
     func testTheWeeklyAverageLeavesOutShortTestRuns() {
         let tests = (1...5).map { run(.runSmart, km: 0.8, minutes: 5, hoursAgo: Double($0)) }

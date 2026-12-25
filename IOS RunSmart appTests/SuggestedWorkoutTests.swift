@@ -125,6 +125,16 @@ final class SuggestedWorkoutTests: XCTestCase {
         XCTAssertTrue(StructuredNextWorkout(title: "Easy 8 km", dateLabel: date).matched(to: [timed]).isAlreadyInPlan, "45 min is not 45 km")
     }
 
+    /// A saved report kept saying "already in your plan" after the runner removed that workout.
+    func testTheClaimIsDroppedWhenThePlanNoLongerHasTheRun() {
+        let id = UUID()
+        var suggestion = StructuredNextWorkout(title: "Long Run", distance: "10 km")
+        suggestion.plannedWorkoutID = id
+        XCTAssertTrue(suggestion.checked(against: [id, UUID()]).isAlreadyInPlan)
+        XCTAssertFalse(suggestion.checked(against: [UUID()]).isAlreadyInPlan)
+        XCTAssertTrue(suggestion.checked(against: nil).isAlreadyInPlan, "no plan on the phone to check against")
+    }
+
     func testAnOldLabelWithoutAYearIsNotNextDecember() throws {
         let january = try XCTUnwrap(calendar.date(from: DateComponents(year: 2027, month: 1, day: 2)))
         XCTAssertNil(TrainingPlanRepository.parsedWorkoutDate("Dec 31", now: january))

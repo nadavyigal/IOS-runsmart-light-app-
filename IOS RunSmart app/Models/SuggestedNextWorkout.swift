@@ -16,6 +16,14 @@ extension StructuredNextWorkout {
         return target
     }
 
+    /// Drops "already in your plan" when that workout is no longer in the plan. Nil: no plan to check against.
+    func checked(against planWorkoutIDs: Set<UUID>?) -> StructuredNextWorkout {
+        guard let id = plannedWorkoutID, let planWorkoutIDs, !planWorkoutIDs.contains(id) else { return self }
+        var copy = self
+        copy.plannedWorkoutID = nil
+        return copy
+    }
+
     /// Marks a suggestion that repeats a run the plan has that day. Without a readable date it claims nothing.
     func matched(to upcoming: [WorkoutSummary], calendar: Calendar = .current) -> StructuredNextWorkout {
         guard plannedWorkoutID == nil, let date = TrainingPlanRepository.readableDate(of: self) else { return self }

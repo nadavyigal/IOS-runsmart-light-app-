@@ -14,6 +14,6 @@ final class HonestProfileAndWeekTests: XCTestCase {
     func testTheWeekCardWithoutTheAIStatesAFactAndDoesNotJudge() {
         let card = WeeklyProgressSummary.fallback(runsCompleted: 1, totalDistanceKm: 2.5)
         XCTAssertEqual(card.headline, "1 run · 2.5 km")
-        XCTAssertEqual(card.narrative, "This is everything you have logged since Monday.")
+        XCTAssertEqual(card.narrative, "These are the runs on this phone since Monday.")
     }
 }

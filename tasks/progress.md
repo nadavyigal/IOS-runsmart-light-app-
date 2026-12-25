@@ -1,7 +1,7 @@
-# 2026-12-24: Release 1.3.3, send runs recorded offline
+# 2026-12-24: Release 1.3.3, second review round
 
 Current Phase: 1.3.2 (62) live. Release 1.3.3 (63) is being built on branch release/1.3.3-63.
-Active Story: Second review round: a run recorded offline is now sent on reconnect or foreground.
+Active Story: Second review round done: offline runs are sent, short runs have their own reports, report and plan agree.
 Next Recommended Story: Both reviewers on the final head, then the release PR.
 Blockers: None.
 Last Validation: Ten suites on this change: 434 passed, 0 failed, iOS 26.5. Full check at ecf9f10: 2,048 passed, 0 failed, 57 skipped.

@@ -1940,7 +1940,7 @@ struct WeeklyProgressSummary: Hashable, Codable {
         let runWord = runsCompleted == 1 ? "run" : "runs"
         return WeeklyProgressSummary(
             headline: "\(runsCompleted) \(runWord) · \(distanceStr)",
-            narrative: "This is everything you have logged since Monday.",
+            narrative: "These are the runs on this phone since Monday.",
             forwardLook: "Check Today for your next recommended session.",
             weekLabel: "This week",
             generatedDate: Date(),

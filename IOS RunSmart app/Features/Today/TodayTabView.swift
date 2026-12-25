@@ -323,7 +323,8 @@ struct TodayTabView: View {
         async let recommendationTask = services.todayRecommendation()
         async let weekTask = services.weeklyPlan()
         async let nextWorkoutsTask = services.nextWorkouts(limit: 3)
-        async let reportsTask = services.latestRunReports(limit: 3)
+        // Enough to reach the training run's report past a few short test runs.
+        async let reportsTask = services.latestRunReports(limit: 10)
         async let activePlanTask = services.activeTrainingPlan()
         async let runsTask = services.recentRuns().trainingRuns
         async let recoveryTask = services.recoverySnapshot()
