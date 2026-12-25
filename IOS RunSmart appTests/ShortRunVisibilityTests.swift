@@ -100,6 +100,14 @@ final class ShortRunVisibilityTests: XCTestCase {
         XCTAssertEqual(context.activity.recentRuns.count, 1)
     }
 
+    /// Profile's weekly distance and the plan baseline read this. A 200 m test is not training.
+    func testTheWeeklyAverageLeavesOutShortTestRuns() {
+        let tests = (1...5).map { run(.runSmart, km: 0.8, minutes: 5, hoursAgo: Double($0)) }
+        let real = run(.runSmart, km: 8, minutes: 48, hoursAgo: 30)
+        XCTAssertEqual(TrainingDataBaseline.averageWeeklyDistanceKm(from: tests + [real], now: now), 2)
+        XCTAssertNil(TrainingDataBaseline.averageWeeklyDistanceKm(from: tests, now: now), "Profile asks for a baseline")
+    }
+
     func testReportsOfOneDayAreNewestFirstAndTodayOpensTheTrainingRun() throws {
         let planned = run(.runSmart, km: 5, minutes: 30, hoursAgo: 4)
         let test = run(.runSmart, km: 0.3, minutes: 2, hoursAgo: 2)

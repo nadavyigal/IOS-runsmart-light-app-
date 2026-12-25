@@ -1432,6 +1432,7 @@ enum TrainingDataSource: String, Codable, Hashable {
 }
 
 enum TrainingDataBaseline {
+    /// Training runs only: a short test run saved in the app is listed, not averaged.
     static func averageWeeklyDistanceKm(
         from runs: [RecordedRun],
         now: Date = Date(),
@@ -1440,7 +1441,7 @@ enum TrainingDataBaseline {
     ) -> Double? {
         let weeks = max(1, windowWeeks)
         guard let start = calendar.date(byAdding: .day, value: -(weeks * 7), to: now) else { return nil }
-        let distanceKm = runs
+        let distanceKm = runs.trainingRuns
             .filter { $0.startedAt >= start && $0.startedAt <= now && $0.distanceMeters > 0 }
             .reduce(0.0) { $0 + ($1.distanceMeters / 1_000) }
         guard distanceKm > 0 else { return nil }

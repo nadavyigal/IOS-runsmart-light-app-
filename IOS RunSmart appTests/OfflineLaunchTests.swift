@@ -385,6 +385,32 @@ final class OfflineLaunchTests: XCTestCase {
         XCTAssertNil(after, "A plan the server confirmed is gone must not come back")
     }
 
+    /// Saving a suggested run writes to the plan, so it needs the server's plan, not the saved copy.
+    func testASuggestedRunIsSavedToTheServersPlanOnly() async throws {
+        let server = try makePlan(), created = try makePlan()
+        var askedForSavedCopy: [Bool] = []
+        var creates = 0
+        func plan(server: ActivePlan?, presence: Bool?) async -> UUID? {
+            await TrainingPlanRepository.planForSuggestion(
+                activePlan: { askedForSavedCopy.append($0); return server },
+                presence: { presence },
+                create: { creates += 1; return created }
+            )?.plan.id
+        }
+
+        let found = await plan(server: server, presence: true)
+        XCTAssertEqual(found, server.plan.id)
+        let unknown = await plan(server: nil, presence: nil)
+        XCTAssertNil(unknown, "no answer is not the same as no plan")
+        let failedRead = await plan(server: nil, presence: true)
+        XCTAssertNil(failedRead, "the plan exists but did not load: do not replace it")
+        XCTAssertEqual(creates, 0)
+        let none = await plan(server: nil, presence: false)
+        XCTAssertEqual(none, created.plan.id)
+        XCTAssertEqual(creates, 1)
+        XCTAssertEqual(askedForSavedCopy, [false, false, false, false])
+    }
+
     func testOfflineReturnsTheSavedPlanWithoutARequest() async throws {
         fake.signedIn = accountA
         let plan = try makePlan()

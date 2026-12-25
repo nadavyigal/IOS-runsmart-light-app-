@@ -716,6 +716,17 @@ final class TrainingPlanRepository {
         }
     }
 
+    /// The plan a suggested run is saved to. Never judged from the saved copy, and a plan is only
+    /// created when the server confirms there is none: a failed read must not replace a real plan.
+    static func planForSuggestion(
+        activePlan: (_ acceptsSavedCopy: Bool) async -> ActivePlan?,
+        presence: () async -> Bool?,
+        create: () async -> ActivePlan?
+    ) async -> ActivePlan? {
+        if let active = await activePlan(false) { return active }
+        return await presence() == false ? await create() : nil
+    }
+
     func saveSuggestedWorkout(authUserID: UUID, suggestion: StructuredNextWorkout, report: RunReportDetail) async -> Bool {
         guard !Self.suggestedWorkoutNeedsReview(suggestion) else {
             print("[TrainingPlanRepo] saveSuggestedWorkout needs review: missing distance")
@@ -725,11 +736,11 @@ final class TrainingPlanRepository {
         // Read fresh: the 30 s plan cache can predate a run that was just added.
         invalidateActivePlanCache(authUserID: authUserID)
         defer { invalidateActivePlanCache(authUserID: authUserID) }
-        // Never judge from the saved copy, and never replace a plan that only failed to load.
-        var active = await activePlan(authUserID: authUserID, acceptsSavedCopy: false)
-        if active == nil, await activePlanPresence(authUserID: authUserID) == false {
-            active = await createRecommendationPlan(authUserID: authUserID, suggestion: suggestion, report: report)
-        }
+        let active = await Self.planForSuggestion(
+            activePlan: { await self.activePlan(authUserID: authUserID, acceptsSavedCopy: $0) },
+            presence: { await self.activePlanPresence(authUserID: authUserID) },
+            create: { await self.createRecommendationPlan(authUserID: authUserID, suggestion: suggestion, report: report) }
+        )
 
         guard let active else {
             print("[TrainingPlanRepo] saveSuggestedWorkout failed: no active plan")

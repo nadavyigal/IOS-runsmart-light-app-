@@ -227,7 +227,7 @@ struct ProfileTabView: View {
 
     private var trainingDataCard: some View {
         let profile = session.onboardingProfile
-        let estimated = TrainingDataBaseline.averageWeeklyDistanceKm(from: recentRuns.trainingRuns)
+        let estimated = TrainingDataBaseline.averageWeeklyDistanceKm(from: recentRuns)
         let saved = profile.averageWeeklyDistanceKm
         let value = saved ?? estimated
         let source = saved != nil
@@ -400,7 +400,7 @@ struct ProfileTabView: View {
     }
 
     private var estimatedTrainingDataSourceLabel: String {
-        guard TrainingDataBaseline.averageWeeklyDistanceKm(from: recentRuns.trainingRuns) != nil else { return "Manual setup needed" }
+        guard TrainingDataBaseline.averageWeeklyDistanceKm(from: recentRuns) != nil else { return "Manual setup needed" }
         return TrainingDataBaseline.inferredSource(from: recentRuns)?.displayName ?? "Recent runs"
     }
 
@@ -415,7 +415,7 @@ struct ProfileTabView: View {
 
     private var weeklyDistanceLabel: String {
         let value = session.onboardingProfile.averageWeeklyDistanceKm
-            ?? TrainingDataBaseline.averageWeeklyDistanceKm(from: recentRuns.trainingRuns)
+            ?? TrainingDataBaseline.averageWeeklyDistanceKm(from: recentRuns)
         return value.map { String(format: "%.0f km/wk", $0) } ?? "Set baseline"
     }
 

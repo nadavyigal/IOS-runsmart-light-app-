@@ -224,7 +224,7 @@ extension TrainingContextProviding where Self: TodayProviding & PlanProviding & 
             recentRunCount: runs.trainingRuns.count,
             recentRuns: limitedRuns.map(Self.runContext),
             sources: runSources,
-            averageWeeklyDistanceKm: TrainingDataBaseline.averageWeeklyDistanceKm(from: runs.trainingRuns)
+            averageWeeklyDistanceKm: TrainingDataBaseline.averageWeeklyDistanceKm(from: runs)
         )
 
         return TrainingContextSnapshot(
