@@ -5,7 +5,7 @@
 > Read tasks/progress.md, tasks/todo.md, and tasks/session-log.md at session start.
 > Update tasks/progress.md before ending any session that changes project state.
 
-## Before you change something a user can see
+## Before you change what a user sees or how data is handled
 - Read `PRODUCT.md` (who it is for, what it may promise) and `DESIGN.md` (colors, type, components).
 - Data, sign-in, payments, uploads or AI input: read `docs/security-principles.md`.
 - Before you commit, run the `verify` skill (`.agents/skills/verify/SKILL.md`): it runs the app and tries to break the change.

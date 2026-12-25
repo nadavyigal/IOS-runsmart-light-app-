@@ -45,7 +45,7 @@ Naming:
 
 Emotional goal: the runner feels someone has their back. The coach feels in control.
 
-Brand separation: CoachRunner and Resumely are separate brands. Never share copy, colors or examples between them.
+CoachRunner is its own brand. Never share copy, colors or examples with other products.
 
 ## Anti-references
 

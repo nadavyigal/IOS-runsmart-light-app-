@@ -4,7 +4,7 @@ Last updated: 2026-12-25. These are rules for every change, not a report on the 
 
 This repo is public. Never write a weakness, a secret, a runner's data or an unreleased plan in code, docs, commits or PRs. Found a weakness? Stop and tell the founder privately.
 
-1. **One account at a time.** Every local store is keyed by the signed-in account. Work that finishes late checks that the same account is still signed in before it saves or shows anything.
+1. **One account at a time.** Every local store must be keyed by the signed-in account. Work that finishes late checks that the same account is still signed in before it saves or shows anything.
 2. **The server decides.** Row Level Security and server functions check who may read or write. Hiding a button is not protection.
 3. **A coach sees only athletes who agreed**, only the data they agreed to share, and only while the link is active. When it ends, access ends.
 4. **Functions with extra rights are the exception.** They take the caller from the session, check the link, set a fixed search path and are granted only to the role that needs them. Each migration has a test in the CI `db` job.
@@ -18,4 +18,4 @@ This repo is public. Never write a weakness, a secret, a runner's data or an unr
 12. **Fail closed.** If a permission check errors, show nothing private. Say what happened and offer to try again.
 13. **Fewer parts.** No new package without the founder's yes. Keep the privacy manifest and the App Store privacy answers true for every change.
 
-**Before a PR:** what happens if the runner signs out halfway, loses signal, or signs in as someone else? Can a coach see more than before? If the change touches sign-in, coach access, migrations or health data, use two AI reviews (`REVIEW.md`).
+**Before a PR:** what happens if the runner signs out halfway, loses signal, or signs in as someone else? Can a coach see more than before? If the change touches sign-in, coach access, migrations or health data, use two AI reviews (`AGENTS.md`, Code Review Rules).
