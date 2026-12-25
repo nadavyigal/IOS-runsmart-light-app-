@@ -1660,7 +1660,7 @@ private struct RunReportNextWorkoutCard: View {
                     DetailLine(label: "Workout", value: next.title)
                     if let date = next.dateLabel { DetailLine(label: "Date", value: date) }
                     if let distance = next.distance { DetailLine(label: "Distance", value: distance) }
-                    if let target = next.target { DetailLine(label: "Target", value: target) }
+                    if let target = next.displayTarget { DetailLine(label: "Target", value: target) }
                     if let notes = next.displayNotes { DetailLine(label: "Notes", value: notes) }
 
                     if next.isAlreadyInPlan {

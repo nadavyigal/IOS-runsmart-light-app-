@@ -10,6 +10,12 @@ extension StructuredNextWorkout {
     /// The note for the reader, without words about how the app made it.
     var displayNotes: String? { isOldPlanCopy ? nil : notes }
 
+    /// Nil when the plan gave no target, so the card shows no empty row.
+    var displayTarget: String? {
+        guard let target = target?.trimmingCharacters(in: .whitespacesAndNewlines), !target.isEmpty else { return nil }
+        return target
+    }
+
     /// Marks a suggestion that repeats a run the plan has that day. Without a readable date it claims nothing.
     func matched(to upcoming: [WorkoutSummary], calendar: Calendar = .current) -> StructuredNextWorkout {
         guard plannedWorkoutID == nil, let date = TrainingPlanRepository.readableDate(of: self) else { return self }

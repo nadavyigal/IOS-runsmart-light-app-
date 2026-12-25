@@ -4,6 +4,8 @@ enum PostRunSuggestedWorkoutSaveCopy {
     static let failureMessage = "Your run report is saved. Could not add the suggested workout to your plan; try again later."
     static let reviewMessage = "Your run report is saved. This suggestion needs a distance before CoachRunner can add it to your plan."
     static let alreadyInPlan = "This run is already in your plan."
+    /// For the card about the run just done, where "this run" would mean that one.
+    static let nextAlreadyInPlan = "Your next run is already in your plan."
 }
 
 /// Bar heights for the per-km pace chart. Pure so it can be tested.
@@ -730,7 +732,7 @@ struct PostActivityPlanCard: View {
                         PostRunDetailLine(label: "Workout", value: next.title)
                         if let date = next.dateLabel { PostRunDetailLine(label: "Date", value: date) }
                         if let distance = next.distance { PostRunDetailLine(label: "Distance", value: distance) }
-                        if let target = next.target { PostRunDetailLine(label: "Target", value: target) }
+                        if let target = next.displayTarget { PostRunDetailLine(label: "Target", value: target) }
                         if let notes = next.displayNotes { PostRunDetailLine(label: "Notes", value: notes) }
 
                         if next.isAlreadyInPlan {

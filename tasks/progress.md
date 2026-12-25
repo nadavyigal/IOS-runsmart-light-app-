@@ -1,10 +1,10 @@
-# 2026-12-25: Release 1.3.3, workout detail facts (F28)
+# 2026-12-25: Release 1.3.3, run report lines after a look at the screens (F11)
 
 Current Phase: 1.3.2 (62) live. Release 1.3.3 (63) is being built on branch release/1.3.3-63.
-Active Story: F28 done: workout time and pace come from the plan or are left out. The coach's note is printed once.
-Next Recommended Story: Fix two run report lines found on the rendered screens, then the release steps.
+Active Story: F11 follow-up: no empty Target row, and the coach card says it is the next run that is in the plan.
+Next Recommended Story: Release files for 1.3.3 (63), full check, two reviews, PR.
 Blockers: None.
-Last Validation: WorkoutDetailFactsTests, NoInventedNumbersTests and RunSmartReadinessTests passed on iOS 26.5; screens checked. Full suite last ran after F02.
+Last Validation: SuggestedWorkoutTests failed first for both lines. The green run is the full check in the release PR.
 Last Updated: 2026-12-25
 
 # 2026-12-24: Release 1.3.3 branch started

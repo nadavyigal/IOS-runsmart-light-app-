@@ -58,7 +58,14 @@ final class SuggestedWorkoutTests: XCTestCase {
         XCTAssertTrue(suggestion.isAlreadyInPlan)
         XCTAssertNil(suggestion.notes, "no words about how the app made it")
         let card = PostRunLearningCardModel.make(run: run(), outcome: nil, report: report, activePlan: nil)
-        XCTAssertEqual(card.action, .unavailable(PostRunSuggestedWorkoutSaveCopy.alreadyInPlan))
+        XCTAssertEqual(card.action, .unavailable("Your next run is already in your plan."), "this card is about the run just done")
+    }
+
+    func testAnEmptyTargetGetsNoRow() {
+        for target in ["", "  \n", nil] as [String?] {
+            XCTAssertNil(StructuredNextWorkout(title: "Long Run", target: target).displayTarget)
+        }
+        XCTAssertEqual(StructuredNextWorkout(title: "Long Run", target: "Easy").displayTarget, "Easy")
     }
 
     func testAnAISuggestionThatRepeatsThePlanIsRecognised() {
