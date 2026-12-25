@@ -22,14 +22,14 @@ struct RunnerIdentityMomentView: View {
             VStack(spacing: 14) {
                 Image(systemName: identity.symbolName)
                     .font(.system(size: 44, weight: .bold))
-                    .foregroundStyle(identity.accent.color)
+                    .foregroundStyle(identity.accent.textColor)
                     .frame(width: 88, height: 88)
                     .background(identity.accent.color.opacity(0.12), in: Circle())
                     .overlay(Circle().stroke(identity.accent.color.opacity(0.45), lineWidth: 2))
 
                 Text(identity.label)
                     .font(.bodyMD.weight(.semibold))
-                    .foregroundStyle(identity.accent.color)
+                    .foregroundStyle(identity.accent.textColor)
                     .padding(.horizontal, 16)
                     .padding(.vertical, 8)
                     .background(Color.surfaceCard.opacity(0.65), in: Capsule())

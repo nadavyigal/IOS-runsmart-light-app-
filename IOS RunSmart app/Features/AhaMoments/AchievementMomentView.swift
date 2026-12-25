@@ -14,7 +14,7 @@ struct AchievementMomentView: View {
 
     var body: some View {
         ZStack {
-            Color(red: 0.08, green: 0.09, blue: 0.12)
+            Color.surfaceBase
                 .ignoresSafeArea()
 
             VStack(spacing: 18) {

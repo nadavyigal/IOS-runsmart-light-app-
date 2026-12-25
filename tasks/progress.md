@@ -1,10 +1,10 @@
-# 2026-12-25: Release 1.3.3, weather card removed from Today (F09)
+# 2026-12-25: Release 1.3.3, readable moment screens (F07)
 
 Current Phase: 1.3.2 (62) live. Release 1.3.3 (63) is being built on branch release/1.3.3-63.
-Active Story: F09 done: the weather card is gone from Today. It never had real weather to show.
-Next Recommended Story: Readable moment screens (F07), then F14, F28 and the release steps.
+Active Story: F07 done: the reveal, timeline and first run screens use dark text on cream with enough contrast.
+Next Recommended Story: Profile without a level (F14), then F28 and the release steps.
 Blockers: None.
-Last Validation: NoInventedNumbersTests and RunSmartReadinessTests passed on iOS 26.5; screens rendered and checked. Full suite last ran after F02.
+Last Validation: MomentContrastTests and RunSmartReadinessTests passed on iOS 26.5; screens rendered and checked. Full suite last ran after F02.
 Last Updated: 2026-12-25
 
 # 2026-12-24: Release 1.3.3 branch started

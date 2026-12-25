@@ -17,7 +17,7 @@ struct AhaMomentOverlayView<Visual: View>: View {
 
     var body: some View {
         ZStack {
-            Color(red: 0.08, green: 0.09, blue: 0.12)
+            Color.surfaceBase
                 .ignoresSafeArea()
 
             VStack(spacing: 0) {
@@ -98,4 +98,7 @@ extension RunnerIdentityAccent {
         case .balanced: return .accentPrimary
         }
     }
+
+    /// The fill colours are too light for text on cream (4.5 to 1 needed).
+    var textColor: Color { .chipText(for: color) }
 }
