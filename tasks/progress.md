@@ -1,3 +1,12 @@
+# 2026-12-25: verify skill (run the app before committing)
+
+Current Phase: Agent setup: a verify skill that runs the app, then short product, design and security docs.
+Active Story: Review findings fixed, including a launch step that skipped demo mode; review results are in the PR comment.
+Next Recommended Story: After merge, use the verify skill on the next visible change.
+Blockers: Founder merge (agent-policy change).
+Last Validation: 2026-12-25 scripts/check.sh passed in 667s. Later edits are docs only; demo run seen recording in the simulator.
+Last Updated: 2026-12-25
+
 # 2026-12-23: Route smoke passed on 1.3.2 (62)
 
 Current Phase: 1.3.2 (62) live since 2026-12-20. Physical-device route smoke passed.
