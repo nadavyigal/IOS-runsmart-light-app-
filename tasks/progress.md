@@ -1,10 +1,10 @@
-# 2026-12-25: Release 1.3.3, suggested runs are dated and never doubled (F11)
+# 2026-12-25: Release 1.3.3, no invented numbers on Today (F03)
 
 Current Phase: 1.3.2 (62) live. Release 1.3.3 (63) is being built on branch release/1.3.3-63.
-Active Story: F11 done: the run after yours shows a date. A run already in the plan says so instead of offering to add it again.
-Next Recommended Story: No invented numbers on Today (F03), then F07, F09, F14, F28 in docs/plans/2026-12-24-release-1.3.3-handoff.md.
+Active Story: F03 done: Today shows only the pace and time the plan has. With no plan, the retry card stands alone.
+Next Recommended Story: Remove the weather card (F09), then F07, F14, F28 and the release steps.
 Blockers: None.
-Last Validation: SuggestedWorkoutTests, RunSmartReadinessTests, PostRunSummaryTests and PlannedRunFitTests on iOS 26.5 passed. Full suite last ran after F02.
+Last Validation: NoInventedNumbersTests and RunSmartReadinessTests passed on iOS 26.5; screens rendered and checked. Full suite last ran after F02.
 Last Updated: 2026-12-25
 
 # 2026-12-24: Release 1.3.3 branch started

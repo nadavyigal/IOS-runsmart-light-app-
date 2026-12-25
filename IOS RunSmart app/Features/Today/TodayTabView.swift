@@ -60,6 +60,13 @@ struct TodayTabView: View {
         let primaryWorkout = resolvedState.primaryWorkout
         let todayRoute = resolvedState.showsTodayRoute ? routeRecommendation.route ?? routes.first : nil
         let explanation = todayExplanation
+        let planCard = PlanGenerationCard.resolve(
+            generation: planGeneration.state,
+            planConfirmedMissing: planConfirmedMissing,
+            hasCompletedOnboarding: session.hasCompletedOnboarding
+        )
+        // No plan, so no workout, no "week 1 of 8" and no reasons for either.
+        let hasNoWorkout = planCard?.replacesWorkout(resolvedState.kind) ?? false
 
         ScrollView(showsIndicators: false) {
             LazyVStack(alignment: .leading, spacing: RunSmartSpacing.cardGap) {
@@ -100,12 +107,8 @@ struct TodayTabView: View {
 
                     // Never leave Today blank while the coach builds the plan, and
                     // keep the retry here rather than behind a vanished banner.
-                    if let card = PlanGenerationCard.resolve(
-                        generation: planGeneration.state,
-                        planConfirmedMissing: planConfirmedMissing,
-                        hasCompletedOnboarding: session.hasCompletedOnboarding
-                    ) {
-                        PlanGenerationStatusCard(card: card, coachName: coachPresence.coachName, onRetry: retryPlanGeneration)
+                    if let planCard {
+                        PlanGenerationStatusCard(card: planCard, coachName: coachPresence.coachName, onRetry: retryPlanGeneration)
                     }
 
                     if !weekWorkouts.isEmpty {
@@ -115,31 +118,33 @@ struct TodayTabView: View {
                         .runSmartStaggeredAppear(index: 0)
                     }
 
-                    TodayWorkoutRecommendationCard(
-                        state: resolvedState,
-                        recommendation: recommendation,
-                        workout: primaryWorkout,
-                        plan: activePlan,
-                        route: todayRoute,
-                        onStart: { startRun(with: primaryWorkout) },
-                        onReviewReport: openLatestReport,
-                        onCoach: openTodayCoach,
-                        onModify: openPlanAdjustment,
-                        onSkip: { reschedule(primaryWorkout) },
-                        onRoute: openRouteSelector,
-                        coachName: CoachLockCopy.coachName(coachPresence.coach)
-                    )
-                    .runSmartStaggeredAppear(index: 1)
-                    .onAppear {
-                        // WP-45: fires once, the first time a planned workout is
-                        // actually seen — complements first_run_cta_viewed.
-                        trackFirstWorkoutViewedIfNeeded(resolvedState)
-                    }
-                    // On cold start the card first appears as .noPlan while data
-                    // loads; onAppear won't re-fire when the kind flips, so also
-                    // observe the transition. trackFirstWorkoutViewed dedupes.
-                    .onChange(of: resolvedState.kind) {
-                        trackFirstWorkoutViewedIfNeeded(resolvedState)
+                    if !hasNoWorkout {
+                        TodayWorkoutRecommendationCard(
+                            state: resolvedState,
+                            recommendation: recommendation,
+                            workout: primaryWorkout,
+                            plan: activePlan,
+                            route: todayRoute,
+                            onStart: { startRun(with: primaryWorkout) },
+                            onReviewReport: openLatestReport,
+                            onCoach: openTodayCoach,
+                            onModify: openPlanAdjustment,
+                            onSkip: { reschedule(primaryWorkout) },
+                            onRoute: openRouteSelector,
+                            coachName: CoachLockCopy.coachName(coachPresence.coach)
+                        )
+                        .runSmartStaggeredAppear(index: 1)
+                        .onAppear {
+                            // WP-45: fires once, the first time a planned workout is
+                            // actually seen — complements first_run_cta_viewed.
+                            trackFirstWorkoutViewedIfNeeded(resolvedState)
+                        }
+                        // On cold start the card first appears as .noPlan while data
+                        // loads; onAppear won't re-fire when the kind flips, so also
+                        // observe the transition. trackFirstWorkoutViewed dedupes.
+                        .onChange(of: resolvedState.kind) {
+                            trackFirstWorkoutViewedIfNeeded(resolvedState)
+                        }
                     }
 
                     if RunSmartFeatureFlags.adaptiveCoachEnabled, let prompt = adaptiveCoachPrompt {
@@ -156,7 +161,7 @@ struct TodayTabView: View {
                         }
                     }
 
-                    if let safety = recommendation.safetyExplanation {
+                    if !hasNoWorkout, let safety = recommendation.safetyExplanation {
                         SafetyExplanationCard(
                             explanation: safety,
                             onAction: { router.open(.amendWorkout(primaryWorkout)) }
@@ -164,7 +169,7 @@ struct TodayTabView: View {
                         .runSmartStaggeredAppear(index: 2)
                     }
 
-                    if explanation.trigger != .normal || !explanation.isOnTrack {
+                    if !hasNoWorkout, explanation.trigger != .normal || !explanation.isOnTrack {
                         PlanExplanationCard(
                             title: "Why this workout?",
                             explanation: explanation,
@@ -214,8 +219,10 @@ struct TodayTabView: View {
 
                     let isBeginnerChallenge = Beginner5KHabitTrack.isBeginnerFirst5K(profile: session.onboardingProfile)
                     if (!challengeLoaded || !activeChallenge.isActive), isBeginnerChallenge {
-                        Beginner5KHabitCard(track: habitTrack)
-                            .runSmartStaggeredAppear(index: 8)
+                        if !hasNoWorkout {
+                            Beginner5KHabitCard(track: habitTrack)
+                                .runSmartStaggeredAppear(index: 8)
+                        }
                     } else if let summary = weeklySummary {
                         WeeklyProgressCard(
                             summary: summary,
@@ -997,8 +1004,8 @@ private struct TodayWorkoutRecommendationCard: View {
                     Spacer(minLength: 8)
                     if let coachBadgeName {
                         CoachSetBadge(coachName: coachBadgeName, workout: workout)
-                    } else if state.showsStartAction {
-                        Text(verbatim: display.duration)
+                    } else if state.showsStartAction, let duration = display.duration {
+                        Text(verbatim: duration)
                             .font(.labelLG.weight(.regular))
                             .foregroundStyle(Color.textSecondary)
                     }
@@ -1133,9 +1140,10 @@ private struct TodayWorkoutRecommendationCard: View {
 
     @ViewBuilder
     private var chips: some View {
-        StatusChip(text: display.distance, tint: .accentPrimary)
-        StatusChip(text: display.targetPace, tint: .accentEnergy)
-        StatusChip(text: coachBadgeName != nil ? display.duration : display.intensity, tint: .accentRecovery)
+        let texts = display.chips(fromCoach: coachBadgeName != nil)
+        ForEach(texts, id: \.self) { text in
+            StatusChip(text: text, tint: text == display.distance ? .accentPrimary : text == display.targetPace ? .accentEnergy : .accentRecovery)
+        }
     }
 
     private var primaryActionSymbol: String {

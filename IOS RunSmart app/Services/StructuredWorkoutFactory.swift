@@ -221,7 +221,7 @@ enum StructuredWorkoutFactory {
     }
 
     private static func easySteps(workout: WorkoutSummary, note: String) -> [WorkoutStep] {
-        let pace = derivedPaceLabel(workout: workout) ?? "6:10 /km"
+        let pace = derivedPaceLabel(workout: workout) ?? TrainingMetrics.effortLabel(for: workout.kind)
         let dur = durationLabel(workout: workout, warmup: 5, cooldown: 5)
         return [
             WorkoutStep(title: "Warm Up", duration: "5:00", target: "Easy walk/jog", note: "Let the body wake up", tint: .orange, guideSteps: [timedGuideStep(.warmup, seconds: 300)]),
@@ -231,7 +231,7 @@ enum StructuredWorkoutFactory {
     }
 
     private static func tempoSteps(workout: WorkoutSummary, note: String) -> [WorkoutStep] {
-        let pace = derivedPaceLabel(workout: workout) ?? "5:15 /km"
+        let pace = derivedPaceLabel(workout: workout) ?? TrainingMetrics.effortLabel(for: workout.kind)
         let dur = durationLabel(workout: workout, warmup: 12, cooldown: 8)
         return [
             WorkoutStep(title: "Warm Up", duration: "12:00", target: "Easy jog", note: "Shake loose, add a few strides", tint: .orange, guideSteps: [timedGuideStep(.warmup, seconds: 720)]),
@@ -241,11 +241,8 @@ enum StructuredWorkoutFactory {
     }
 
     private static func intervalSteps(workout: WorkoutSummary, note: String) -> [WorkoutStep] {
-        // Prefer the plan's own pace; only fall back to a hardcoded default,
-        // and when we do, label it estimated so the sheet doesn't assert a
-        // precise target the card never showed.
-        let derivedPace = derivedPaceLabel(workout: workout)
-        let target = derivedPace ?? "4:45 /km (est.)"
+        // The plan's own pace, or an effort in words. Never a pace the plan does not have.
+        let target = derivedPaceLabel(workout: workout) ?? TrainingMetrics.effortLabel(for: workout.kind)
 
         // Parse the rep count from the structured interval notation (e.g.
         // "8 x 400m" → 8 reps × 400 m). Never digit-strip a total distance —
@@ -318,7 +315,7 @@ enum StructuredWorkoutFactory {
     }
 
     private static func longRunSteps(workout: WorkoutSummary, note: String) -> [WorkoutStep] {
-        let pace = derivedPaceLabel(workout: workout) ?? "6:30 /km"
+        let pace = derivedPaceLabel(workout: workout) ?? TrainingMetrics.effortLabel(for: workout.kind)
         let dur = durationLabel(workout: workout, warmup: 10, cooldown: 5)
         return [
             WorkoutStep(title: "Settle In", duration: "10:00", target: "Easy jog", note: "Start softer than you think", tint: .orange, guideSteps: [timedGuideStep(.warmup, seconds: 600)]),
