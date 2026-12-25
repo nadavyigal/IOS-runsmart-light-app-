@@ -1,0 +1,5 @@
+Once you are set up, CoachRunner opens without a connection and shows your saved plan.
+
+Every run you save in the app is in your history, short ones included. A run that stops well before the planned distance says "Partly done". After a run, the next one in your plan shows its day and cannot be added twice.
+
+Today and workout details show only the pace and time your plan has. The route map on a shared run is off until you turn it on.

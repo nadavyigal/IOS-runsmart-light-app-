@@ -1,3 +1,15 @@
+## 2026-12-25 | Never fill a missing number with a typical one
+
+Today, the workout page and the step list showed 5:15 /km, "70-90 min" or "Level 14" when the plan had no such value. Runners read them as their own plan. A value that is unknown is nil in the model and gets no chip; a pace falls back to an effort in words. A number may be worked out only from that workout's own fields, and "45 min" or "8 x 400m" is not a distance to divide by. Test the unknown case for every workout kind.
+
+## 2026-12-25 | A list of saved runs and a list of training runs are two lists
+
+One filter (1 km, 8 min) served both history and plan maths, so a run the app had just saved vanished from Report. Show every run the runner saved here. Apply the training limits (`trainingRuns`) only where load, plans and widgets are worked out.
+
+## 2026-12-25 | A dropped connection is not an empty account
+
+A failed session or profile read looked the same as "no profile", so a set-up runner got the first setup question offline. Keep three answers apart: the server says yes, the server says no, the server did not answer. Only the second may open setup or clear anything.
+
 ## 2026-12-14 | Run history must read the server
 
 A reinstall or second phone has no local copy of a saved run. Read owner-filtered server history inside the account pin, keep full local recordings first, and cache summaries separately. Test offline reads, deletion, UUID case, and an account change during the request. When localizing a distance, check every parser that feeds plan writes and guide targets.
