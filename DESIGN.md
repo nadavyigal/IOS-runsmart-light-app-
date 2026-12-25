@@ -1,13 +1,13 @@
-# DESIGN.md: RunSmart iOS light theme (CoachRunner canvas)
+# DESIGN.md: CoachRunner iOS light theme
 
 Frozen 2026-12-03 (redesign step 0). Source: the founder's canvas, artifact slug
 `642a4066-b500-4938-95d2-4c61d202e74a`, version `1796323518-7ef2`. All 69 boards are
 light (cream and berry); none use lime.
 
 Rules for this file:
-- The app keeps the name RunSmart until legal clears CoachRunner. Do not change
-  `RunSmartBrand.appName`, the app icon, App Store text, bundle id, Supabase or domains.
-  Write the name as `RunSmartBrand.appName`, never a new "RunSmart" literal.
+- The app is called CoachRunner (`RunSmartBrand.appName`). In code write
+  `RunSmartBrand.appName`, never a new name literal. Swift types, file names, the bundle id,
+  Supabase and domains still say RunSmart: do not rename them.
 - Light theme only. No dark variant in this rollout.
 - Step 1 swaps token values in place. Swift names stay the same, so about 1,600 call
   sites move with no edits. New names below are additions, not renames.
