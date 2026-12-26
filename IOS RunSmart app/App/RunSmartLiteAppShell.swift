@@ -259,6 +259,11 @@ struct RunSmartLiteAppShell: View {
     @Environment(\.scenePhase) private var scenePhase
     @StateObject private var router = AppRouter()
     @StateObject private var session = SupabaseSession()
+    /// Outside `body`, whose modifier chain is at the type checker's limit.
+    private static let reminderTriggers: AnyPublisher<Notification, Never> =
+        NotificationCenter.default.publisher(for: .runSmartRunsDidChange)
+            .merge(with: NotificationCenter.default.publisher(for: .runSmartRemindersTurnedOn))
+            .eraseToAnyPublisher()
     @StateObject private var recorder = RunRecorder()
     @StateObject private var runLiveActivity = RunLiveActivityCoordinator()
     @StateObject private var planGeneration = PlanGenerationStore()
@@ -541,10 +546,7 @@ struct RunSmartLiteAppShell: View {
             Task { await refreshReturnLoopReminders() }
             Task { await refreshCoachOwnPlan() }
         }
-        .onReceive(
-            NotificationCenter.default.publisher(for: .runSmartRunsDidChange)
-                .merge(with: NotificationCenter.default.publisher(for: .runSmartRemindersTurnedOn))
-        ) { _ in
+        .onReceive(Self.reminderTriggers) { _ in
             guard !RunSmartDemoMode.isEnabled else { return }
             Task { await refreshReturnLoopReminders() }
         }
