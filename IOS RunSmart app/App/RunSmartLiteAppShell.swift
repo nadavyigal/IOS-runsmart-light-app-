@@ -541,7 +541,10 @@ struct RunSmartLiteAppShell: View {
             Task { await refreshReturnLoopReminders() }
             Task { await refreshCoachOwnPlan() }
         }
-        .onReceive(NotificationCenter.default.publisher(for: .runSmartRunsDidChange)) { _ in
+        .onReceive(
+            NotificationCenter.default.publisher(for: .runSmartRunsDidChange)
+                .merge(with: NotificationCenter.default.publisher(for: .runSmartRemindersTurnedOn))
+        ) { _ in
             guard !RunSmartDemoMode.isEnabled else { return }
             Task { await refreshReturnLoopReminders() }
         }
@@ -929,7 +932,8 @@ struct RunSmartLiteAppShell: View {
             profile: session.onboardingProfile,
             workouts: workouts,
             recentRuns: runs,
-            recovery: recovery
+            recovery: recovery,
+            owner: session.currentUserID
         )
     }
 
@@ -975,7 +979,10 @@ struct RunSmartLiteAppShell: View {
 
     private func handleFirstRunRemindMe(_ workout: WorkoutSummary) async -> FirstRunReminderResult {
         Analytics.trackFirstRunCTATapped(action: "remind_me", workoutType: workout.kind.rawValue)
-        return await PushService.shared.scheduleFirstRunReminder(workout: workout)
+        let result = await PushService.shared.scheduleFirstRunReminder(workout: workout, owner: session.currentUserID)
+        // Profile must not say "On" when iOS blocks every reminder.
+        if result == .notAllowed { session.setNotificationsEnabled(false) }
+        return result
     }
 
     private func handleFirstRunReminderSet(_ workout: WorkoutSummary) {

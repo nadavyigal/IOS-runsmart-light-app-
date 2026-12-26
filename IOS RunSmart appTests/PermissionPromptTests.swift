@@ -50,7 +50,7 @@ final class PermissionPromptTests: XCTestCase {
     func testRemindMeAsksAndSetsTheReminder() async {
         let phone = FakePhone(status: .notDetermined, answer: true)
 
-        let result = await phone.service.scheduleFirstRunReminder(workout: workout)
+        let result = await phone.service.scheduleFirstRunReminder(workout: workout, owner: runner, now: afternoon)
 
         XCTAssertEqual(phone.promptCount, 1)
         XCTAssertEqual(result, .scheduled)
@@ -60,7 +60,7 @@ final class PermissionPromptTests: XCTestCase {
     func testRemindMeReportsARefusal() async {
         let phone = FakePhone(status: .notDetermined, answer: false)
 
-        let result = await phone.service.scheduleFirstRunReminder(workout: workout)
+        let result = await phone.service.scheduleFirstRunReminder(workout: workout, owner: runner, now: afternoon)
 
         XCTAssertEqual(result, .notAllowed)
         XCTAssertTrue(phone.pending.isEmpty)
@@ -70,38 +70,69 @@ final class PermissionPromptTests: XCTestCase {
         let phone = FakePhone(status: .authorized)
         phone.addFails = true
 
-        let result = await phone.service.scheduleFirstRunReminder(workout: workout)
+        let result = await phone.service.scheduleFirstRunReminder(workout: workout, owner: runner, now: afternoon)
 
         XCTAssertEqual(result, .failed)
     }
 
     func testRefreshKeepsTheFirstRunReminderAndDoesNotRemindTwice() async {
         let phone = FakePhone(status: .authorized)
-        _ = await phone.service.scheduleFirstRunReminder(workout: workout)
+        _ = await phone.service.scheduleFirstRunReminder(workout: workout, owner: runner, now: afternoon)
 
-        _ = await refresh(phone)
+        let others = await refresh(phone)
 
-        let ids = phone.pending.map(\.identifier)
-        XCTAssertTrue(ids.contains("runsmart.reminder.firstRun"))
-        XCTAssertFalse(ids.contains { $0.contains("workoutDue") }, "One morning, one reminder")
+        XCTAssertTrue(phone.pending.map(\.identifier).contains("runsmart.reminder.firstRun"))
+        XCTAssertEqual(morningReminders(others), [], "One morning, one reminder")
     }
 
     func testRefreshDropsTheFirstRunReminderAfterARun() async {
         let phone = FakePhone(status: .authorized)
-        _ = await phone.service.scheduleFirstRunReminder(workout: workout)
+        _ = await phone.service.scheduleFirstRunReminder(workout: workout, owner: runner, now: afternoon)
 
-        _ = await refresh(phone, runs: [run(startedAt: Date())])
+        _ = await refresh(phone, runs: [run(startedAt: afternoon.addingTimeInterval(3_600))])
 
         XCTAssertFalse(phone.pending.map(\.identifier).contains("runsmart.reminder.firstRun"))
     }
 
     func testOldImportedRunsDoNotDropTheFirstRunReminder() async {
         let phone = FakePhone(status: .authorized)
-        _ = await phone.service.scheduleFirstRunReminder(workout: workout)
+        _ = await phone.service.scheduleFirstRunReminder(workout: workout, owner: runner, now: afternoon)
 
-        _ = await refresh(phone, runs: [run(startedAt: Date().addingTimeInterval(-10 * 86_400))])
+        _ = await refresh(phone, runs: [run(startedAt: afternoon.addingTimeInterval(-10 * 86_400))])
 
         XCTAssertTrue(phone.pending.map(\.identifier).contains("runsmart.reminder.firstRun"))
+    }
+
+    func testARunFromBeforeTheTapDoesNotDropTheReminder() async {
+        let phone = FakePhone(status: .authorized)
+        _ = await phone.service.scheduleFirstRunReminder(workout: workout, owner: runner, now: afternoon)
+
+        _ = await refresh(phone, runs: [run(startedAt: afternoon.addingTimeInterval(-6 * 3_600))])
+
+        XCTAssertTrue(phone.pending.map(\.identifier).contains("runsmart.reminder.firstRun"))
+    }
+
+    func testNoSecondReminderAfterTheFirstRunOneWasDelivered() async {
+        let phone = FakePhone(status: .authorized)
+        _ = await phone.service.scheduleFirstRunReminder(workout: workout, owner: runner, now: afternoon)
+        phone.deliverAll()
+        let fivePastSeven = Calendar.current.date(
+            bySettingHour: 7, minute: 5, second: 0, of: afternoon.addingTimeInterval(86_400)
+        )!
+
+        let others = await refresh(phone, now: fivePastSeven)
+
+        XCTAssertEqual(morningReminders(others), [])
+    }
+
+    func testAnotherAccountDoesNotInheritTheFirstRunReminder() async {
+        let phone = FakePhone(status: .authorized)
+        _ = await phone.service.scheduleFirstRunReminder(workout: workout, owner: runner, now: afternoon)
+
+        let others = await refresh(phone, owner: UUID())
+
+        XCTAssertFalse(phone.pending.map(\.identifier).contains("runsmart.reminder.firstRun"))
+        XCTAssertTrue(morningReminders(others).contains(.workoutDue), "They keep their own reminder")
     }
 
     func testReadingThePermissionNeverAsks() async {
@@ -221,6 +252,12 @@ final class PermissionPromptTests: XCTestCase {
         recorder.cancelAcquiring()
     }
 
+    func testReadyGPSDoesNotShowTheOldRefusal() {
+        XCTAssertNil(RunTabView.currentProblem("Location permission is required.", phase: .ready))
+        XCTAssertEqual(RunTabView.currentProblem("Weak GPS signal.", phase: .recording), "Weak GPS signal.")
+        XCTAssertEqual(RunTabView.currentProblem("No location.", phase: .failed), "No location.")
+    }
+
     func testFirstStartCountsOnlyIfThePromptIsAllowed() {
         var refused = RunStartTracking()
         refused.finishStart(before: .idle, after: .requestingPermission, source: "free") { XCTFail("Prompt is open") }
@@ -259,10 +296,27 @@ final class PermissionPromptTests: XCTestCase {
         )
     }
 
-    private func refresh(_ phone: FakePhone, runs: [RecordedRun] = []) async -> [RunSmartReminderRequest] {
+    private let runner = UUID()
+
+    /// Two o'clock today, so no test depends on the hour it runs at.
+    private var afternoon: Date { Calendar.current.date(bySettingHour: 14, minute: 0, second: 0, of: Date())! }
+
+    private func refresh(
+        _ phone: FakePhone, runs: [RecordedRun] = [], owner: UUID? = nil, now: Date? = nil
+    ) async -> [RunSmartReminderRequest] {
         await phone.service.scheduleReturnLoopReminders(
-            profile: .empty, workouts: [workout], recentRuns: runs, recovery: .loading
+            profile: .empty, workouts: [workout], recentRuns: runs, recovery: .loading,
+            owner: owner ?? runner, now: now ?? afternoon
         )
+    }
+
+    /// Reminders for the morning after `afternoon`, by type.
+    private func morningReminders(_ requests: [RunSmartReminderRequest]) -> [RunSmartReminderType] {
+        let tomorrow = afternoon.addingTimeInterval(86_400)
+        return requests.filter {
+            Calendar.current.isDate($0.fireDate, inSameDayAs: tomorrow)
+                && Calendar.current.component(.hour, from: $0.fireDate) < 12
+        }.map(\.type)
     }
 
     private func makeRecorder(status: CLAuthorizationStatus) -> RunRecorder {
@@ -281,6 +335,8 @@ private final class FakePhone {
     private(set) var pending: [UNNotificationRequest] = []
     private let answer: Bool
     private(set) var service: PushService!
+
+    func deliverAll() { pending = [] }
 
     init(status: UNAuthorizationStatus, answer: Bool = true) {
         self.status = status
@@ -302,7 +358,8 @@ private final class FakePhone {
                     pending.append(request)
                 },
                 remove: { [unowned self] ids in pending.removeAll { ids.contains($0.identifier) } }
-            )
+            ),
+            defaults: UserDefaults(suiteName: "permission-prompt-tests-\(UUID().uuidString)")!
         )
     }
 }

@@ -2337,6 +2337,7 @@ private struct GoalFocusEditor: View {
 private struct ReminderPreferencesScaffold: View {
     @EnvironmentObject private var session: SupabaseSession
     @State private var remindersBlocked = false
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         VStack(alignment: .leading, spacing: RunSmartSpacing.md) {
@@ -2390,6 +2391,10 @@ private struct ReminderPreferencesScaffold: View {
                 }
             }
         }
+        .onChange(of: scenePhase) { _, phase in
+            guard phase == .active, remindersBlocked else { return }
+            Task { remindersBlocked = await !PushService.shared.isAllowed() }
+        }
     }
 
     /// Switching reminders on is the runner asking for them, so this may show the system prompt.
@@ -2400,6 +2405,7 @@ private struct ReminderPreferencesScaffold: View {
             let allowed = (try? await PushService.shared.requestAuthorization()) ?? false
             session.setNotificationsEnabled(allowed)
             remindersBlocked = !allowed
+            if allowed { NotificationCenter.default.post(name: .runSmartRemindersTurnedOn, object: nil) }
         }
     }
 }

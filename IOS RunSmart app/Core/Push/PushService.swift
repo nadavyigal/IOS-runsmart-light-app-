@@ -197,6 +197,18 @@ enum FirstRunReminderResult: Equatable {
     case failed
 }
 
+/// Who asked for the first-run reminder, when, and the morning it is for.
+private struct FirstRunReminderRecord: Codable {
+    var owner: UUID?
+    var setAt: Date
+    var fireDate: Date
+}
+
+extension Notification.Name {
+    /// The runner switched reminders on in Profile, so they need to be scheduled now.
+    static let runSmartRemindersTurnedOn = Notification.Name("RunSmartRemindersTurnedOn")
+}
+
 /// The pending local notifications. Tests replace it, so they never touch the simulator's own list.
 @MainActor
 struct ReminderQueue {
@@ -221,6 +233,7 @@ final class PushService: NSObject, UNUserNotificationCenterDelegate {
     private let authorizationStatusProvider: @MainActor () async -> UNAuthorizationStatus
     private let authorizationRequester: @MainActor (UNAuthorizationOptions) async throws -> Bool
     private let queue: ReminderQueue
+    private let defaults: UserDefaults
     private var authorizationTask: Task<Bool, Error>?
     private var navigationHandler: ((RunSmartNotificationDestination) -> Void)?
     /// C7.10: remote coach pushes ("rs" payload). The app delegate sets this object as the
@@ -234,10 +247,12 @@ final class PushService: NSObject, UNUserNotificationCenterDelegate {
         center: UNUserNotificationCenter = .current(),
         authorizationStatusProvider: (@MainActor () async -> UNAuthorizationStatus)? = nil,
         authorizationRequester: (@MainActor (UNAuthorizationOptions) async throws -> Bool)? = nil,
-        queue: ReminderQueue? = nil
+        queue: ReminderQueue? = nil,
+        defaults: UserDefaults = .standard
     ) {
         self.center = center
         self.queue = queue ?? .system(center)
+        self.defaults = defaults
         self.authorizationStatusProvider = authorizationStatusProvider ?? {
             await center.notificationSettings().authorizationStatus
         }
@@ -327,7 +342,9 @@ final class PushService: NSObject, UNUserNotificationCenterDelegate {
     }
 
     @discardableResult
-    func scheduleFirstRunReminder(workout: WorkoutSummary, now: Date = Date(), calendar: Calendar = .current) async -> FirstRunReminderResult {
+    func scheduleFirstRunReminder(
+        workout: WorkoutSummary, owner: UUID?, now: Date = Date(), calendar: Calendar = .current
+    ) async -> FirstRunReminderResult {
         let granted: Bool
         do {
             granted = try await requestAuthorization()
@@ -357,6 +374,8 @@ final class PushService: NSObject, UNUserNotificationCenterDelegate {
         } catch {
             return .failed
         }
+        let record = FirstRunReminderRecord(owner: owner, setAt: now, fireDate: fireDate)
+        defaults.set(try? JSONEncoder().encode(record), forKey: Self.firstRunReminderID)
         return .scheduled
     }
 
@@ -367,9 +386,11 @@ final class PushService: NSObject, UNUserNotificationCenterDelegate {
         profile: OnboardingProfile,
         workouts: [WorkoutSummary],
         recentRuns: [RecordedRun],
-        recovery: RecoverySnapshot
+        recovery: RecoverySnapshot,
+        owner: UUID?,
+        now: Date = Date()
     ) async -> [RunSmartReminderRequest] {
-        let plan = RunSmartReminderPlan.make(profile: profile, workouts: workouts, recentRuns: recentRuns, recovery: recovery)
+        let plan = RunSmartReminderPlan.make(profile: profile, workouts: workouts, recentRuns: recentRuns, recovery: recovery, now: now)
         if plan.shouldCancelExisting {
             await removeReminders()
             return []
@@ -377,12 +398,12 @@ final class PushService: NSObject, UNUserNotificationCenterDelegate {
 
         guard await isAllowed() else { return [] }
 
-        let firstRunDate = await firstRunReminderDate(unlessRunIn: recentRuns)
-        await removeReminders(keeping: firstRunDate == nil ? [] : [Self.firstRunReminderID])
-        // The first-run reminder already covers that morning's workout.
+        let firstRun = firstRunReminder(for: owner, runs: recentRuns)
+        await removeReminders(keeping: firstRun == nil ? [] : [Self.firstRunReminderID])
+        // One reminder that morning: no workout or rest-day reminder on top of the first-run one.
         let requests = plan.requests.filter { request in
-            guard let firstRunDate, request.type == .workoutDue else { return true }
-            return !Calendar.current.isDate(request.fireDate, inSameDayAs: firstRunDate)
+            guard let firstRun, request.type == .workoutDue || request.type == .restDayRecovery else { return true }
+            return !Calendar.current.isDate(request.fireDate, inSameDayAs: firstRun.fireDate)
         }
         for request in requests {
             try? await queue.add(request.notificationRequest)
@@ -390,15 +411,17 @@ final class PushService: NSObject, UNUserNotificationCenterDelegate {
         return requests
     }
 
-    /// When the pending first-run reminder fires, or nil if there is none or the runner has run
-    /// since the day it was set. It is set the day before it fires.
-    private func firstRunReminderDate(unlessRunIn runs: [RecordedRun]) async -> Date? {
-        guard let reminder = await queue.pending().first(where: { $0.identifier == Self.firstRunReminderID }),
-              let fireDate = (reminder.trigger as? UNCalendarNotificationTrigger)?.nextTriggerDate(),
-              let dayBefore = Calendar.current.date(byAdding: .day, value: -1, to: fireDate)
-        else { return nil }
-        let daySet = Calendar.current.startOfDay(for: dayBefore)
-        return runs.contains { $0.startedAt >= daySet } ? nil : fireDate
+    /// The first-run reminder this runner asked for, or nil once they have run since then.
+    /// Kept after it fires, so the same morning does not bring a second reminder.
+    private func firstRunReminder(for owner: UUID?, runs: [RecordedRun]) -> FirstRunReminderRecord? {
+        guard let data = defaults.data(forKey: Self.firstRunReminderID),
+              let record = try? JSONDecoder().decode(FirstRunReminderRecord.self, from: data),
+              record.owner == owner, !runs.contains(where: { $0.startedAt >= record.setAt })
+        else {
+            defaults.removeObject(forKey: Self.firstRunReminderID)
+            return nil
+        }
+        return record
     }
 
     private func removeReminders(keeping kept: Set<String> = []) async {

@@ -147,6 +147,7 @@ struct ReminderProblemNotice: View {
                     UIApplication.shared.open(url)
                 }
                 .font(.buttonLabel)
+                .foregroundStyle(Color.accentPrimary)
                 .frame(minHeight: 44)
             }
         }

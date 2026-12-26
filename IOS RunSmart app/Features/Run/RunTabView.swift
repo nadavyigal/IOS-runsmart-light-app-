@@ -296,8 +296,13 @@ struct RunTabView: View {
         }
     }
 
+    /// Once GPS is ready again, for example after allowing it in Settings, the old problem is gone.
+    static func currentProblem(_ message: String?, phase: RunRecordingPhase) -> String? {
+        phase == .ready ? nil : message
+    }
+
     private var gpsDetail: String {
-        if let message = recorder.lastErrorMessage {
+        if let message = Self.currentProblem(recorder.lastErrorMessage, phase: recorder.phase) {
             return message
         }
         func accuracyMessage(_ accuracy: Double) -> String {

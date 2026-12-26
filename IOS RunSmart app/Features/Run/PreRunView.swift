@@ -48,7 +48,13 @@ struct PreRunView: View {
                                 ? AnyLayout(VStackLayout(alignment: .leading, spacing: 14))
                                 : AnyLayout(HStackLayout(alignment: .center, spacing: 16))
                             startLayout {
-                                StartRunButton(title: startTitle, hint: startHint, isWaiting: phase == .requestingPermission || phase == .acquiringLocation, action: onStart)
+                                StartRunButton(
+                                    title: startTitle,
+                                    hint: startHint,
+                                    symbol: isWaitingForGPS || phase == .denied ? "location.fill" : "play.fill",
+                                    isWaiting: isWaitingForGPS,
+                                    action: onStart
+                                )
                                 if !isLargeType { Spacer() }
                                 VStack(alignment: .leading, spacing: 9) {
                                     Label("GPS route", systemImage: "location.fill")
@@ -128,6 +134,8 @@ struct PreRunView: View {
         }
         return parts.joined(separator: " - ")
     }
+
+    private var isWaitingForGPS: Bool { phase == .requestingPermission || phase == .acquiringLocation }
 
     private var startTitle: String {
         switch phase {
@@ -255,13 +263,14 @@ private struct GPSWaitActions: View {
 private struct StartRunButton: View {
     var title: String
     var hint: String
+    var symbol: String
     var isWaiting: Bool
     var action: () -> Void
 
     var body: some View {
         Button(action: action) {
             VStack(spacing: 10) {
-                Image(systemName: isWaiting ? "location.fill" : "play.fill")
+                Image(systemName: symbol)
                     .font(.system(size: 34, weight: .black))
                 Text(title)
                     .font(.buttonLabel)
