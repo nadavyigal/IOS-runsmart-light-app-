@@ -1,3 +1,12 @@
+# 2026-12-26: Permission prompts only when the runner asks
+
+Current Phase: 1.3.2 (62) live. 1.3.3 waits in PR 345; this change sits on top of it.
+Active Story: Reminder prompt only after a tap, "Allow GPS" opens Settings after a refusal, first-run screen has "Not now".
+Next Recommended Story: Merge PR 345, then point this PR at main, mark it ready and let CI run.
+Blockers: PR 345 is not merged. One real iPhone check: both Settings buttons should land on the app's own page.
+Last Validation: Full check at 442bde4: 2,076 passed, 0 failed, 57 skipped. Independent re-review: pass with notes.
+Last Updated: 2026-12-26
+
 # 2026-12-24: Release 1.3.3, second review round
 
 Current Phase: 1.3.2 (62) live. Release 1.3.3 (63) is being built on branch release/1.3.3-63.

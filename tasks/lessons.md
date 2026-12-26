@@ -1,3 +1,8 @@
+## 2026-12-26 | Check that a reminder is still there after the next refresh
+**Bug:** "Remind me" set the first-run reminder, then the refresh that ran right after it cleared every reminder, including the new one. The screen said it was set.
+**Rule:** when one path sets a local notification and another clears and rebuilds them, test both in order and read the pending list at the end. In the Simulator, read `PendingNotifications.plist`; demo mode returns a run dated now, so use `-RUNSMART_SCREENSHOT_MODE`.
+**Also:** a refusal message stayed on screen after location was allowed in Settings. Unit tests missed it; walking refuse, allow, return in the Simulator showed it.
+
 ## 2026-12-25 | Never fill a missing number with a typical one
 
 Today, the workout page and the step list showed 5:15 /km, "70-90 min" or "Level 14" when the plan had no such value. Runners read them as their own plan. A value that is unknown is nil in the model and gets no chip; a pace falls back to an effort in words. A number may be worked out only from that workout's own fields, and "45 min" or "8 x 400m" is not a distance to divide by. Test the unknown case for every workout kind.
