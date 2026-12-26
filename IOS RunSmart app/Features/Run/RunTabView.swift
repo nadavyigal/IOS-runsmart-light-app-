@@ -19,6 +19,7 @@ struct RunTabView: View {
     @State private var resumeAfterEndSheet = false
     @State private var isConfirmingFinish = false
     @State private var isConfirmingDiscard = false
+    @State private var runStart = RunStartTracking()
     @State private var coachRouteConsent: (ownerID: UUID, linkID: UUID)?
 
 #if DEBUG
@@ -130,6 +131,7 @@ struct RunTabView: View {
         .onChange(of: recorder.phase) { oldPhase, newPhase in
             updateTabBarVisibility()
             updateRunSessionSideEffects(for: newPhase)
+            runStart.phaseChanged(to: newPhase)
             switch newPhase {
             case .recording where oldPhase == .paused:
                 VoiceCoachService.shared.resumeSession()
@@ -358,7 +360,6 @@ struct RunTabView: View {
     private func startRun() {
         RunSmartHaptics.medium()
         let source = router.plannedWorkout != nil ? "planned" : "free"
-        Analytics.trackRunStarted(source: source)
         coachRouteConsent = nil
         if RouteUploadPolicy.isEnabled, RunSmartFeatures.coachModeEnabled, session.isAuthenticated,
            let ownerID = session.currentUserID, let link = coachLinks.activeLink(for: ownerID),
@@ -367,7 +368,10 @@ struct RunTabView: View {
         }
         recorder.activeWorkoutTitle = router.plannedWorkout?.title
         recorder.activeGuideSteps = router.plannedWorkout.flatMap { StructuredWorkoutFactory.makeGuideSteps(for: $0) }
-        recorder.start()
+        runStart.start(recorder, source: source) {
+            guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
+            UIApplication.shared.open(url)
+        }
     }
 
     private func cancelGPSWait() {
@@ -378,7 +382,7 @@ struct RunTabView: View {
 
     private func startWithoutGPS() {
         RunSmartHaptics.medium()
-        // run_started already fired when the runner tapped Start; no second event.
+        // run_started already fired when the GPS search began; no second event.
         recorder.startWithoutFix()
     }
 

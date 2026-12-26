@@ -189,6 +189,30 @@ struct RunSmartReminderPlan: Hashable {
     }
 }
 
+/// What happened after the runner asked for the first-run reminder.
+enum FirstRunReminderResult: Equatable {
+    case scheduled
+    /// iOS does not let CoachRunner send notifications.
+    case notAllowed
+    case failed
+}
+
+/// The pending local notifications. Tests replace it, so they never touch the simulator's own list.
+@MainActor
+struct ReminderQueue {
+    var pending: () async -> [UNNotificationRequest]
+    var add: (UNNotificationRequest) async throws -> Void
+    var remove: ([String]) -> Void
+
+    static func system(_ center: UNUserNotificationCenter) -> ReminderQueue {
+        ReminderQueue(
+            pending: { await center.pendingNotificationRequests() },
+            add: { try await center.add($0) },
+            remove: { center.removePendingNotificationRequests(withIdentifiers: $0) }
+        )
+    }
+}
+
 @MainActor
 final class PushService: NSObject, UNUserNotificationCenterDelegate {
     static let shared = PushService()
@@ -196,6 +220,7 @@ final class PushService: NSObject, UNUserNotificationCenterDelegate {
     private let center: UNUserNotificationCenter
     private let authorizationStatusProvider: @MainActor () async -> UNAuthorizationStatus
     private let authorizationRequester: @MainActor (UNAuthorizationOptions) async throws -> Bool
+    private let queue: ReminderQueue
     private var authorizationTask: Task<Bool, Error>?
     private var navigationHandler: ((RunSmartNotificationDestination) -> Void)?
     /// C7.10: remote coach pushes ("rs" payload). The app delegate sets this object as the
@@ -208,9 +233,11 @@ final class PushService: NSObject, UNUserNotificationCenterDelegate {
     init(
         center: UNUserNotificationCenter = .current(),
         authorizationStatusProvider: (@MainActor () async -> UNAuthorizationStatus)? = nil,
-        authorizationRequester: (@MainActor (UNAuthorizationOptions) async throws -> Bool)? = nil
+        authorizationRequester: (@MainActor (UNAuthorizationOptions) async throws -> Bool)? = nil,
+        queue: ReminderQueue? = nil
     ) {
         self.center = center
+        self.queue = queue ?? .system(center)
         self.authorizationStatusProvider = authorizationStatusProvider ?? {
             await center.notificationSettings().authorizationStatus
         }
@@ -285,23 +312,37 @@ final class PushService: NSObject, UNUserNotificationCenterDelegate {
         }
     }
 
+    private static let firstRunReminderID = "runsmart.reminder.firstRun"
+
+    /// Reads the current answer. Never shows the system prompt.
+    func isAllowed() async -> Bool {
+        switch await authorizationStatusProvider() {
+        case .authorized, .provisional, .ephemeral: true
+        default: false
+        }
+    }
+
+    func wasNeverAsked() async -> Bool {
+        await authorizationStatusProvider() == .notDetermined
+    }
+
     @discardableResult
-    func scheduleFirstRunReminder(workout: WorkoutSummary, now: Date = Date(), calendar: Calendar = .current) async -> Bool {
+    func scheduleFirstRunReminder(workout: WorkoutSummary, now: Date = Date(), calendar: Calendar = .current) async -> FirstRunReminderResult {
         let granted: Bool
         do {
             granted = try await requestAuthorization()
         } catch {
-            return false
+            return .failed
         }
-        guard granted else { return false }
+        guard granted else { return .notAllowed }
 
         let tomorrow = calendar.date(byAdding: .day, value: 1, to: now) ?? now.addingTimeInterval(86_400)
         let start = calendar.startOfDay(for: tomorrow)
         let fireDate = calendar.date(bySettingHour: 7, minute: 0, second: 0, of: start) ?? tomorrow
-        guard fireDate > now else { return false }
+        guard fireDate > now else { return .failed }
 
         let request = RunSmartReminderRequest(
-            identifier: "runsmart.reminder.firstRun",
+            identifier: Self.firstRunReminderID,
             type: .workoutDue,
             fireDate: fireDate,
             workoutID: workout.id,
@@ -311,10 +352,16 @@ final class PushService: NSObject, UNUserNotificationCenterDelegate {
                 body: "\(workout.title) is ready when you are."
             )
         )
-        try? await center.add(request.notificationRequest)
-        return true
+        do {
+            try await queue.add(request.notificationRequest)
+        } catch {
+            return .failed
+        }
+        return .scheduled
     }
 
+    /// Runs after setup, plan changes and runs, so it must never ask for permission. Only a tap
+    /// on a reminder control asks.
     @discardableResult
     func scheduleReturnLoopReminders(
         profile: OnboardingProfile,
@@ -324,23 +371,43 @@ final class PushService: NSObject, UNUserNotificationCenterDelegate {
     ) async -> [RunSmartReminderRequest] {
         let plan = RunSmartReminderPlan.make(profile: profile, workouts: workouts, recentRuns: recentRuns, recovery: recovery)
         if plan.shouldCancelExisting {
-            cancelAllRunSmartReminders()
+            await removeReminders()
             return []
         }
 
-        let granted: Bool
-        do {
-            granted = try await requestAuthorization()
-        } catch {
-            return []
-        }
-        guard granted else { return [] }
+        guard await isAllowed() else { return [] }
 
-        cancelAllRunSmartReminders()
-        for request in plan.requests {
-            try? await center.add(request.notificationRequest)
+        let firstRunDate = await firstRunReminderDate(unlessRunIn: recentRuns)
+        await removeReminders(keeping: firstRunDate == nil ? [] : [Self.firstRunReminderID])
+        // The first-run reminder already covers that morning's workout.
+        let requests = plan.requests.filter { request in
+            guard let firstRunDate, request.type == .workoutDue else { return true }
+            return !Calendar.current.isDate(request.fireDate, inSameDayAs: firstRunDate)
         }
-        return plan.requests
+        for request in requests {
+            try? await queue.add(request.notificationRequest)
+        }
+        return requests
+    }
+
+    /// When the pending first-run reminder fires, or nil if there is none or the runner has run
+    /// since the day it was set. It is set the day before it fires.
+    private func firstRunReminderDate(unlessRunIn runs: [RecordedRun]) async -> Date? {
+        guard let reminder = await queue.pending().first(where: { $0.identifier == Self.firstRunReminderID }),
+              let fireDate = (reminder.trigger as? UNCalendarNotificationTrigger)?.nextTriggerDate(),
+              let dayBefore = Calendar.current.date(byAdding: .day, value: -1, to: fireDate)
+        else { return nil }
+        let daySet = Calendar.current.startOfDay(for: dayBefore)
+        return runs.contains { $0.startedAt >= daySet } ? nil : fireDate
+    }
+
+    private func removeReminders(keeping kept: Set<String> = []) async {
+        let ids = await queue.pending().map(\.identifier).filter { Self.isRunSmartReminder($0) && !kept.contains($0) }
+        queue.remove(ids)
+    }
+
+    private nonisolated static func isRunSmartReminder(_ identifier: String) -> Bool {
+        identifier.hasPrefix("runsmart.reminder.") || identifier.hasPrefix("runsmart.flexWeek.")
     }
 
     func cancelWorkoutReminder(workoutID: UUID) {
@@ -354,7 +421,7 @@ final class PushService: NSObject, UNUserNotificationCenterDelegate {
         center.getPendingNotificationRequests { [center] requests in
             let ids = requests
                 .map(\.identifier)
-                .filter { $0.hasPrefix("runsmart.reminder.") || $0.hasPrefix("runsmart.flexWeek.") }
+                .filter(Self.isRunSmartReminder)
             center.removePendingNotificationRequests(withIdentifiers: ids)
         }
     }
@@ -367,13 +434,7 @@ final class PushService: NSObject, UNUserNotificationCenterDelegate {
         guard notificationsEnabled, planAdjustmentConfirmationsEnabled else { return }
         guard UIApplication.shared.applicationState != .active else { return }
 
-        let granted: Bool
-        do {
-            granted = try await requestAuthorization()
-        } catch {
-            return
-        }
-        guard granted else { return }
+        guard await isAllowed() else { return }
 
         let content = UNMutableNotificationContent()
         content.title = "Your week is updated"
@@ -397,7 +458,7 @@ final class PushService: NSObject, UNUserNotificationCenterDelegate {
             content: content,
             trigger: UNCalendarNotificationTrigger(dateMatching: triggerDate, repeats: false)
         )
-        try? await center.add(request)
+        try? await queue.add(request)
     }
 
     func cancelPlanAdjustmentConfirmation() {

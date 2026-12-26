@@ -2336,6 +2336,7 @@ private struct GoalFocusEditor: View {
 
 private struct ReminderPreferencesScaffold: View {
     @EnvironmentObject private var session: SupabaseSession
+    @State private var remindersBlocked = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: RunSmartSpacing.md) {
@@ -2344,7 +2345,7 @@ private struct ReminderPreferencesScaffold: View {
                     SectionLabel(title: "Reminders")
                     Toggle(isOn: Binding(
                         get: { session.onboardingProfile.notificationsEnabled },
-                        set: { session.setNotificationsEnabled($0) }
+                        set: { setReminders($0) }
                     )) {
                         VStack(alignment: .leading, spacing: 4) {
                             Text("Smart return reminders")
@@ -2355,6 +2356,12 @@ private struct ReminderPreferencesScaffold: View {
                         }
                     }
                     .tint(Color.lime)
+                    if remindersBlocked {
+                        ReminderProblemNotice(
+                            message: "Reminders are still off. Notifications are off for CoachRunner. Turn them on in iPhone Settings, then switch this on.",
+                            showsSettings: true
+                        )
+                    }
                     Toggle(isOn: Binding(
                         get: { session.onboardingProfile.planAdjustmentConfirmationsEnabled },
                         set: { session.setPlanAdjustmentConfirmationsEnabled($0) }
@@ -2382,6 +2389,17 @@ private struct ReminderPreferencesScaffold: View {
                     DetailLine(label: "End", value: "6:30 AM")
                 }
             }
+        }
+    }
+
+    /// Switching reminders on is the runner asking for them, so this may show the system prompt.
+    private func setReminders(_ on: Bool) {
+        remindersBlocked = false
+        guard on else { return session.setNotificationsEnabled(false) }
+        Task {
+            let allowed = (try? await PushService.shared.requestAuthorization()) ?? false
+            session.setNotificationsEnabled(allowed)
+            remindersBlocked = !allowed
         }
     }
 }

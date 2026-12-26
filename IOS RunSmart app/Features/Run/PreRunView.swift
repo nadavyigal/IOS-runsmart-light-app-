@@ -48,7 +48,7 @@ struct PreRunView: View {
                                 ? AnyLayout(VStackLayout(alignment: .leading, spacing: 14))
                                 : AnyLayout(HStackLayout(alignment: .center, spacing: 16))
                             startLayout {
-                                StartRunButton(title: startTitle, isWaiting: phase == .requestingPermission || phase == .acquiringLocation, action: onStart)
+                                StartRunButton(title: startTitle, hint: startHint, isWaiting: phase == .requestingPermission || phase == .acquiringLocation, action: onStart)
                                 if !isLargeType { Spacer() }
                                 VStack(alignment: .leading, spacing: 9) {
                                     Label("GPS route", systemImage: "location.fill")
@@ -139,6 +139,17 @@ struct PreRunView: View {
             return "Allow GPS"
         default:
             return "Start Run"
+        }
+    }
+
+    private var startHint: String {
+        switch phase {
+        case .requestingPermission, .acquiringLocation:
+            return "Waiting for GPS before the run can start."
+        case .denied:
+            return "Opens iPhone Settings, where you can allow location."
+        default:
+            return "Starts GPS run recording."
         }
     }
 }
@@ -243,6 +254,7 @@ private struct GPSWaitActions: View {
 
 private struct StartRunButton: View {
     var title: String
+    var hint: String
     var isWaiting: Bool
     var action: () -> Void
 
@@ -265,7 +277,7 @@ private struct StartRunButton: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(title)
-        .accessibilityHint(isWaiting ? "Waiting for GPS before the run can start." : "Starts GPS run recording.")
+        .accessibilityHint(hint)
         .disabled(isWaiting)
     }
 }

@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 struct FirstRunActivationContext: Identifiable, Hashable {
     let id = UUID()
@@ -8,7 +9,25 @@ struct FirstRunActivationContext: Identifiable, Hashable {
 struct FirstRunActivationSheet: View {
     var workout: WorkoutSummary
     var onStartNow: () -> Void
-    var onRemindMe: () -> Void
+    @StateObject private var model: FirstRunActivationModel
+    @Environment(\.scenePhase) private var scenePhase
+
+    init(
+        workout: WorkoutSummary,
+        onStartNow: @escaping () -> Void,
+        onRemindMe: @escaping () async -> FirstRunReminderResult,
+        onReminderSet: @escaping () -> Void,
+        onNotNow: @escaping () -> Void
+    ) {
+        self.workout = workout
+        self.onStartNow = onStartNow
+        _model = StateObject(wrappedValue: FirstRunActivationModel(
+            schedule: onRemindMe,
+            isAllowed: { await PushService.shared.isAllowed() },
+            onScheduled: onReminderSet,
+            onNotNow: onNotNow
+        ))
+    }
 
     var body: some View {
         ZStack {
@@ -55,7 +74,9 @@ struct FirstRunActivationSheet: View {
                             }
                             .buttonStyle(NeonButtonStyle())
 
-                            Button(action: onRemindMe) {
+                            Button {
+                                Task { await model.remindMe() }
+                            } label: {
                                 Label("Remind Me Tomorrow", systemImage: "bell.fill")
                                     .font(.buttonLabel)
                                     .foregroundStyle(Color.accentPrimary)
@@ -66,10 +87,29 @@ struct FirstRunActivationSheet: View {
                             }
                             .buttonStyle(.plain)
 
+                            if let problem = model.problem {
+                                ReminderProblemNotice(
+                                    message: problem == .notAllowed
+                                        ? "Reminder not set. Notifications are off for CoachRunner. Turn them on in iPhone Settings, then tap Remind Me Tomorrow again."
+                                        : "Reminder not set. Something went wrong. Tap Remind Me Tomorrow to try again.",
+                                    showsSettings: problem == .notAllowed
+                                )
+                            }
+
+                            Button(action: model.notNow) {
+                                Text("Not now")
+                                    .font(.buttonLabel)
+                                    .foregroundStyle(Color.textSecondary)
+                                    .frame(maxWidth: .infinity, minHeight: 44)
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+
                             Text("Reminders are local, low-frequency, and can be turned off from Profile.")
                                 .font(.caption)
                                 .foregroundStyle(Color.textSecondary)
                         }
+                        .disabled(model.isAsking)
                     }
                 }
                 .foregroundStyle(Color.textPrimary)
@@ -78,11 +118,39 @@ struct FirstRunActivationSheet: View {
                 .padding(.bottom, 20)
             }
         }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { Task { await model.returnedToApp() } }
+        }
         .onAppear {
             Analytics.trackFirstRunCTAViewed(
                 workoutType: workout.kind.rawValue,
                 scheduledToday: Calendar.current.isDateInToday(workout.scheduledDate)
             )
         }
+    }
+}
+
+/// Says plainly that no reminder is set, with the way to fix it when iOS blocks notifications.
+struct ReminderProblemNotice: View {
+    var message: String
+    var showsSettings: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Label(message, systemImage: "bell.slash.fill")
+                .font(.bodyMD)
+                .foregroundStyle(Color.textPrimary)
+                .fixedSize(horizontal: false, vertical: true)
+            if showsSettings {
+                Button("Open Settings") {
+                    guard let url = URL(string: UIApplication.openNotificationSettingsURLString) else { return }
+                    UIApplication.shared.open(url)
+                }
+                .font(.buttonLabel)
+                .frame(minHeight: 44)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .onAppear { AccessibilityNotification.Announcement(message).post() }
     }
 }

@@ -299,6 +299,7 @@ struct RunSmartLiteAppShell: View {
                 tabbedContent
                     .onAppear {
                         openGate4ScreenshotDestinationIfNeeded()
+                        openFirstRunSheetForQAIfNeeded()
                     }
             } else {
                 sessionContent
@@ -602,7 +603,9 @@ struct RunSmartLiteAppShell: View {
             FirstRunActivationSheet(
                 workout: context.workout,
                 onStartNow: { handleFirstRunStartNow(context.workout) },
-                onRemindMe: { handleFirstRunRemindMe(context.workout) }
+                onRemindMe: { await handleFirstRunRemindMe(context.workout) },
+                onReminderSet: { handleFirstRunReminderSet(context.workout) },
+                onNotNow: { handleFirstRunNotNow(context.workout) }
             )
             .interactiveDismissDisabled()
             .presentationDetents([.large])
@@ -918,6 +921,10 @@ struct RunSmartLiteAppShell: View {
         async let runsTask = services.recentRuns().trainingRuns
         async let recoveryTask = services.recoverySnapshot()
         let (workouts, runs, recovery) = await (workoutsTask, runsTask, recoveryTask)
+        // iOS was never asked, so no reminder can arrive. Profile must not say "On".
+        if session.onboardingProfile.notificationsEnabled, await PushService.shared.wasNeverAsked() {
+            session.setNotificationsEnabled(false)
+        }
         await PushService.shared.scheduleReturnLoopReminders(
             profile: session.onboardingProfile,
             workouts: workouts,
@@ -966,21 +973,26 @@ struct RunSmartLiteAppShell: View {
         router.startRun(with: workout)
     }
 
-    private func handleFirstRunRemindMe(_ workout: WorkoutSummary) {
+    private func handleFirstRunRemindMe(_ workout: WorkoutSummary) async -> FirstRunReminderResult {
         Analytics.trackFirstRunCTATapped(action: "remind_me", workoutType: workout.kind.rawValue)
+        return await PushService.shared.scheduleFirstRunReminder(workout: workout)
+    }
+
+    private func handleFirstRunReminderSet(_ workout: WorkoutSummary) {
+        Analytics.trackFirstRunReminderScheduled(
+            source: "onboarding_first_run",
+            workoutType: workout.kind.rawValue
+        )
         session.setNotificationsEnabled(true)
         firstRunActivation = nil
         router.selectedTab = .today
-        Task {
-            let scheduled = await PushService.shared.scheduleFirstRunReminder(workout: workout)
-            if scheduled {
-                Analytics.trackFirstRunReminderScheduled(
-                    source: "onboarding_first_run",
-                    workoutType: workout.kind.rawValue
-                )
-            }
-            await refreshReturnLoopReminders()
-        }
+        Task { await refreshReturnLoopReminders() }
+    }
+
+    private func handleFirstRunNotNow(_ workout: WorkoutSummary) {
+        Analytics.trackFirstRunCTATapped(action: "not_now", workoutType: workout.kind.rawValue)
+        firstRunActivation = nil
+        router.selectedTab = .today
     }
 
     /// Destinations that need the full sheet height: the goal wizard's stepper
@@ -991,6 +1003,12 @@ struct RunSmartLiteAppShell: View {
     }
 
 #if DEBUG
+    /// Simulator QA: `-RUNSMART_DEMO_MODE -OPEN_FIRST_RUN` shows the first-run sheet.
+    private func openFirstRunSheetForQAIfNeeded() {
+        guard ProcessInfo.processInfo.arguments.contains("-OPEN_FIRST_RUN") else { return }
+        Task { await presentFirstRunActivationIfNeeded(planSaved: true) }
+    }
+
     private func openGate4ScreenshotDestinationIfNeeded() {
         guard RunSmartDemoMode.isEnabled, let destination = RunSmartGate4ScreenshotMode.initialSecondaryDestination else { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
